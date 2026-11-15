@@ -130,3 +130,13 @@ OpenCard/
 ## 许可
 
 OpenCard 以 [Apache License 2.0](LICENSE) 发布。
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=openc4rd%2Fopencard&type=timeline&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=openc4rd/opencard&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=openc4rd/opencard&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=openc4rd/opencard&type=date&legend=bottom-right" />
+ </picture>
+</a>
