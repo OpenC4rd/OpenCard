@@ -63,3 +63,45 @@ function clampInset(value: number | undefined, maximum: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0
   return Math.min(maximum, Math.max(0, value))
 }
+
+/** 预览类画布共用的按键步长：+/- 每次缩放的倍数、方向键每次平移的像素。 */
+export const VIEWPORT_ZOOM_STEP = 1.25
+export const VIEWPORT_KEYBOARD_PAN_STEP = 32
+
+/** 一次滚轮对应的缩放倍数。 */
+export function wheelZoomFactor(event: WheelEvent, pageHeight: number): number {
+  return Math.exp(-normalizeViewportWheelDelta(event.deltaY, event.deltaMode, pageHeight) * VIEWPORT_WHEEL_ZOOM_SENSITIVITY)
+}
+
+/** 内容按原尺寸装进视口（各留 padding 的一半）时的缩放；尺寸未知时为 1。 */
+export function fitContentScale(
+  contentWidth: number,
+  contentHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  padding: number,
+): number {
+  if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return 1
+  return Math.min(Math.max(1, viewportWidth - padding) / contentWidth, Math.max(1, viewportHeight - padding) / contentHeight)
+}
+
+export interface ViewportKeyActions {
+  zoomBy: (factor: number) => void
+  reset: () => void
+  panBy: (deltaX: number, deltaY: number) => void
+}
+
+/** 预览画布的按键：+/- 缩放、0 复位、方向键平移。认得的键会被消费并返回 true。 */
+export function handleViewportKey(event: KeyboardEvent, actions: ViewportKeyActions): boolean {
+  const step = VIEWPORT_KEYBOARD_PAN_STEP
+  if (event.key === '+' || event.key === '=') actions.zoomBy(VIEWPORT_ZOOM_STEP)
+  else if (event.key === '-') actions.zoomBy(1 / VIEWPORT_ZOOM_STEP)
+  else if (event.key === '0') actions.reset()
+  else if (event.key === 'ArrowLeft') actions.panBy(step, 0)
+  else if (event.key === 'ArrowRight') actions.panBy(-step, 0)
+  else if (event.key === 'ArrowUp') actions.panBy(0, step)
+  else if (event.key === 'ArrowDown') actions.panBy(0, -step)
+  else return false
+  event.preventDefault()
+  return true
+}
