@@ -158,4 +158,24 @@ describe('useCdeInstanceOps tree actions', () => {
     expect(excluded()).toEqual(['red', 'four', 'red4'])
     expect(selectedCardKeys.value).toEqual(['red', 'four'])
   })
+
+  it('selects the nearest remaining card after deleting', () => {
+    const card = (id: string) => ({ type: 'card-instance' as const, id, name: id, amount: '1', data: {} })
+    const cardDoc = ref({ instances: ['a', 'b', 'c', 'd', 'e'].map(card) } as unknown as CardDocument)
+    const documentRevision = ref(0)
+    const selectedCardKeys = ref<string[]>(['a', 'c'])
+    const state = useCdeInstanceOps({
+      cardDoc, documentRevision, blueprintCardId: '__blueprint__', selectedCardId: ref('a'), selectedCardKeys, translate,
+      refreshDocumentState: () => { documentRevision.value += 1 }, markDocumentChanged: vi.fn(),
+    })
+    state.deleteInstance('a')
+    expect(selectedCardKeys.value).toEqual(['d'])
+    state.handleInstanceAction({ key: 'e', actionKey: 'delete-instance', source: 'inline' })
+    expect(selectedCardKeys.value).toEqual(['d'])
+    // 在数据表里删没选中的牌，选中的不变。
+    state.deleteInstance('b')
+    expect(selectedCardKeys.value).toEqual(['d'])
+    state.deleteInstance('d')
+    expect(selectedCardKeys.value).toEqual(['__blueprint__'])
+  })
 })

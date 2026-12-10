@@ -376,18 +376,20 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
       : [instanceId]
     const deleteIds = new Set(selectedIds.filter(id => id !== options.blueprintCardId))
     if (deleteIds.size === 0) return
-    const existingIds = new Set(options.cardDoc.value.instances.map(instance => instance.id))
-    for (const id of deleteIds) {
-      if (!existingIds.has(id)) deleteIds.delete(id)
-    }
-    if (deleteIds.size === 0) return
-    options.cardDoc.value.instances = options.cardDoc.value.instances.filter(instance => !deleteIds.has(instance.id))
+    const instances = options.cardDoc.value.instances
+    const rest = instances.filter(instance => !deleteIds.has(instance.id))
+    if (rest.length === instances.length) return
+    // 选中的还在就不动；否则接着选后面那张，删到末尾时选前面那张，删光了才回到母版。
+    const kept = options.selectedCardKeys.value.filter(key => !deleteIds.has(key))
+    const lastDeleted = instances.reduce((last, instance, index) => deleteIds.has(instance.id) ? index : last, -1)
+    const nearest = instances[lastDeleted + 1] ?? rest[rest.length - 1]
+    options.cardDoc.value.instances = rest
     for (const instance of options.cardDoc.value.instances) stopInheriting(instance, deleteIds)
     if (options.cardDoc.value.dataTable?.exportInstanceIds) {
       options.cardDoc.value.dataTable.exportInstanceIds = options.cardDoc.value.dataTable.exportInstanceIds
         .filter(candidate => !deleteIds.has(candidate))
     }
-    selectInstance([options.blueprintCardId])
+    selectInstance(kept.length > 0 ? kept : [nearest?.id ?? options.blueprintCardId])
     options.refreshDocumentState(true)
     options.markDocumentChanged('action', 'instances', true)
   }
