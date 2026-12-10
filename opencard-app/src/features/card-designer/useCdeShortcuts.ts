@@ -1,6 +1,5 @@
 /** CDE-local command table and global keyboard routing. */
 import { onMounted, onUnmounted, type Ref } from 'vue'
-import type { OcShortcutPart } from '../../components/standard/OcShortcut.vue'
 import { isMacPlatform } from '../../shared/model/platform'
 
 export type CdeShortcutCommandKey =
@@ -45,14 +44,11 @@ export type CdeShortcutCommand = {
 type UseCdeShortcutsOptions = {
   rootElement: Readonly<Ref<HTMLElement | null>>
   commands: readonly CdeShortcutCommand[]
-  /** True while another owner (Layer View) is arbitrating the canvas, so bare letters skip routing. */
-  suspendLetterShortcuts: () => boolean
 }
 
 type ShortcutContext = {
   rootElement: Readonly<Ref<HTMLElement | null>>
   commands: readonly CdeShortcutCommand[]
-  suspendLetterShortcuts: () => boolean
   scope: CdeShortcutScope
 }
 
@@ -82,9 +78,9 @@ const commandBindings: Readonly<Record<CdeShortcutCommandKey, readonly CdeShortc
   'view.diff-divider-right': [{ key: 'd' }],
 }
 
-export function getCdeShortcutParts(key: CdeShortcutCommandKey): readonly OcShortcutPart[] {
+export function getCdeShortcutParts(key: CdeShortcutCommandKey): readonly string[] {
   const binding = commandBindings[key][0]!
-  const parts: OcShortcutPart[] = []
+  const parts: string[] = []
   if (binding.mod) parts.push(isMacPlatform() ? '⌘' : 'Ctrl')
   parts.push(displayKey(binding.key))
   return parts
@@ -92,8 +88,7 @@ export function getCdeShortcutParts(key: CdeShortcutCommandKey): readonly OcShor
 
 export function formatCdeShortcutMarkup(key: CdeShortcutCommandKey): string {
   return getCdeShortcutParts(key)
-    .map(part => typeof part === 'string' ? `[key]${part}[/key]` : '')
-    .filter(Boolean)
+    .map(part => `[key]${part}[/key]`)
     .join(' + ')
 }
 
@@ -106,7 +101,6 @@ export function useCdeShortcuts(options: UseCdeShortcutsOptions): void {
   const context: ShortcutContext = {
     rootElement: options.rootElement,
     commands: options.commands,
-    suspendLetterShortcuts: options.suspendLetterShortcuts,
     scope: 'canvas',
   }
 
@@ -154,7 +148,6 @@ function dispatchShortcut(event: KeyboardEvent, context: ShortcutContext): boole
     if (command.scopes && !command.scopes.includes(context.scope)) continue
     const bindings = commandBindings[command.key]
     if (!bindings.some(binding => matchesBinding(event, binding))) continue
-    if (context.suspendLetterShortcuts() && bindings.some(binding => !binding.mod && binding.key.length === 1)) continue
     if (!command.canRun()) continue
     event.preventDefault()
     event.stopPropagation()

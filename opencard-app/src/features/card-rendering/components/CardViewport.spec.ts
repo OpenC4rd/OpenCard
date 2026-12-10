@@ -281,7 +281,7 @@ describe('CardViewport', () => {
     wrapper.unmount()
   })
 
-  it('shows the scale bar in the safe region, except in layer view where lengths have no scale', async () => {
+  it('shows the scale bar in the safe region', async () => {
     const layerFace: RenderReadyCardFace = { ...face, children: [textChild('layer-block', '0mm', '0mm')] }
     const wrapper = mount(CardViewport, {
       props: { resourceContext, face: layerFace, viewportInsets: { left: 200 } },
@@ -290,32 +290,7 @@ describe('CardViewport', () => {
     const bar = () => wrapper.find('.oc-scale-bar')
     expect(bar().text()).toBe('20mm')
     expect(bar().attributes('style')).toContain('200px')
-    await wrapper.setProps({ layerViewActive: true })
-    expect(bar().exists()).toBe(false)
     wrapper.unmount()
-  })
-
-  it('pauses viewport zoom while layer view is active and restores it on exit', async () => {
-    const layerFace: RenderReadyCardFace = { ...face, children: [textChild('layer-block', '0mm', '0mm')] }
-    const wrapper = mount(CardViewport, {
-      props: { resourceContext, face: layerFace, layerViewActive: true },
-    })
-    const viewport = wrapper.vm as unknown as {
-      zoomBy: (factor: number) => void
-      cycleLayerByInitial: (initial: string, currentLayerOnly?: boolean) => boolean
-    }
-
-    const layerName = String(layerFace.children[0]!.block.name)
-    expect(viewport.cycleLayerByInitial(Array.from(layerName.trimStart())[0]!.toUpperCase())).toBe(true)
-
-    viewport.zoomBy(1.25)
-    await flushAnimation()
-    expect(wrapper.emitted('viewport-transform-change')).toBeUndefined()
-
-    await wrapper.setProps({ layerViewActive: false })
-    viewport.zoomBy(1.25)
-    await flushAnimation()
-    expect(wrapper.emitted('viewport-transform-change')?.length).toBeGreaterThan(0)
   })
 
   it('emits anchor-preserving geometry actions and nudges from the public viewport API', async () => {

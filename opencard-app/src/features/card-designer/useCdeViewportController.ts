@@ -1,6 +1,6 @@
 /**
  * Owns the Card Designer viewport navigation session.
- * Document loading, selection commands, and layer-view routing stay with the caller.
+ * Document loading and selection commands stay with the caller.
  */
 import {
   computed,

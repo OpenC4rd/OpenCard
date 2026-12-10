@@ -10,7 +10,6 @@ import {
   createImageBlock,
   createSimpleContainerBlock,
   createTextBlock,
-  setBlockProperty,
 } from '../../entities/card/model'
 import type { SessionNavigationToken } from '../editor-runtime/model/editorIssue'
 import * as notices from '../notifications/titlebarNotices'
@@ -569,12 +568,7 @@ describe('CardDesignEditor issue navigation', () => {
     const runSelectionQuickAction = vi.fn(() => true)
     const zoomBy = vi.fn()
     const fitView = vi.fn()
-    const stepLayer = vi.fn()
-    const focusLayerBlock = vi.fn()
-    const getFocusedLayerBlockId = vi.fn(() => 'container-1')
-    const cycleLayerByInitial = vi.fn(() => true)
     const source = createCdeDocument()
-    setBlockProperty(source.faces.front.children[0]!.block, 'zIndex', '2')
     const wrapper = mountCde({
       attachToBody: true,
       props: {
@@ -587,21 +581,15 @@ describe('CardDesignEditor issue navigation', () => {
           name: 'CardViewport',
           props: {
             selectedBlockId: String,
-            layerViewActive: Boolean,
-            spaceModifierActive: Boolean,
             face: Object,
           },
-          emits: ['block-click', 'blank-click', 'z-index-step'],
+          emits: ['block-click', 'blank-click'],
           setup(_, { expose }) {
             expose({
               zoomBy,
               fitView,
               nudgeSelection,
               runSelectionQuickAction,
-              stepLayer,
-              focusLayerBlock,
-              getFocusedLayerBlockId,
-              cycleLayerByInitial,
             })
             return {}
           },
@@ -609,74 +597,14 @@ describe('CardDesignEditor issue navigation', () => {
         }),
       },
     })
-    const layerZIndex = () => (editorViewport(wrapper).props('face') as FaceBlockShape)
-      .children[0]?.block.children[0]?.block.zIndex
     return {
-      cycleLayerByInitial,
       fitView,
-      focusLayerBlock,
-      getFocusedLayerBlockId,
-      layerZIndex,
       nudgeSelection,
       runSelectionQuickAction,
-      stepLayer,
       wrapper,
       zoomBy,
     }
   }
-
-  it('routes Layer View keys, Space selection and zIndex steps', async () => {
-    const {
-      cycleLayerByInitial,
-      focusLayerBlock,
-      getFocusedLayerBlockId,
-      layerZIndex,
-      nudgeSelection,
-      runSelectionQuickAction,
-      stepLayer,
-      wrapper,
-    } = mountShortcuts()
-    await nextTick()
-    const root = wrapper.get('.card-design-editor')
-    const viewport = editorViewport(wrapper)
-
-    await root.trigger('keydown', { key: 'Tab' })
-    expect(viewport.props('layerViewActive')).toBe(true)
-    await root.trigger('keydown', { key: 'ArrowUp' })
-    await root.trigger('keydown', { key: 'a' })
-    await root.trigger('keydown', { key: 's' })
-    await root.trigger('keydown', { key: 'x' })
-    await root.trigger('keydown', { key: 'b' })
-    expect(stepLayer).toHaveBeenCalledWith(-1, false)
-    expect(cycleLayerByInitial.mock.calls).toEqual([['a', false], ['s', false], ['x', false], ['b', false]])
-    expect(runSelectionQuickAction).not.toHaveBeenCalled()
-    expect(nudgeSelection).not.toHaveBeenCalled()
-
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }))
-    await root.trigger('keydown', { key: ' ', code: 'Space' })
-    await nextTick()
-    expect(viewport.props('selectedBlockId')).toBe('container-1')
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space' }))
-
-    viewport.vm.$emit('block-click', 'text-1', new MouseEvent('click'))
-    getFocusedLayerBlockId.mockReturnValue('text-1')
-    await nextTick()
-    await root.trigger('keydown', { key: ' ', code: 'Space' })
-    await root.trigger('keydown', { key: 'ArrowUp' })
-    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space' }))
-    await nextTick()
-    expect(layerZIndex()).toBe(1)
-    expect(focusLayerBlock).toHaveBeenCalledWith('text-1')
-
-    viewport.vm.$emit('z-index-step', { delta: -1, existingLayersOnly: false })
-    await nextTick()
-    expect(layerZIndex()).toBe(0)
-
-    window.dispatchEvent(new Event('blur'))
-    await nextTick()
-    expect(viewport.props('layerViewActive')).toBe(false)
-    wrapper.unmount()
-  })
 
   it('routes canvas shortcuts to nudge, quick actions, zoom, duplicate, delete and view toggles', async () => {
     const {

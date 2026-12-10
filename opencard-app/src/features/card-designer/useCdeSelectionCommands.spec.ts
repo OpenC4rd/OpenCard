@@ -16,7 +16,6 @@ function createDocument(): CardDocument {
     id: 'simple-child',
     width: '20mm',
     height: '30mm',
-    zIndex: '1.5',
   })
   const simple = createSimpleContainerBlock({
     id: 'simple',
@@ -78,13 +77,11 @@ function createHarness(isResizeAxisLocked?: (blockId: string, axis: 'width' | 'h
   const document = createDocument()
   const cardDoc = ref<CardDocument | null>(document)
   const parentLookup = ref(buildParentLookup(document))
-  const availableLayerZIndices = ref<readonly number[]>([-2, 1.5, 4])
   const refreshDocumentState = vi.fn()
   const markDocumentChanged = vi.fn()
   const commands = useCdeSelectionCommands({
     cardDoc,
     parentLookup,
-    availableLayerZIndices,
     refreshDocumentState,
     markDocumentChanged,
     isResizeAxisLocked,
@@ -95,7 +92,6 @@ function createHarness(isResizeAxisLocked?: (blockId: string, axis: 'width' | 'h
     throw new Error('Invalid test document')
   }
   return {
-    availableLayerZIndices,
     cardDoc,
     commands,
     document,
@@ -242,49 +238,9 @@ describe('useCdeSelectionCommands', () => {
     expect(markDocumentChanged).toHaveBeenLastCalledWith('action', 'face-dimension:width')
   })
 
-  it('changes zIndex numerically or moves to an adjacent existing layer', () => {
-    const { commands, simple } = createHarness()
-    const block = simple.children[0]!.block
-
-    expect(commands.changeSelectionZIndex({
-      blockId: 'simple-child',
-      delta: 1,
-      existingLayersOnly: false,
-    })).toBe(true)
-    expect(getBlockProperty<string>(block, 'zIndex')).toBe('2.5')
-
-    setBlockProperty(block, 'zIndex', '1.5')
-    expect(commands.changeSelectionZIndex({
-      blockId: 'simple-child',
-      delta: 1,
-      existingLayersOnly: true,
-    })).toBe(true)
-    expect(getBlockProperty<string>(block, 'zIndex')).toBe('4')
-    expect(commands.changeSelectionZIndex({
-      blockId: 'simple-child',
-      delta: -1,
-      existingLayersOnly: true,
-    })).toBe(true)
-    expect(getBlockProperty<string>(block, 'zIndex')).toBe('1.5')
-  })
-
-  it('ignores stale ids and existing-layer boundaries without a transaction', () => {
-    const {
-      availableLayerZIndices,
-      commands,
-      markDocumentChanged,
-      refreshDocumentState,
-      simple,
-    } = createHarness()
-
+  it('ignores stale ids without a transaction', () => {
+    const { commands, markDocumentChanged, refreshDocumentState } = createHarness()
     expect(commands.moveSelection({ blockId: 'missing', x: 1, y: 2 })).toBe(false)
-    setBlockProperty(simple.children[0]!.block, 'zIndex', '4')
-    availableLayerZIndices.value = [-2, 1.5, 4]
-    expect(commands.changeSelectionZIndex({
-      blockId: 'simple-child',
-      delta: 1,
-      existingLayersOnly: true,
-    })).toBe(false)
     expect(refreshDocumentState).not.toHaveBeenCalled()
     expect(markDocumentChanged).not.toHaveBeenCalled()
   })

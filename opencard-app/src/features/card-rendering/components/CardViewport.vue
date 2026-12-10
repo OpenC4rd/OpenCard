@@ -1,7 +1,6 @@
 <template>
   <div ref="viewportRef" class="card-viewport" :class="{
     'card-viewport-panning': isPanning,
-    'card-viewport--layer-view': effectiveLayerViewActive,
     'card-viewport--readonly': props.readonly,
   }"
   :style="viewportDotGridStyle"
@@ -62,23 +61,7 @@
       <span v-if="props.comparison.afterLabel" class="card-viewport-comparison-label card-viewport-comparison-label--after"
         :data-tooltip="props.comparison.afterLabel" data-tooltip-overflow>{{ props.comparison.afterLabel }}</span>
     </button>
-    <CardLayerView
-      v-if="effectiveLayerViewActive"
-      ref="layerViewRef"
-      :face="face"
-      :resource-context="props.resourceContext"
-      :selected-block-id="selectedBlockId"
-      :space-modifier-active="spaceModifierActive"
-      :base-plane-label="layerViewBasePlaneLabel"
-      :shortcut-legend-label="layerViewShortcutLegendLabel"
-      :shortcut-hints="layerViewShortcutHints"
-      :atomic-block-ids="layerViewAtomicBlockIds"
-      :viewport-width="viewportWidth"
-      :viewport-height="viewportHeight"
-      @block-click="handleBlockClick"
-      @z-index-step="emit('z-index-step', $event)"
-    />
-    <OcScaleBar v-if="!effectiveLayerViewActive" :pixels-per-mm="scale" :insets="props.scaleBarInsets ?? props.viewportInsets" />
+    <OcScaleBar :pixels-per-mm="scale" :insets="props.scaleBarInsets ?? props.viewportInsets" />
     <div
       v-if="statusFlash"
       :key="statusFlash.sequence"
@@ -119,7 +102,7 @@
         </aside>
       </Transition>
     </div>
-    <div v-if="!effectiveLayerViewActive" class="card-selection-layer">
+    <div class="card-selection-layer">
       <CardDiffOverlay v-if="props.comparison && comparisonOrigins" ref="diffOverlayRef"
         :before="props.comparison.before" :after="props.comparison.after"
         :origins="comparisonOrigins" :scale="scale || 1"
@@ -318,7 +301,6 @@ import OcIcon from '../../../components/base/OcIcon.vue'
 import type { OcActionDefinition, OcActionMenuEntry } from '../../../shared/ui/action/action.types'
 import OcContextMenu from '../../../components/standard/OcContextMenu.vue'
 import OcOverlayToolbar from '../../../components/standard/OcOverlayToolbar.vue'
-import type { OcShortcutPart } from '../../../components/standard/OcShortcut.vue'
 import { useContextMenu } from '../../../shared/ui/useContextMenu'
 import CardFaceRenderer from './CardFaceRenderer.vue'
 import CardDiffOverlay from './CardDiffOverlay.vue'
@@ -328,9 +310,7 @@ import {
   type CardFaceView,
 } from './cardFaceView'
 import { createCardVisualReadiness, type CardVisualReadinessState } from './cardRenderReadiness'
-import CardLayerView from './CardLayerView.vue'
 import OcScaleBar from '../../../components/standard/OcScaleBar.vue'
-import { buildCardLayerGroups } from './cardLayerModel'
 import type { RenderReadyCardFace } from '../render.types'
 import type { CardRenderResourceContext } from '../cardRenderResources'
 import {
@@ -476,7 +456,6 @@ const emit = defineEmits<{
   (e: 'viewport-transform-change', payload: { x: number; y: number; scale: number }): void
   (e: 'viewport-size-change', payload: { width: number; height: number }): void
   (e: 'face-dimension-change', payload: { dimension: FaceDimension; value: number; final: boolean }): void
-  (e: 'z-index-step', payload: { delta: -1 | 1; existingLayersOnly: boolean }): void
   (e: 'diff-divider-change', value: number): void
   (e: 'render-readiness-change', value: CardVisualReadinessState): void
 }>()
@@ -497,16 +476,7 @@ const props = withDefaults(defineProps<{
   showSizeOnResize?: boolean
   alignmentSnappingEnabled?: boolean
   showInfo?: boolean
-  layerViewActive?: boolean
-  spaceModifierActive?: boolean
-  layerViewShortcutLegendLabel?: string
-  layerViewBasePlaneLabel?: string
-  layerViewShortcutHints?: Array<{
-    keys: OcShortcutPart[]
-    label: string
-  }>
   transform?: ViewportTransform
-  layerViewAtomicBlockIds?: string[]
   widthLocked?: boolean
   heightLocked?: boolean
   resourceContext: CardRenderResourceContext
@@ -541,13 +511,7 @@ const props = withDefaults(defineProps<{
   showSizeOnResize: true,
   alignmentSnappingEnabled: true,
   showInfo: true,
-  layerViewActive: false,
-  spaceModifierActive: false,
-  layerViewShortcutLegendLabel: '',
-  layerViewBasePlaneLabel: '',
-  layerViewShortcutHints: () => [],
   transform: undefined,
-  layerViewAtomicBlockIds: () => [],
   widthLocked: false,
   heightLocked: false,
   viewportInsets: () => ({}),
@@ -567,12 +531,6 @@ const viewportRef = ref<HTMLElement | null>(null)
 const stageRef = ref<HTMLElement | null>(null)
 const comparisonAfterStageRef = ref<HTMLElement | null>(null)
 const comparisonAfterLayerRef = ref<HTMLElement | null>(null)
-const layerViewRef = ref<{
-  stepLayer: (direction: -1 | 1, wholeLayer?: boolean) => void
-  focusBlock: (blockId: string) => void
-  getFocusedBlockId: () => string | null
-  cycleLayerByInitial: (initial: string, currentLayerOnly?: boolean) => boolean
-} | null>(null)
 const viewportWidth = ref(0)
 const viewportHeight = ref(0)
 const panX = ref(props.transform?.x ?? 0)
@@ -621,11 +579,6 @@ const faceDimensionInput = taskScheduler.frame(applyFaceDimensionDrag)
 let lastEmittedTransform: ViewportTransform | null = null
 let pendingTransformEchoes: ViewportTransform[] = []
 let previousDimensionCursor = ''
-
-const effectiveLayerViewActive = computed(() => (
-  props.layerViewActive
-  && buildCardLayerGroups(props.face, new Set(props.layerViewAtomicBlockIds)).length > 0
-))
 
 function applyViewportTransform(transform: ViewportTransform | undefined) {
   const nextTransform = transform ?? { x: 0, y: 0, scale: 1 }
@@ -766,7 +719,6 @@ function resolveVisibleView(
   face: ComparisonCardFace,
   layer: CardViewportComparisonLayer | null,
 ): CardFaceView | null {
-  if (effectiveLayerViewActive.value) return null
   const origin = resolveZoomOrigin(layer, scale.value)
   return resolveVisibleCardFaceView(
     face,
@@ -849,7 +801,6 @@ const maxHudScale = computed(() => fitScale.value * 1.25)
 /** 卡面信息只读也能显示（数据表页）；尺寸线可拖，仍只在可编辑时出现。 */
 const isInfoVisible = computed(() => Boolean(props.showInfo)
   && !props.comparison
-  && !effectiveLayerViewActive.value
   && scale.value <= maxHudScale.value)
 
 const isHudVisible = computed(() => faceDimensionDrag.value !== null || (isInfoVisible.value && !props.readonly))
@@ -1318,7 +1269,6 @@ function buildQuickActionRect(
 }
 
 function handleMouseDown(event: MouseEvent) {
-  if (effectiveLayerViewActive.value) return
   if (event.button !== 1) return
 
   event.preventDefault()
@@ -1366,7 +1316,6 @@ function handleMouseLeave(): void {
 }
 
 function handleWheel(event: WheelEvent) {
-  if (effectiveLayerViewActive.value) return
   const viewport = viewportRef.value
   if (!viewport) return
 
@@ -1385,7 +1334,6 @@ function zoomByWheelAt(
   viewportX: number,
   viewportY: number,
 ): void {
-  if (effectiveLayerViewActive.value) return
   const normalizedDelta = normalizeWheelDelta(deltaY, deltaMode)
   if (Math.abs(normalizedDelta) < 0.01) return
   zoomAt(
@@ -1396,7 +1344,6 @@ function zoomByWheelAt(
 }
 
 function zoomBy(factor: number): void {
-  if (effectiveLayerViewActive.value) return
   const region = resolveViewportSafeRegion(viewportWidth.value, viewportHeight.value, props.viewportInsets)
   zoomAt(
     targetScale.value * factor,
@@ -1425,7 +1372,6 @@ function zoomAt(nextValue: number, viewportX: number, viewportY: number): void {
 }
 
 function resetView(): void {
-  if (effectiveLayerViewActive.value) return
   stopZoomAnimation()
   panX.value = 0
   panY.value = 0
@@ -1455,7 +1401,6 @@ function fitContent(
   targetRect?: { left: number; top: number; width: number; height: number },
   animated = false,
 ): void {
-  if (effectiveLayerViewActive.value) return
   const viewport = viewportRef.value
   if (!viewport || viewportWidth.value <= 0 || viewportHeight.value <= 0
     || contentRect.width <= 0 || contentRect.height <= 0) return
@@ -1549,22 +1494,6 @@ function stopZoomAnimation() {
 
 function handleBlockClick(blockId: string, event: MouseEvent) {
   emit('block-click', blockId, event)
-}
-
-function stepLayer(direction: -1 | 1, wholeLayer = false): void {
-  layerViewRef.value?.stepLayer(direction, wholeLayer)
-}
-
-function focusLayerBlock(blockId: string): void {
-  layerViewRef.value?.focusBlock(blockId)
-}
-
-function getFocusedLayerBlockId(): string | null {
-  return layerViewRef.value?.getFocusedBlockId() ?? null
-}
-
-function cycleLayerByInitial(initial: string, currentLayerOnly = false): boolean {
-  return layerViewRef.value?.cycleLayerByInitial(initial, currentLayerOnly) ?? false
 }
 
 function handleCanvasBlankClick(event: MouseEvent): void {
@@ -2485,10 +2414,6 @@ defineExpose({
   fitContent,
   nudgeSelection,
   runSelectionQuickAction,
-  stepLayer,
-  focusLayerBlock,
-  getFocusedLayerBlockId,
-  cycleLayerByInitial,
   flashStatus,
 })
 
@@ -2677,21 +2602,13 @@ watch(
   top: 0;
   transform-origin: 0 0;
   pointer-events: none;
-  opacity: 1;
-  transition: opacity var(--oc-duration-quick) var(--oc-ease);
-}
-
-.card-viewport--layer-view .card-viewport-stage {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .card-viewport-stage :deep(.card-canvas) {
   pointer-events: auto;
 }
 
-.card-viewport--readonly .card-viewport-stage :deep(canvas),
-.card-viewport--layer-view .card-viewport-stage :deep(canvas) {
+.card-viewport--readonly .card-viewport-stage :deep(canvas) {
   pointer-events: none;
 }
 
