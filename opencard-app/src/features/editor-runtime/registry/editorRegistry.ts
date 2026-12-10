@@ -13,6 +13,7 @@ import GitignoreEditor from '../../../components/editors/GitignoreEditor.vue'
 import FontPreviewEditor from '../../../components/editors/FontPreviewEditor.vue'
 import ImagePreviewEditor from '../../../components/editors/ImagePreviewEditor.vue'
 import MonacoEditor from '../../../components/editors/MonacoEditor.vue'
+import OcstateEditor from '../../ocstate/OcstateEditor.vue'
 import PdfPreviewEditor from '../../../components/editors/PdfPreviewEditor.vue'
 import PackageManagerEditor from '../../../components/editors/PackageManagerEditor.vue'
 import PackageManifestEditor from '../../../components/editors/PackageManifestEditor.vue'
@@ -33,6 +34,9 @@ interface IEditor extends EditorCapabilities {
 const editors: Record<string, IEditor> = {
   monaco: { id: 'monaco', history: 'monaco', name: 'Monaco Editor', component: MonacoEditor, hasPreview: false },
   'card-designer': { id: 'card-designer', history: 'structured', name: 'Card Designer', component: CardDesignEditor, hasPreview: false },
+  'ocstate-editor': {
+    id: 'ocstate-editor', history: 'structured', name: 'Table State Editor', component: OcstateEditor, hasPreview: false,
+  },
   'image-preview': { id: 'image-preview', content: 'none', name: 'Image Preview', component: ImagePreviewEditor, hasPreview: false },
   'pdf-preview': { id: 'pdf-preview', content: 'none', name: 'PDF Preview', component: PdfPreviewEditor, hasPreview: false },
   'project-config': { id: 'project-config', history: 'structured', name: 'Project Configuration', component: ProjectConfigEditor, hasPreview: false },

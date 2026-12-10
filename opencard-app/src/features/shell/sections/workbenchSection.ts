@@ -17,6 +17,7 @@ import {
   PROJECT_NEW_FILE_ACTION_KEY,
   PROJECT_NEW_FOLDER_ACTION_KEY,
   PROJECT_NEW_OPENCARD_ACTION_KEY,
+  PROJECT_NEW_OCSTATE_ACTION_KEY,
   PROJECT_NEW_MARKDOWN_ACTION_KEY,
   PROJECT_NEW_TEXT_ACTION_KEY,
   PROJECT_REVEAL_ACTION_KEY,
@@ -176,6 +177,10 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
               key: PROJECT_NEW_OPENCARD_ACTION_KEY,
               title: options.translate('sidebar.fileActions.newOpenCard'),
               icon: 'mdiCardsOutline',
+            }, {
+              key: PROJECT_NEW_OCSTATE_ACTION_KEY,
+              title: options.translate('sidebar.fileActions.newOcstate'),
+              icon: 'mdiViewDashboard',
             }, {
               key: PROJECT_NEW_MARKDOWN_ACTION_KEY,
               title: options.translate('sidebar.fileActions.newMarkdown'),

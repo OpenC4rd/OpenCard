@@ -42,6 +42,18 @@ export function getPathDirectory(path: string): string {
   return separatorIndex > 0 ? normalizedPath.slice(0, separatorIndex) : ''
 }
 
+/** Resolves `relative` against the directory `base`, folding `.` and `..`; an absolute `relative` is kept. */
+export function resolveRelativePath(base: string, relative: string): string {
+  if (/^([A-Za-z]:)?[\\/]/.test(relative)) return normalizePath(relative)
+  const segments = base ? normalizePath(base).split('/') : []
+  const atRoot = () => segments.length === 0 || (segments.length === 1 && segments[0] === '')
+  for (const part of relative.split(/[\\/]/)) {
+    if (part === '..') { if (!atRoot()) segments.pop() }
+    else if (part && part !== '.') segments.push(part)
+  }
+  return segments.join('/')
+}
+
 /** Whether `path` is `ancestor` itself or lives inside it, comparing normalized paths. */
 export function isSameOrDescendantPath(path: string, ancestor: string): boolean {
   const normalizedPath = normalizePath(path)
