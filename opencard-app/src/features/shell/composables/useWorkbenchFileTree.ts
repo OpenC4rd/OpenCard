@@ -232,7 +232,8 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
       }],
     }
 
-      return { inline: [rename, moveToTrash, reveal, copyRelativePath, copyAbsolutePath],
+      // 行尾只放最常用的两个，完整的一套在右键菜单里。
+      return { inline: [rename, moveToTrash],
         context: [rename, reveal, copyRelativePath, copyAbsolutePath, { type: 'divider' as const, key: 'project-entry-delete-divider' }, moveToTrash] }
     }
     return markRaw({
