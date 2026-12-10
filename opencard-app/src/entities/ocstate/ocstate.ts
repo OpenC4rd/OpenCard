@@ -3,6 +3,9 @@
  * 读取只对名字严格：名字不合法整份报错；其余问题留给场景构建时兜底并给出警告。
  */
 
+/** 一种物体是一个带这个后缀的文件夹，里面是 `object.json` 和图片。 */
+export const OBJECT_FOLDER_SUFFIX = '.ocobject'
+
 export type OcstateArrange = 'stack' | 'row'
 
 export interface OcstateLayoutSlot {
@@ -48,7 +51,7 @@ export type OcstateReadError =
 export type OcstateReadResult = { ok: true; document: OcstateDocument } | { ok: false; error: OcstateReadError }
 
 const NAME = /^[A-Za-z0-9_-]+$/
-const isOcstateName = (name: string): boolean => NAME.test(name)
+export const isOcstateName = (name: string): boolean => NAME.test(name)
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

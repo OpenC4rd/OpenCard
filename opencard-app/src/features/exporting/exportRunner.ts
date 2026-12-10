@@ -11,6 +11,7 @@ import {
 } from './exportTask'
 import { buildImagePdf, type PdfImagePage } from './imagePdf'
 import { ExportRenderDiagnosticsError } from './exportRenderingError'
+import { getPathDirectory } from '../../shared/model/filePath'
 
 type RunExportPlanOptions = {
   plan: ExportPlan
@@ -101,7 +102,8 @@ export async function runExportPlan(options: RunExportPlanOptions): Promise<Expo
 
   const counts: ExportProgressCounts = { succeeded: 0, skipped: 0, failed: 0 }
   const failures: ExportFailure[] = []
-  const totalUnits = options.plan.entries.length * 2
+  const objects = options.plan.objects ?? []
+  const totalUnits = options.plan.entries.length * 2 + objects.length
   let completedUnits = 0
   let stoppedByFailure = false
 
@@ -110,7 +112,7 @@ export async function runExportPlan(options: RunExportPlanOptions): Promise<Expo
   }
   const finish = (status: ExportRunResult['status']): ExportRunResult => ({
     status,
-    total: options.plan.entries.length,
+    total: options.plan.entries.length + objects.length,
     ...counts,
     outputDirectory: options.plan.outputDirectory,
     failures,
@@ -153,7 +155,7 @@ export async function runExportPlan(options: RunExportPlanOptions): Promise<Expo
           render: entry.render,
           scale: 1,
           dpi: options.plan.profile.rule.dpi,
-          ...(options.plan.profile.rule.kind === 'images'
+          ...(options.plan.profile.rule.kind !== 'pdf'
             ? { format: options.plan.profile.rule.format, quality: options.plan.profile.rule.quality }
             : {}),
         }, options.signal)
@@ -185,6 +187,8 @@ export async function runExportPlan(options: RunExportPlanOptions): Promise<Expo
       }
       report('writing', current)
       try {
+        // 物体各有自己的文件夹，其余产物都直接放在输出文件夹里。
+        if (objects.length) await options.destination.ensureDirectory(getPathDirectory(entry.outputPath))
         await options.destination.write(entry.outputPath, bytes)
         counts.succeeded += 1
       } catch (error) {
@@ -194,6 +198,30 @@ export async function runExportPlan(options: RunExportPlanOptions): Promise<Expo
       }
       completedUnits += 1
       report(stoppedByFailure ? 'failed' : 'writing', current)
+      if (stoppedByFailure) break
+    }
+
+    for (const { sourcePath, outputPath, text } of stoppedByFailure ? [] : objects) {
+      const current = { sourcePath, outputPath }
+      if (options.signal.aborted) {
+        report('cancelled', current)
+        return finish('cancelled')
+      }
+      report('writing', current)
+      try {
+        if (options.plan.profile.output.conflict === 'skip' && await options.destination.exists(outputPath)) {
+          counts.skipped += 1
+        } else {
+          await options.destination.ensureDirectory(getPathDirectory(outputPath))
+          await options.destination.write(outputPath, new TextEncoder().encode(text))
+          counts.succeeded += 1
+        }
+      } catch (error) {
+        counts.failed += 1
+        failures.push({ ...current, stage: 'writing', message: errorMessage(error) })
+        stoppedByFailure = options.plan.profile.errorPolicy === 'stop'
+      }
+      completedUnits += 1
       if (stoppedByFailure) break
     }
 

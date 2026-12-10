@@ -6,6 +6,7 @@ export { RESOURCE_PACKAGE_EXTENSION, RESOURCE_PACKAGE_SUFFIX } from './resourceP
  * - 只返回文件语义结果 不处理编辑器渲染流程
  */
 import type { IconToken, IconTone } from '../../../shared/ui/icon/iconRegistry'
+import { OBJECT_FOLDER_SUFFIX } from '../../../entities/ocstate/ocstate'
 import { globMatches } from '../../../shared/model/filePath'
 import {
   PROJECT_ICON_DIRECTORY,
@@ -407,7 +408,7 @@ const MANAGED_DIRECTORY_PRESENTATIONS: readonly (readonly [string, EntryIconPres
 
 /**
  * 落在这些目录里一层深的目录，按它们的内容显示：包目录显示包，图标集合目录显示图标，
- * 于是"更改"列表里一眼能认出哪一条是刚装的包、哪一条是刚导入的图标包；再深一层就按普通文件夹或文件显示。
+ * `.ocobject` 文件夹不管在哪都显示物体。于是"更改"列表里一眼能认出哪一条是刚装的包、哪一条是刚导入的图标包；再深一层就按普通文件夹或文件显示。
  * 只有目录才套用这套呈现：图标集合与图标文件同处一层（`.opencard/icons/status.svg`），
  * 而改动列表里未跟踪的目录是一条以 `/` 结尾的整体条目，那里拿不到目录信息，所以把尾部的 `/` 也算作目录。
  */
@@ -415,6 +416,9 @@ function managedDirectoryPresentation(path: string, isDirectory: boolean): Entry
   const normalized = path.replace(/\\/g, '/')
   const isDirectoryPath = isDirectory || normalized.endsWith('/')
   const segments = normalized.replace(/\/+$/, '').split('/').map(segment => segment.toLocaleLowerCase())
+  if (isDirectoryPath && segments[segments.length - 1]?.endsWith(OBJECT_FOLDER_SUFFIX)) {
+    return { icon: 'mdiCubeUnfolded', tone: iconTone.opencard }
+  }
   for (const [marker, presentation] of MANAGED_DIRECTORY_PRESENTATIONS) {
     if (!isDirectoryPath && segments.slice(-2).join('/') === marker) return presentation
     if (isDirectoryPath && segments.slice(-3, -1).join('/') === marker) return presentation

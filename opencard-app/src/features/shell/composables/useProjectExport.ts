@@ -140,6 +140,7 @@ export function useProjectExport(options: UseProjectExportOptions) {
           dpi: resolvedDpi,
           format: request.format,
           quality: request.quality,
+          showSlots: request.showSlots,
           resourceContext: request.render.resources,
           signal,
           assets,

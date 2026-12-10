@@ -10,6 +10,7 @@ import type {
 import {
   createExportRegion,
   createExportRule,
+  defaultExportDirectory,
   EXPORT_PAPER_SIZES,
   type ExportPageRegion,
   type ExportPaper,
@@ -131,10 +132,11 @@ function createVariableProvider(keys: readonly string[], t: Translate): Property
   }
 }
 
-/** `path` 给一次导出只有一个值的位置，`file` 给图片的单个文件名，`page` 给页面信息。 */
+/** `path` 给一次导出只有一个值的位置，`file` 给图片的单个文件名，`object` 给物体名（没有单独的卡面），`page` 给页面信息。 */
 export function createExportVariableProviders(t: Translate) {
   return {
     path: createVariableProvider(EXPORT_VARIABLE_KEYS, t),
+    object: createVariableProvider([...EXPORT_FILE_VARIABLE_KEYS.filter(key => key !== 'face:key'), ...EXPORT_VARIABLE_KEYS], t),
     file: createVariableProvider([...EXPORT_FILE_VARIABLE_KEYS, ...EXPORT_VARIABLE_KEYS], t),
     page: createVariableProvider([...EXPORT_PAGE_VARIABLE_KEYS, ...EXPORT_VARIABLE_KEYS], t),
   }
@@ -207,14 +209,21 @@ export function createExportProfileInput(
     selection: choice('content', 'selection', labels('', {
       'blueprint-and-instances': 'selectionAll', instances: 'selectionInstances', blueprint: 'selectionBlueprint',
     })),
-    kind: choice('rule', 'rule', labels('', { images: 'ruleImages', pdf: 'rulePdf' }), 'option-group'),
+    kind: choice('rule', 'rule', labels('', { images: 'ruleImages', pdf: 'rulePdf', objects: 'ruleObjects' })),
     faces: choice('rule', 'faces', labels('', { front: 'facesFront', back: 'facesBack', both: 'facesBoth' })),
     dpiPreset: preset('rule', 'dpiPreset', Object.keys(DPI_PRESETS), matchDpiPreset(rule.dpi)),
     dpi: number('rule', 'dpi', 72, { step: 50, suffix: 'dpi' }),
   }
 
-  if (rule.kind === 'images') {
-    fields.fileName = pathText('rule', 'fileName', variableProviders.file)
+  if (rule.kind === 'objects') {
+    // 物体总是正反两面，要导出哪些牌也由文档自己决定。
+    delete fields.selection
+    delete fields.faces
+  }
+  if (rule.kind !== 'pdf') {
+    fields.fileName = rule.kind === 'objects'
+      ? pathText('rule', 'objectName', variableProviders.object)
+      : pathText('rule', 'fileName', variableProviders.file)
     fields.format = choice('rule', 'format', { png: 'PNG', jpeg: 'JPEG' }, 'option-group')
     if (rule.format === 'jpeg') fields.quality = number('rule', 'jpegQuality', 10, { max: 100 })
   } else {
@@ -292,8 +301,12 @@ export function applyExportProfileField(profile: ExportProfile, key: string, raw
   if (key === 'documents') return { ...profile, documents: (raw as string[]).filter(path => path.trim()) }
   if (key === 'kind') {
     if (raw === rule.kind) return profile
-    const next = createExportRule(raw as ExportRule['kind'], raw === 'pdf' ? profile.name : undefined)
-    return { ...profile, rule: { ...next, dpi: rule.dpi, faces: rule.faces } }
+    const kind = raw as ExportRule['kind']
+    const next = createExportRule(kind, kind === 'pdf' ? profile.name : undefined)
+    const { output } = profile
+    // 文件夹没改过就跟着规则换默认值。
+    const directory = output.directory === defaultExportDirectory(rule.kind) ? defaultExportDirectory(kind) : output.directory
+    return { ...profile, output: { ...output, directory }, rule: { ...next, dpi: rule.dpi, faces: rule.faces } }
   }
 
   if (key.startsWith('watermark:')) {

@@ -58,8 +58,9 @@ export type ExportPaper = {
   regions: Partial<Record<ExportPageRegion, ExportRegion>>
 }
 
+/** `objects` 在图片之外给每张牌多写一份定义，一起装进 `.ocobject` 文件夹，这时 `fileName` 是物体的名字，总是正反两面都要，不看 `faces`。 */
 export type ExportImagesRule = {
-  kind: 'images'
+  kind: 'images' | 'objects'
   /** 每个文件各展开一次，可以用文档、卡片和卡面变量。 */
   fileName: string
   format: 'png' | 'jpeg'
@@ -116,8 +117,19 @@ export type ExportProfile = {
   advanced: boolean
 }
 
+/** 新配置默认导出到项目下的这个文件夹。 */
+export const DEFAULT_EXPORT_OUTPUT_DIRECTORY = 'exports'
 const ALL_DOCUMENTS_PATTERN = '**/*.ocdocument'
-const DEFAULT_IMAGE_FILE_NAME = '{{document:file}}_{{card:name}}_{{face:key}}'
+const DEFAULT_FILE_NAMES: Record<ExportRule['kind'], string> = {
+  images: '{{document:file}}_{{card:name}}_{{face:key}}',
+  objects: '{{document:file}}_{{card:name}}',
+  pdf: 'cards',
+}
+
+/** 物体要被牌桌引用，不放进默认不进版本库的 `exports`。 */
+export function defaultExportDirectory(kind: ExportRule['kind']): string {
+  return kind === 'objects' ? 'objects' : DEFAULT_EXPORT_OUTPUT_DIRECTORY
+}
 
 export function createExportWatermark(): ExportWatermark {
   return { enabled: false, text: '', angle: -30, density: 'normal', opacity: 0.15, size: 6, color: '#808080' }
@@ -134,7 +146,7 @@ export function createExportPaper(): ExportPaper {
 
 export function createExportRule(
   kind: ExportRule['kind'],
-  fileName = kind === 'pdf' ? 'cards' : DEFAULT_IMAGE_FILE_NAME,
+  fileName = DEFAULT_FILE_NAMES[kind],
 ): ExportRule {
   return kind === 'pdf'
     ? { kind, fileName, dpi: 300, faces: 'front', useAmount: true, paper: createExportPaper() }
@@ -147,7 +159,7 @@ export function createExportProfile(name: string): ExportProfile {
     documents: [ALL_DOCUMENTS_PATTERN],
     selection: 'blueprint-and-instances',
     rule: createExportRule('images'),
-    output: { directory: 'exports', conflict: 'replace', openFolder: true },
+    output: { directory: DEFAULT_EXPORT_OUTPUT_DIRECTORY, conflict: 'replace', openFolder: true },
     errorPolicy: 'continue',
     watermark: createExportWatermark(),
     advanced: false,
@@ -223,13 +235,14 @@ function parseRule(value: unknown): ExportRule {
   const faces = option<ExportFaces>(source.faces, ['front', 'back', 'both'], source.kind === 'pdf' ? 'front' : 'both')
   if (source.kind === 'pdf') {
     return {
-      kind: 'pdf', fileName: text(source.fileName, 'cards'), dpi, faces,
+      kind: 'pdf', fileName: text(source.fileName, DEFAULT_FILE_NAMES.pdf), dpi, faces,
       useAmount: typeof source.useAmount === 'boolean' ? source.useAmount : true,
       paper: parsePaper(source.paper),
     }
   }
+  const kind = option(source.kind, ['images', 'objects'], 'images')
   return {
-    kind: 'images', fileName: text(source.fileName, DEFAULT_IMAGE_FILE_NAME), format: option(source.format, ['png', 'jpeg'], 'png'),
+    kind, fileName: text(source.fileName, DEFAULT_FILE_NAMES[kind]), format: option(source.format, ['png', 'jpeg'], 'png'),
     quality: Math.min(1, length(source.quality, 0.92, 0.1)), dpi, faces,
   }
 }

@@ -91,13 +91,15 @@ export function createExportFileVariables(
   document: CardDocument,
   instance: CardInstanceRecord | null,
   sourcePath: string,
-  faceKey: CardFaceKey,
+  faceKey: CardFaceKey | null,
 ): VariableValues {
   return Object.fromEntries([
+    // 文档没有名字时用文件名。
+    ['card:name', sourcePath.split(/[\\/]/).pop() ?? sourcePath],
     ...scalarFields('document', document),
     ...scalarFields('card', document),
     ...scalarFields('card', instance ?? {}),
     ['document:file', sourcePath.split(/[\\/]/).pop() ?? sourcePath],
-    ['face:key', faceKey],
+    ...(faceKey ? [['face:key', faceKey]] : []),
   ])
 }

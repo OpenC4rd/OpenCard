@@ -29,7 +29,8 @@ export function useExportPreview(options: ExportPreviewOptions) {
   const issue = shallowRef<ExportTaskValidationIssue | null>(null)
   const pageCount = computed(() => plan.value ? exportPreviewPageCount(plan.value) : 0)
   const spreadAvailable = computed(() => Boolean(plan.value?.pdf))
-  const pageStep = computed(() => spreadAvailable.value && options.spread.value ? 2 : 1)
+  /** 物体的正反两面总是一起看：条目按正面、背面成对排列。 */
+  const pageStep = computed(() => plan.value?.objects || (spreadAvailable.value && options.spread.value) ? 2 : 1)
   const images = new Map<number, string>()
   let timer: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined

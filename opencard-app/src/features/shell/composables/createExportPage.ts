@@ -15,6 +15,7 @@ import { useExportPreview, type ExportPreviewOptions } from './useExportPreview'
 import { useExportSpace, type ExportSpaceOptions, type ProjectExportStorage } from './useExportSpace'
 import { useShellNavigation } from './useShellNavigation'
 
+const RULE_ICONS = { images: 'mdiImageOutline', pdf: 'mdiFileImageOutline', objects: 'mdiCubeUnfolded' } as const
 const NEW_PROFILE_KEY = 'new-profile'
 const DUPLICATE_ACTION_KEY = 'duplicate-profile'
 const REVEAL_ACTION_KEY = 'reveal-profile'
@@ -78,7 +79,7 @@ export function createExportPage(options: ExportPageOptions) {
       items: new Map(profiles.map((profile): [string, OcNode] => [profile.name, {
         label: profile.name || t('projectExport.newProfile'),
         tail: space.busy.value ? [] : [...actions],
-        visual: { type: 'icon', icon: profile.rule.kind === 'pdf' ? 'mdiFileImageOutline' : 'mdiImageOutline' },
+        visual: { type: 'icon', icon: RULE_ICONS[profile.rule.kind] },
       }])),
       children: new Map(),
     }
