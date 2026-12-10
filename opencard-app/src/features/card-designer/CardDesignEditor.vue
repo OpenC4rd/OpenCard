@@ -231,6 +231,8 @@
       @submit="submitAdditionalFieldDialog" />
     <ExportCustomBlockDialog :open="Boolean(exportCustomBlockTarget)" :fields="exportCustomBlockFields"
       @close="closeExportCustomBlockDialog" @submit="confirmExportCustomBlock" />
+    <CardCombinationDialog :initial-cards="combinationCards" :instances="cardDoc?.instances ?? []"
+      @close="combinationCards = null" @submit="createCombinations" />
     <DataTableWorkbookImportDialog :result="pendingDataTableWorkbookImport" @cancel="cancelDataTableWorkbookImport"
       @confirm="confirmDataTableWorkbookImport" />
   </div>
@@ -262,6 +264,7 @@ import CardViewport, {
 } from '../card-rendering/components/CardViewport.vue'
 import PropertyEditor from '../../shared/ui/property-editor/PropertyEditor.vue'
 import AdditionalFieldCreateDialog from '../../shared/ui/property-editor/AdditionalFieldCreateDialog.vue'
+import CardCombinationDialog from './CardCombinationDialog.vue'
 import ExportCustomBlockDialog from './ExportCustomBlockDialog.vue'
 import CdeTablePreviewInfo from './CdeTablePreviewInfo.vue'
 import OcEmpty from '../../components/base/OcEmpty.vue'
@@ -777,6 +780,8 @@ const {
   handleInstanceRenameCommit,
   handleInstanceMove,
   createInstance,
+  combinationCards,
+  createCombinations,
   renameInstance,
   duplicateInstance,
   deleteInstance,
