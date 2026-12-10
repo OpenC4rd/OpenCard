@@ -186,6 +186,13 @@ const selected = computed(() => props.context.isSelected(props.entry.key))
   transition: transform var(--oc-duration-quick) var(--oc-ease);
 }
 
+/* 图片按图标大小完整显示，不按原图尺寸撑开行。 */
+.oc-tree__node-visual.oc-visual--image {
+  width: var(--oc-icon-size-md);
+  height: var(--oc-icon-size-md);
+  object-fit: contain;
+}
+
 .oc-tree__node-visual.is-expanded {
   transform: rotate(45deg);
 }
