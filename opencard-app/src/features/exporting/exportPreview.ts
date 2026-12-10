@@ -12,7 +12,7 @@ function renderEntry(renderer: ExportFaceRenderer, entry: ExportPlanEntry, signa
   return renderer.render({ sourcePath, outputPath, faceKey, render, scale: 1, dpi: PREVIEW_DPI }, signal)
 }
 
-/** PDF 按页合成；图片规则一个条目就是一页，并带上真实的格式和质量。 */
+/** PDF 按页合成；图片和物体规则一个条目就是一页，并带上真实的格式和质量。 */
 export async function renderExportPreviewPage(
   plan: ExportPlan,
   index: number,
@@ -32,10 +32,11 @@ export async function renderExportPreviewPage(
 
   const entry = plan.entries[index]!
   const { rule } = plan.profile
-  if (rule.kind !== 'images') throw new Error('Export preview page is out of range')
+  if (rule.kind === 'pdf') throw new Error('Export preview page is out of range')
   const { sourcePath, outputPath, faceKey, render } = entry
   const bytes = await renderer.render({
     sourcePath, outputPath, faceKey, render, scale: 1, dpi: PREVIEW_DPI, format: rule.format, quality: rule.quality,
+    ...(rule.kind === 'objects' && { showSlots: true }),
   }, signal)
   return new Blob([bytes as BlobPart], { type: `image/${rule.format}` })
 }

@@ -2,6 +2,7 @@ import type { RenderReadyCardFace } from '../render.types'
 import { computeSceneLayout, type CardSceneGraph } from '../geometry'
 import { createCanvasAssetStore, type CanvasAssetStore } from '../painter/canvasAssetStore'
 import { paintCardScene, type PaintSceneOptions } from '../painter/paintCardScene'
+import { strokeSlotFrames } from '../painter/slotFrames'
 
 export type RenderFaceToPngOptions = PaintSceneOptions & {
   dpi?: number
@@ -9,6 +10,8 @@ export type RenderFaceToPngOptions = PaintSceneOptions & {
   format?: 'png' | 'jpeg'
   /** 只对 JPEG 生效，0 到 1。 */
   quality?: number
+  /** 标出槽位，只给预览用。 */
+  showSlots?: boolean
   assets?: CanvasAssetStore
   signal?: AbortSignal
 }
@@ -82,6 +85,7 @@ export async function renderFaceToPng(
   ctx.scale(scale, scale)
   ctx.translate(bleed, bleed)
   paintCardScene(ctx, scene, assets, options)
+  if (options.showSlots) strokeSlotFrames(ctx, scene, 2 / scale)
 
   try {
     if ('convertToBlob' in canvas && typeof (canvas as OffscreenCanvas).convertToBlob === 'function') {

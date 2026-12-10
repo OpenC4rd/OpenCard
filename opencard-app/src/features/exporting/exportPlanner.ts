@@ -1,7 +1,9 @@
 import type { CardDocument, CardFaceKey, CardInstanceRecord } from '../../entities/card/model'
+import { OBJECT_FOLDER_SUFFIX } from '../../entities/ocstate/ocstate'
 import { prepareCardRender } from '../card-rendering/renderPipeline'
 import {
   type ExportDocumentSnapshot,
+  type ExportObjectFile,
   type ExportPlan,
   type ExportPlanEntry,
   type ExportTaskValidationIssue,
@@ -14,14 +16,17 @@ import { imposeCards, type ExportPdfPage, type ExportSheetCard } from './exportI
 import { createExportPageOverlay } from './exportPageRegions'
 import { createExportFileVariables, expandExportRegions, expandExportRichText, expandExportTemplate, findExportVariable, sanitizeSegment } from './exportVariables'
 import { createExportWatermarkChildren } from './exportWatermark'
-import type { ExportFaces, ExportPdfRule } from '../workspace/model/projectExportProfile'
+import { createObjectFile } from './exportObjects'
+import type { ExportFaces, ExportImagesRule, ExportPdfRule, ExportProfile } from '../workspace/model/projectExportProfile'
 
 function joinPath(directory: string, fileName: string): string {
   const separator = directory.includes('\\') ? '\\' : '/'
   return `${directory.replace(/[\\/]+$/, '')}${separator}${fileName}`
 }
 
-function projectionsFor(snapshot: ExportDocumentSnapshot, selectionMode: PrepareExportTaskOptions['profile']['selection']): (CardInstanceRecord | null)[] {
+function projectionsFor(snapshot: ExportDocumentSnapshot, { rule, selection: selectionMode }: ExportProfile): (CardInstanceRecord | null)[] {
+  // 有卡牌时母版只是模板，不是桌上的东西；没有卡牌的文档（比如桌面）自己就是一个物体。
+  if (rule.kind === 'objects') return snapshot.document.instances.length ? snapshot.document.instances : [null]
   return [
     ...(selectionMode !== 'instances' ? [null] : []),
     ...(selectionMode !== 'blueprint' ? snapshot.document.instances as CardInstanceRecord[] : []),
@@ -33,6 +38,8 @@ const FACE_KEYS: Record<ExportFaces, readonly CardFaceKey[]> = {
   back: ['back'],
   both: ['front', 'back'],
 }
+
+const facesOf = (rule: ExportImagesRule): readonly CardFaceKey[] => FACE_KEYS[rule.kind === 'objects' ? 'both' : rule.faces]
 
 function uniqueFileName(stem: string, extension: string, used: Set<string>): string {
   let candidate = `${stem}.${extension}`
@@ -61,12 +68,12 @@ type PlannedCard = {
 function planImages(
   options: PrepareExportTaskOptions,
   cards: readonly PlannedCard[],
-  rule: Extract<PrepareExportTaskOptions['profile']['rule'], { kind: 'images' }>,
+  rule: ExportImagesRule,
 ): ExportPlanEntry[] | ExportTaskValidationIssue {
   const used = new Set<string>()
   const entries: ExportPlanEntry[] = []
   for (const card of cards) {
-    for (const faceKey of FACE_KEYS[rule.faces]) {
+    for (const faceKey of facesOf(rule)) {
       const name = expandExportTemplate(rule.fileName, createExportFileVariables(card.document, card.instance, card.sourcePath, faceKey))
       const token = findExportVariable(name)
       if (token) return { code: 'unknown-variable', path: token }
@@ -77,6 +84,33 @@ function planImages(
   return entries
 }
 
+/** 每个物体是一个 `.ocobject` 文件夹，装着定义和各面的图片。牌桌按路径引用物体，所以重名直接报错，不像图片那样自动加后缀。 */
+function planObjects(
+  options: PrepareExportTaskOptions,
+  cards: readonly PlannedCard[],
+  rule: ExportImagesRule,
+): Pick<ExportPlan, 'entries' | 'objects'> | ExportTaskValidationIssue {
+  const used = new Set<string>()
+  const entries: ExportPlanEntry[] = []
+  const objects: ExportObjectFile[] = []
+  for (const { document, instance, sourcePath, render } of cards) {
+    const variables = createExportFileVariables(document, instance, sourcePath, null)
+    const expanded = expandExportTemplate(rule.fileName, variables)
+    const token = findExportVariable(expanded)
+    if (token) return { code: 'unknown-variable', path: token }
+    const name = sanitizeSegment(expanded, 'card')
+    if (used.has(name.toLocaleLowerCase())) return { code: 'duplicate-object', path: name }
+    used.add(name.toLocaleLowerCase())
+    const images = facesOf(rule).map(faceKey => [faceKey, `${faceKey}.${rule.format === 'jpeg' ? 'jpg' : 'png'}`] as const)
+    const file = createObjectFile(render.document, images)
+    if ('invalidSlot' in file) return { code: 'invalid-slot', path: `${sourcePath} · ${file.invalidSlot}` }
+    const directory = joinPath(options.profile.output.directory, `${name}${OBJECT_FOLDER_SUFFIX}`)
+    entries.push(...images.map(([faceKey, image]) => ({ sourcePath, outputPath: joinPath(directory, image), faceKey, render })))
+    objects.push({ sourcePath, outputPath: joinPath(directory, 'object.json'), text: file.text })
+  }
+  return { entries, objects }
+}
+
 /** 图片没有整页叠加层，水印直接铺进卡面；变量按卡面各展开一次。 */
 function withImageWatermark(
   snapshot: ExportDocumentSnapshot,
@@ -84,11 +118,11 @@ function withImageWatermark(
   profile: PrepareExportTaskOptions['profile'],
 ): CardDocument | ExportTaskValidationIssue {
   const { document, sourcePath } = snapshot
-  if (profile.rule.kind !== 'images' || !profile.watermark.enabled) return document
+  if (profile.rule.kind === 'pdf' || !profile.watermark.enabled) return document
   const width = Number.parseFloat(document.width)
   const height = Number.parseFloat(document.height)
   const faces = { ...document.faces }
-  for (const faceKey of FACE_KEYS[profile.rule.faces]) {
+  for (const faceKey of facesOf(profile.rule)) {
     const text = expandExportRichText(profile.watermark.text, createExportFileVariables(document, instance, sourcePath, faceKey))
     const token = findExportVariable(text)
     if (token) return { code: 'unknown-variable', path: token }
@@ -172,7 +206,7 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
   const planningIssues: ExportTaskValidationIssue[] = []
   for (const snapshot of snapshots) {
     try {
-      for (const instance of projectionsFor(snapshot, profile.selection)) {
+      for (const instance of projectionsFor(snapshot, profile)) {
         const document = withImageWatermark(snapshot, instance, profile)
         if ('code' in document) {
           planningIssues.push(document)
@@ -183,7 +217,8 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
           document: snapshot.document,
           sourcePath: snapshot.sourcePath,
           render: prepareCardRender({
-            document,
+            // 物体是裁切后的成品，图片要和面的尺寸对上，不带出血。
+            document: profile.rule.kind === 'objects' ? { ...document, bleed: '0' } : document,
             instance,
             resourceRootPath: snapshot.resourceRootPath,
             sourceFilePath: snapshot.sourceFilePath,
@@ -205,6 +240,12 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
   if (profile.rule.kind === 'pdf') {
     const planned = planPdf(options, cards, profile.rule)
     if ('code' in planned) return { ok: false, issues: [planned] }
+    return { ok: true, plan: { profile, outputDirectory, ...planned } }
+  }
+  if (profile.rule.kind === 'objects') {
+    const planned = planObjects(options, cards, profile.rule)
+    if ('code' in planned) return { ok: false, issues: [planned] }
+    if (planned.entries.length === 0) return { ok: false, issues: [{ code: 'empty-plan' }] }
     return { ok: true, plan: { profile, outputDirectory, ...planned } }
   }
   const entries = planImages(options, cards, profile.rule)

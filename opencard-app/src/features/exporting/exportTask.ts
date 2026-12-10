@@ -17,6 +17,8 @@ type ExportTaskValidationCode =
   | 'paper-too-small'
   | 'document-unavailable'
   | 'empty-plan'
+  | 'duplicate-object'
+  | 'invalid-slot'
   | 'preview-failed'
 
 export type ExportTaskValidationIssue = {
@@ -45,10 +47,18 @@ export type ExportPdfPlan = {
   pages: readonly ExportPdfPage[]
 }
 
+export type ExportObjectFile = {
+  sourcePath: string
+  outputPath: string
+  text: string
+}
+
 export type ExportPlan = {
   profile: ExportProfile
   entries: readonly ExportPlanEntry[]
   outputDirectory: string
+  /** 图片之后要写的物体定义，每张牌一个。 */
+  objects?: readonly ExportObjectFile[]
   pdf?: ExportPdfPlan
 }
 
@@ -97,6 +107,8 @@ type ExportRenderRequest = {
   dpi?: number
   format?: 'png' | 'jpeg'
   quality?: number
+  /** 标出槽位，只给预览用。 */
+  showSlots?: boolean
 }
 
 interface ExportDocumentSource {

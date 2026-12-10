@@ -11,7 +11,7 @@
         :class="{ 'is-spread': preview.pageStep > 1 }" :src="url" :alt="t('projectExport.preview.alt')">
     </div>
 
-    <template v-if="!message && preview.pageCount > 1" #append>
+    <template v-if="!message && preview.pageCount > (isObjects ? preview.pageStep : 1)" #append>
       <OcOptionGroup v-if="preview.spreadAvailable" :model-value="preview.spread ? 'double' : 'single'"
         :options="viewOptions" appearance="sliding-outline" icon-only :aria-label="t('projectExport.preview.viewMode')"
         @update:model-value="emit('setSpread', $event === 'double')" />
@@ -19,7 +19,7 @@
         :aria-label="t('projectExport.preview.previous')" :data-tooltip="t('projectExport.preview.previous')"
         @click="emit('selectPage', preview.pageIndex - preview.pageStep)" />
       <OcText as="span" size="sm">
-        {{ t('projectExport.preview.page', { current: pageLabel, total: preview.pageCount }) }}
+        {{ t('projectExport.preview.page', pageLabel) }}
       </OcText>
       <OcButton icon-only size="sm" variant="ghost" icon="mdiArrowRight"
         :disabled="preview.pageIndex + preview.pageStep >= preview.pageCount"
@@ -117,10 +117,14 @@ const viewOptions = computed<OcOption[]>(() => [
   { value: 'single', label: t('projectExport.preview.single'), icon: 'mdiFileOutline' },
   { value: 'double', label: t('projectExport.preview.double'), icon: 'mdiFileMultipleOutline' },
 ])
+const isObjects = computed(() => props.profile?.rule.kind === 'objects')
 const pageLabel = computed(() => {
-  const first = props.preview.pageIndex + 1
-  const last = Math.min(first + props.preview.pageStep - 1, props.preview.pageCount)
-  return first === last ? String(first) : `${first}–${last}`
+  const { pageIndex, pageStep, pageCount } = props.preview
+  // 物体按个数，不按面数。
+  if (isObjects.value) return { current: Math.floor(pageIndex / pageStep) + 1, total: Math.ceil(pageCount / pageStep) }
+  const first = pageIndex + 1
+  const last = Math.min(first + pageStep - 1, pageCount)
+  return { current: first === last ? String(first) : `${first}–${last}`, total: pageCount }
 })
 const message = computed(() => props.issue
   ? t(`projectExport.validation.${props.issue.code}`, { path: props.issue.path ?? '' })

@@ -318,7 +318,10 @@ const treeData = computed<OcNodeCollection>(() => {
       for (const segment of segments.slice(0, -1)) {
         folderPath = folderPath ? `${folderPath}/${segment}` : segment
         const folderKey = `folder:other-files:${folderPath}`
-        if (!items.has(folderKey)) items.set(folderKey, { label: segment, visual: { type: 'icon', icon: 'mdiFolder', iconTone: 'muted' } })
+        if (!items.has(folderKey)) {
+          const { icon } = resolveEntryIcon(folderPath, true)
+          items.set(folderKey, { label: segment, visual: { type: 'icon', icon, iconTone: 'muted' } })
+        }
         addChild(parentKey, folderKey)
         parentKey = folderKey
       }

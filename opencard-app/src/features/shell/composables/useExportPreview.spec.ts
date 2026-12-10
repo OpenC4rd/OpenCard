@@ -51,6 +51,17 @@ describe('useExportPreview', () => {
     expect(preview.imageUrls.value).toEqual(['blob:1'])
   })
 
+  it('always shows both faces of an object together', async () => {
+    const { preview } = setup(value => ({ ok: true, plan: { ...planOf(value, 4), objects: [] } }))
+    await settle()
+    expect(preview.spreadAvailable.value).toBe(false)
+    expect(preview.pageStep.value).toBe(2)
+    expect(preview.imageUrls.value).toEqual(['blob:1', 'blob:2'])
+    preview.selectPage(2)
+    await settle()
+    expect(preview.imageUrls.value).toEqual(['blob:3', 'blob:4'])
+  })
+
   it('reuses a page it already rendered', async () => {
     const { renderPage, preview } = setup(value => ({ ok: true, plan: planOf(value, 2) }))
     await settle()
