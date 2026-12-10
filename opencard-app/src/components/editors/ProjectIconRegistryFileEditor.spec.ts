@@ -26,7 +26,7 @@ vi.mock('../../features/workspace/services/projectIconCatalog', async (importOri
 
 function mountEditor(modelValue: unknown) {
   return mount(ProjectIconRegistryFileEditor, {
-    props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: JSON.stringify(modelValue) }),  },
+    props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: JSON.stringify(modelValue) }),  },
     global: { stubs: { Teleport: true } },
   })
 }
@@ -49,7 +49,7 @@ describe('ProjectIconRegistryFileEditor', () => {
 
   it('owns icon-series edits', async () => {
     const wrapper = mount(ProjectIconRegistryFileEditor, {
-      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: '{}' }),  },
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: '{}' }),  },
     })
     const registrationDialog = wrapper.getComponent(ProjectIconRegistrationDialog)
     expect(registrationDialog.props('defaultOpenPath')).toBe('D:/Demo/.opencard/icons')
@@ -157,7 +157,7 @@ describe('ProjectIconRegistryFileEditor', () => {
   it('reports duplicate keys and blocks save', async () => {
     const icon = { iconKey: 'same', name: 'Same', source: '.opencard/icons/status/same.svg', tint: 'context' }
     const wrapper = mount(ProjectIconRegistryFileEditor, {
-      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: JSON.stringify({
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: JSON.stringify({
           iconSeries: [{ name: 'Status icons', key: 'status', icons: [icon, { ...icon, source: '.opencard/icons/status/same-2.svg' }] }],
         }) }),  },
     })
@@ -176,7 +176,7 @@ describe('ProjectIconRegistryFileEditor', () => {
 
   it('opens pack creation from the set list card', async () => {
     const wrapper = mount(ProjectIconRegistryFileEditor, {
-      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: JSON.stringify({ iconSeries: [{ name: 'Status icons', key: 'status', source: 'status.png', icons: [] }] }) }),  },
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: JSON.stringify({ iconSeries: [{ name: 'Status icons', key: 'status', source: 'status.png', icons: [] }] }) }),  },
     })
 
     expect(wrapper.getComponent(ProjectIconRegistrationDialog).props('open')).toBe(false)

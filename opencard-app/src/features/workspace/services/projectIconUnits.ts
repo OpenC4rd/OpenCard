@@ -13,7 +13,7 @@ import {
 import type { ProjectIconRegistryDocument } from '../model/projectIconRegistry'
 import {
   PROJECT_ICON_DIRECTORY,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
   PROJECT_ICON_SET_FILE_NAME,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   projectIconSetDirectory,
@@ -82,8 +82,8 @@ export async function loadProjectIconRegistry(
   diagnostics: Record<string, string>,
 ): Promise<ProjectIconRegistryDocument> {
   const { document, errors } = root ? await readProjectIconRegistry(fs, root, previous) : { document: {}, errors: [] }
-  if (errors.length > 0) diagnostics[PROJECT_ICON_REGISTRY_FILE_NAME] = errors.join('\n')
-  else delete diagnostics[PROJECT_ICON_REGISTRY_FILE_NAME]
+  if (errors.length > 0) diagnostics[PROJECT_ICON_REGISTRY_PATH] = errors.join('\n')
+  else delete diagnostics[PROJECT_ICON_REGISTRY_PATH]
   return document
 }
 

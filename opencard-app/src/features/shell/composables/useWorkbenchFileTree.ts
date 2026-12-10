@@ -14,7 +14,7 @@ import {
   PROJECT_FONT_DIRECTORY,
   PROJECT_FONT_REGISTRY_FILE_NAME,
   PROJECT_ICON_DIRECTORY,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
   PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_CUSTOM_BLOCK_DIRECTORY,
   PROJECT_INTERNAL_DIRECTORY_NAME,
@@ -42,7 +42,7 @@ const PROJECT_MANAGEMENT_ENTRIES: readonly ProjectManagementEntry[] = [
   { path: PROJECT_PROFILE_FILE_NAME, labelKey: 'fileTypes.opencardProjectProfile' },
   { path: PROJECT_DICTIONARY_FILE_NAME, labelKey: 'fileTypes.opencardDictionary' },
   { path: PROJECT_FONT_REGISTRY_FILE_NAME, labelKey: 'fileTypes.opencardFontRegistry', assetDirectory: PROJECT_FONT_DIRECTORY },
-  { path: PROJECT_ICON_REGISTRY_FILE_NAME, labelKey: 'fileTypes.opencardIconRegistry', assetDirectory: PROJECT_ICON_DIRECTORY },
+  { path: PROJECT_ICON_REGISTRY_PATH, labelKey: 'fileTypes.opencardIconRegistry', assetDirectory: PROJECT_ICON_DIRECTORY },
   { path: PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, labelKey: 'fileTypes.opencardCustomBlockRegistry', assetDirectory: PROJECT_CUSTOM_BLOCK_DIRECTORY },
   {
     path: `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`,

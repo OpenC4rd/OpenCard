@@ -43,7 +43,7 @@ vi.mock('../services/projectIndexWorker', async () => {
 
 import { useProjectStore } from './projectStore'
 import { createEditorSessionManager } from './editorSessionManager'
-import { PROJECT_ICON_REGISTRY_FILE_NAME, PROJECT_INTERNAL_FILE_DEFAULTS } from '../model/projectStructure'
+import { PROJECT_ICON_REGISTRY_PATH, PROJECT_INTERNAL_FILE_DEFAULTS } from '../model/projectStructure'
 
 describe('project files on disk', () => {
   const project = useProjectStore()
@@ -109,7 +109,7 @@ describe('project files on disk', () => {
     await project.setProjectPath(root)
     expect(await disk.readdir(`${root}/.opencard`)).toEqual(['fonts'])
     expect(await project.readFile('.opencard/project.json')).toBe('{}\n')
-    await project.saveProjectConfiguration('.opencard/project.json', '{"name":"Saved"}')
+    await project.saveFile('.opencard/project.json', '{"name":"Saved"}')
     expect(await disk.readdir(`${root}/.opencard`)).toEqual(['fonts', 'project.json'])
     expect(JSON.parse(await disk.readFile(`${root}/.opencard/project.json`, 'utf8')).name).toBe('Saved')
 
@@ -128,9 +128,9 @@ describe('project files on disk', () => {
     await project.setProjectPath(root)
 
     // Nothing on disk yet: the icon page opens on an empty collection, not on a missing file.
-    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_FILE_NAME))).toEqual({})
+    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_PATH))).toEqual({})
 
-    const save = (iconSeries: unknown[]) => project.saveProjectIconRegistry(PROJECT_ICON_REGISTRY_FILE_NAME, JSON.stringify({ iconSeries }))
+    const save = (iconSeries: unknown[]) => project.saveFile(PROJECT_ICON_REGISTRY_PATH, JSON.stringify({ iconSeries }))
     const outline = { name: 'Outline', key: 'outline', icons: [{ iconKey: 'warn', name: 'Warn', source: '.opencard/icons/outline/warn.svg', tint: 'context' }] }
     const pixel = { name: 'Pixel', key: 'pixel', icons: [{ iconKey: 'sword', name: 'Sword', source: '.opencard/icons/pixel/sheet.png', tint: 'original', pixelated: true, crop: { x: 0, y: 0, w: 16, h: 16 } }] }
     await disk.mkdir(`${root}/.opencard/icons/outline`, { recursive: true })
@@ -143,12 +143,22 @@ describe('project files on disk', () => {
       name: 'Pixel',
       icons: [{ key: 'sword', name: 'Sword', source: 'sheet.png', pixelated: true, crop: { x: 0, y: 0, w: 16, h: 16 } }],
     })
-    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_FILE_NAME)).iconSeries.map((item: { key: string }) => item.key)).toEqual(['outline', 'pixel'])
+    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_PATH)).iconSeries.map((item: { key: string }) => item.key)).toEqual(['outline', 'pixel'])
+
+    // The page opens the folder itself; edits, undo and saving go through one session as for any file.
+    sessions = createEditorSessionManager()
+    const page = await sessions.open(`${root}/${PROJECT_ICON_REGISTRY_PATH}`)
+    expect(page.state).toMatchObject({ fileTypeId: 'opencard-icon-registry', editorId: 'icon-registry', isDirty: false })
+    page.updateContent(JSON.stringify({ iconSeries: [{ ...outline, name: 'Renamed' }, pixel] }))
+    expect(await page.save()).toBe('saved')
+    expect(page.state.isDirty).toBe(false)
+    expect(JSON.parse(await disk.readFile(`${root}/.opencard/icons/outline/icon-set.json`, 'utf8')).name).toBe('Renamed')
+    expect(project.projectIconSeries.value.map((item: { name: string }) => item.name)).toEqual(['Renamed', 'Pixel'])
 
     // Dropping a set removes its manifest only; the files in its folder are the removal flow's to handle.
     await save([pixel])
     expect(await disk.readdir(`${root}/.opencard/icons/outline`)).toEqual(['warn.svg'])
-    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_FILE_NAME)).iconSeries.map((item: { key: string }) => item.key)).toEqual(['pixel'])
+    expect(JSON.parse(await project.readFile(PROJECT_ICON_REGISTRY_PATH)).iconSeries.map((item: { key: string }) => item.key)).toEqual(['pixel'])
 
     // An icon file outside its own set folder cannot be stored, so the save fails instead of half-writing.
     await expect(save([{ ...pixel, icons: [{ ...pixel.icons[0], source: '.opencard/icons/outline/warn.svg' }] }])).rejects.toThrow('outside its set folder')

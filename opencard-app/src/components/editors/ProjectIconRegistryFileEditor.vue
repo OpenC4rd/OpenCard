@@ -59,7 +59,7 @@ import { notifyAppError, notifySuccess } from '../../features/notifications/titl
 import { useShellProgressTasks } from '../../features/shell/composables/useShellProgressTasks'
 import {
   parseProjectIconRegistryText,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
   serializeProjectIconRegistry,
   type ProjectIconRegistryDocument,
 } from '../../features/workspace/model/projectIconRegistry'
@@ -127,8 +127,8 @@ const themeOverrides = computed(() => props.themeOverrides ?? {})
 const projectDirectory = computed(() => {
   const source = projectStore.projectPath.value || filePath.value
   const normalized = source.replace(/\\/g, '/').replace(/\/+$/, '')
-  return normalized.endsWith(`/${PROJECT_ICON_REGISTRY_FILE_NAME}`)
-    ? normalized.slice(0, -PROJECT_ICON_REGISTRY_FILE_NAME.length - 1)
+  return normalized.endsWith(`/${PROJECT_ICON_REGISTRY_PATH}`)
+    ? normalized.slice(0, -PROJECT_ICON_REGISTRY_PATH.length - 1)
     : normalized
 })
 const iconDirectory = computed(() => `${projectDirectory.value}/${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_ICON_DIRECTORY}`)

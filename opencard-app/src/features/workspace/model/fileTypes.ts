@@ -10,6 +10,7 @@ import { globMatches } from '../../../shared/model/filePath'
 import {
   PROJECT_ICON_DIRECTORY,
   PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   PROJECT_PACKAGE_DIRECTORY,
 } from './projectStructure'
@@ -28,6 +29,8 @@ interface FileTypeDefinition {
   language?: string
   editorId: string
   previewable?: boolean
+  /** 打开的地址是一个文件夹，不是文件：没有单个文件的版本历史。 */
+  folder?: true
   /**
    * 版本对比的取数方式；缺省按文本对比，只读两侧内容。
    * `resource`：二进制资源，不读内容，由编辑器从两侧的版本快照里取文件。
@@ -106,7 +109,8 @@ const fileTypes: FileTypeDefinition[] = [
   {
     id: 'opencard-icon-registry',
     labelKey: 'fileTypes.opencardIconRegistry',
-    patterns: ['.opencard/icons/icons.json'],
+    patterns: [PROJECT_ICON_REGISTRY_PATH],
+    folder: true,
     icon: 'mdiStickerEmoji',
     iconTone: iconTone.config,
     language: 'json',
@@ -150,6 +154,7 @@ const fileTypes: FileTypeDefinition[] = [
     id: 'opencard-package-directory',
     labelKey: 'fileTypes.opencardResourcePackage',
     patterns: [`${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`],
+    folder: true,
     icon: 'mdiPackageVariantClosed',
     iconTone: iconTone.config,
     editorId: 'package-manager',

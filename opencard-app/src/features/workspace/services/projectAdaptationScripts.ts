@@ -14,7 +14,6 @@ import {
 } from '../model/projectIcons'
 import {
   PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
   PROJECT_ICON_SET_FILE_NAME,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   projectIconSetDirectory,
@@ -46,6 +45,8 @@ export type ProjectAdaptationScript = {
 }
 
 
+/** Before 0.5.0-beta.2 every icon set lived in this one file. */
+const LEGACY_ICON_REGISTRY_FILE = `${PROJECT_INTERNAL_DIRECTORY_NAME}/icons/icons.json`
 /** The collection a flat 0.4.9 block registry becomes, and that `block:<key>` references now name. */
 const LEGACY_BLOCK_COLLECTION = { key: 'default', name: 'Custom Blocks' }
 
@@ -124,7 +125,7 @@ const iconSetFolders: ProjectAdaptationScript = {
   version: '0.5.0-beta.2',
   title: 'Icon sets stored as folders',
   async run(context) {
-    const registry = await readJson(context, PROJECT_ICON_REGISTRY_FILE_NAME)
+    const registry = await readJson(context, LEGACY_ICON_REGISTRY_FILE)
     if (!isRecord(registry)) return
     const emptied = new Set<string>()
     for (const series of Array.isArray(registry.iconSeries) ? registry.iconSeries : []) {
@@ -147,7 +148,7 @@ const iconSetFolders: ProjectAdaptationScript = {
       await context.fs.createDirectory(`${context.root}/${setDirectory}`)
       await context.fs.writeFile(manifestPath, `${serializeProjectIconSetManifest(parsed)}\n`)
     }
-    await context.fs.deleteFile(`${context.root}/${PROJECT_ICON_REGISTRY_FILE_NAME}`)
+    await context.fs.deleteFile(`${context.root}/${LEGACY_ICON_REGISTRY_FILE}`)
     for (const directory of emptied) {
       if (directory.startsWith(`${PROJECT_INTERNAL_DIRECTORY_NAME}/icons/`)) await removeIfEmpty(context, directory)
     }

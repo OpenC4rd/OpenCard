@@ -10,10 +10,6 @@ vi.mock('./projectStore', () => ({
     projectPath: { value: 'D:/project' },
     readFile: vi.fn(async () => '{}'),
     saveFile: vi.fn(),
-    saveProjectConfiguration: vi.fn(),
-    saveProjectFontRegistry: vi.fn(),
-    saveProjectIconRegistry: vi.fn(),
-    saveProjectDictionary: vi.fn(),
   }),
 }))
 

@@ -1,6 +1,6 @@
 import { isRecord } from '../../../shared/model/record'
 import { parseProjectIconSeries, type ProjectIconSeries } from './projectIcons'
-export { PROJECT_ICON_REGISTRY_FILE_NAME } from './projectStructure'
+export { PROJECT_ICON_REGISTRY_PATH } from './projectStructure'
 
 export type ProjectIconRegistryDocument = {
   iconSeries?: readonly ProjectIconSeries[]

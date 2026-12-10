@@ -14,42 +14,24 @@ import {
   isValidEntryName,
   pathIdentity,
 } from '../services/copyIntoDirectory'
-import { readProjectIconRegistry, writeProjectIconRegistry } from '../services/projectIconUnits'
+import { createProjectResourceAdapters } from '../services/resourceAdapters'
 import { createProjectOpenTimer } from '../services/projectOpenTiming'
 import { sortProjectDirectory, disposeProjectIndexWorker } from '../services/projectIndexWorker'
 import type { ProjectFileChange } from '../model/projectFileChange'
-import { writeProjectManagementFile } from '../services/projectStructureService'
 import {
   isProjectIndexSkippedPath,
   isProjectInternalRelativePath,
-  PROJECT_INTERNAL_FILE_DEFAULTS,
   PROJECT_INTERNAL_DIRECTORY_NAME,
-  PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_PACKAGE_DIRECTORY,
   resolveProjectInternalRelativePath,
 } from '../model/projectStructure'
 import {
   PROJECT_PROFILE_FILE_NAME,
-  parseProjectMetadataText,
-  serializeProjectMetadata,
   toProjectInformation,
 } from '../model/projectMetadata'
-import {
-  PROJECT_FONT_REGISTRY_FILE_NAME,
-  parseProjectFontRegistryText,
-  serializeProjectFontRegistry,
-} from '../model/projectFontRegistry'
-import {
-  PROJECT_ICON_REGISTRY_FILE_NAME,
-  parseProjectIconRegistryText,
-  serializeProjectIconRegistry,
-} from '../model/projectIconRegistry'
-import {
-  PROJECT_DICTIONARY_FILE_NAME,
-  parseProjectDictionaryText,
-  resolveProjectDictionary,
-  serializeProjectDictionary,
-} from '../model/projectDictionary'
+import { PROJECT_FONT_REGISTRY_FILE_NAME } from '../model/projectFontRegistry'
+import { PROJECT_ICON_REGISTRY_PATH } from '../model/projectIconRegistry'
+import { PROJECT_DICTIONARY_FILE_NAME, resolveProjectDictionary } from '../model/projectDictionary'
 import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
 import { findProjectWorkspaceState, updateProjectWorkspaceState } from '../../app-state/model/workspaceState'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
@@ -66,14 +48,10 @@ import {
 } from '../services/projectIconCatalog'
 import type { CardRenderEnvironment } from '../../card-rendering/renderPipeline'
 import {
-  findProjectIconKeyConflicts,
-} from '../model/projectIcons'
-import {
   DEFAULT_PROJECT_FONT_DIRECTORY,
 } from '../model/projectFonts'
 import { readResourcePackageArchive } from '../services/resourcePackageArchive'
 import { createResourceEnvironment, type ResourceEnvironment, type ProjectResourceEnvironment, packageScopeRoots } from '../services/projectResourceEnvironment'
-import { parseCustomBlockRegistryText, serializeCustomBlockRegistry } from '../model/customBlockRegistry'
 import {
   relativizeResourcePath,
   resolveResourcePath as resolveScopedResourcePath,
@@ -159,7 +137,7 @@ const fontRegistryError = computed(() => projectResourceEnvironment.value.diagno
 const fontRegistryReady = computed(() => !!resourceEnvironment.value)
 const projectFontLoadErrors = computed(() => resourceEnvironment.value?.fontErrors.value ?? [])
 const projectIconSeries = computed(() => projectResourceEnvironment.value.iconDocument.iconSeries ?? [])
-const iconRegistryError = computed(() => projectResourceEnvironment.value.diagnostics?.[PROJECT_ICON_REGISTRY_FILE_NAME] ?? null)
+const iconRegistryError = computed(() => projectResourceEnvironment.value.diagnostics?.[PROJECT_ICON_REGISTRY_PATH] ?? null)
 const projectIconCatalog = computed(() => projectResourceEnvironment.value.iconCatalog)
 const projectDictionary = computed(() => projectResourceEnvironment.value.dictionary ?? null)
 const resolvedDictionary = computed(() => projectDictionary.value ? resolveProjectDictionary(projectDictionary.value).values : null)
@@ -265,74 +243,6 @@ async function saveProjectWorkspaceState() {
   appStateStore.updateProjects({ workspaces: workspaceStates })
 }
 
-async function saveProjectConfiguration(path: string, content: string): Promise<string> {
-  const profile = parseProjectMetadataText(content)
-  if (!profile) throw new Error('Invalid project.json content')
-  const resolvedPath = resolveProjectPath(path)
-  if (pathIdentity(resolvedPath) !== pathIdentity(resolveProjectPath(PROJECT_PROFILE_FILE_NAME))) {
-    throw new Error('Project profile must be stored at the project root')
-  }
-  const canonicalContent = serializeProjectMetadata(profile)
-  await writeProjectFile(resolvedPath, canonicalContent)
-  await reloadProjectProfile()
-  return canonicalContent
-}
-
-async function saveProjectFontRegistry(path: string, content: string): Promise<string> {
-  const document = parseProjectFontRegistryText(content)
-  if (!document) throw new Error('Invalid fonts.json content')
-  const resolvedPath = resolveProjectPath(path)
-  if (pathIdentity(resolvedPath) !== pathIdentity(resolveProjectPath(PROJECT_FONT_REGISTRY_FILE_NAME))) {
-    throw new Error('Project font registry must be stored at the project root')
-  }
-  const canonicalContent = serializeProjectFontRegistry(document)
-  await writeProjectFile(resolvedPath, canonicalContent)
-  await reloadProjectFontRegistry()
-  return canonicalContent
-}
-
-async function saveProjectIconRegistry(path: string, content: string): Promise<string> {
-  const document = parseProjectIconRegistryText(content)
-  if (!document || findProjectIconKeyConflicts(document.iconSeries).length > 0) {
-    throw new Error('Invalid icons.json content')
-  }
-  const resolvedPath = resolveProjectPath(path)
-  if (pathIdentity(resolvedPath) !== pathIdentity(resolveProjectPath(PROJECT_ICON_REGISTRY_FILE_NAME))) {
-    throw new Error('Project icon registry must be stored at the project root')
-  }
-  const root = ensureProjectOpen()
-  await writeProjectIconRegistry(fileSystemService, root, document, (relativePath, content) =>
-    writeProjectManagementFile(fileSystemService, root, relativePath, content))
-  await reloadProjectIconRegistry()
-  return serializeProjectIconRegistry(document)
-}
-
-async function saveProjectCustomBlockRegistry(path: string, content: string): Promise<string> {
-  const document = parseCustomBlockRegistryText(content)
-  if (!document) throw new Error('Invalid project custom block registry')
-  const resolvedPath = resolveProjectPath(path)
-  if (pathIdentity(resolvedPath) !== pathIdentity(resolveProjectPath(PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME))) {
-    throw new Error('Project custom block registry must be stored at the project root')
-  }
-  const canonicalContent = serializeCustomBlockRegistry(document)
-  await writeProjectFile(resolvedPath, canonicalContent)
-  await reloadProjectResourceEnvironment()
-  return canonicalContent
-}
-
-async function saveProjectDictionary(path: string, content: string): Promise<string> {
-  const dictionary = parseProjectDictionaryText(content)
-  if (!dictionary) throw new Error('Invalid locale.json content')
-  const resolvedPath = resolveProjectPath(path)
-  if (pathIdentity(resolvedPath) !== pathIdentity(resolveProjectPath(PROJECT_DICTIONARY_FILE_NAME))) {
-    throw new Error('Project dictionary must be stored at the project root')
-  }
-  const canonicalContent = serializeProjectDictionary(dictionary)
-  await writeProjectFile(resolvedPath, canonicalContent)
-  await reloadProjectDictionary()
-  return canonicalContent
-}
-
 async function reloadProjectResourceEnvironment(): Promise<boolean> {
   const environment = resourceEnvironment.value
   if (!environment) return false
@@ -347,7 +257,7 @@ async function reloadRegistry(path: string): Promise<boolean> {
 }
 const reloadProjectProfile = () => reloadRegistry(PROJECT_PROFILE_FILE_NAME)
 const reloadProjectFontRegistry = () => reloadRegistry(PROJECT_FONT_REGISTRY_FILE_NAME)
-const reloadProjectIconRegistry = () => reloadRegistry(PROJECT_ICON_REGISTRY_FILE_NAME)
+const reloadProjectIconRegistry = () => reloadRegistry(PROJECT_ICON_REGISTRY_PATH)
 const reloadProjectDictionary = () => reloadRegistry(PROJECT_DICTIONARY_FILE_NAME)
 
 function loadProjectWorkspaceState() {
@@ -372,7 +282,7 @@ function isMetadataPath(path: string): boolean {
   return [
     PROJECT_PROFILE_FILE_NAME,
     PROJECT_FONT_REGISTRY_FILE_NAME,
-    PROJECT_ICON_REGISTRY_FILE_NAME,
+    PROJECT_ICON_REGISTRY_PATH,
     PROJECT_DICTIONARY_FILE_NAME,
   ]
     .some(fileName => pathIdentity(resolveProjectPath(fileName)) === pathIdentity(path))
@@ -580,35 +490,32 @@ async function resetProjectWorkspaceState(): Promise<void> {
   await saveProjectWorkspaceState()
 }
 
-function findProjectManagementFile(path: string) {
-  return (Object.keys(PROJECT_INTERNAL_FILE_DEFAULTS) as (keyof typeof PROJECT_INTERNAL_FILE_DEFAULTS)[])
-    .find(relativePath => pathIdentity(resolveProjectPath(relativePath)) === pathIdentity(path))
+const resourceAdapters = createProjectResourceAdapters({
+  fs: fileSystemService,
+  root: ensureProjectOpen,
+  refresh: address => address ? reloadRegistry(address) : reloadProjectResourceEnvironment(),
+})
+
+function findResourceAdapter(resolvedPath: string) {
+  const address = Object.keys(resourceAdapters).find(key => pathIdentity(resolveProjectPath(key)) === pathIdentity(resolvedPath))
+  return address ? resourceAdapters[address] : undefined
 }
 
-async function readFile(path: string) {
+/** 按地址读出可编辑的内容；地址可以是文件夹，见 `resourceAdapters`。 */
+async function readFile(path: string): Promise<string> {
   const resolvedPath = resolveProjectPath(path)
-  // 图标页的"文件"是磁盘上各个图标集文件夹拼起来的整体，不对应任何真实文件。
-  if (pathIdentity(resolvedPath) === pathIdentity(resolveProjectPath(PROJECT_ICON_REGISTRY_FILE_NAME))) {
-    return serializeProjectIconRegistry((await readProjectIconRegistry(fileSystemService, ensureProjectOpen())).document)
-  }
-  const managedPath = findProjectManagementFile(resolvedPath)
-  if (managedPath && !await fileSystemService.fileExists(resolvedPath)) {
-    return PROJECT_INTERNAL_FILE_DEFAULTS[managedPath]
-  }
-  return await fileSystemService.readFile(resolvedPath)
+  return await (findResourceAdapter(resolvedPath)?.read() ?? fileSystemService.readFile(resolvedPath))
 }
 
-async function writeProjectFile(path: string, content: string): Promise<void> {
+/** 按地址写回去，返回真正存下的内容（有的类型会规范化）。 */
+async function saveFile(path: string, content: string): Promise<string> {
   const resolvedPath = resolveProjectPath(path)
-  const managedPath = findProjectManagementFile(resolvedPath)
-  if (managedPath) await writeProjectManagementFile(fileSystemService, ensureProjectOpen(), managedPath, content)
-  else await fileSystemService.writeFile(resolvedPath, content)
-}
-
-async function saveFile(relativePath: string, content: string) {
-  const exists = await fileSystemService.fileExists(resolveProjectPath(relativePath))
-  await writeProjectFile(relativePath, content)
-  if (!exists) await refreshIndexedEntries([relativePath])
+  const adapter = findResourceAdapter(resolvedPath)
+  if (adapter) return await adapter.write(content)
+  const exists = await fileSystemService.fileExists(resolvedPath)
+  await fileSystemService.writeFile(resolvedPath, content)
+  if (!exists) await refreshIndexedEntries([path])
+  return content
 }
 
 const findAvailableProjectAssetName = (targetDirectory: string, fileName: string) =>
@@ -1110,11 +1017,6 @@ export function useProjectStore() {
     chooseProjectDirectory,
     openProject,
     resetProjectWorkspaceState,
-    saveProjectConfiguration,
-    saveProjectFontRegistry,
-    saveProjectIconRegistry,
-    saveProjectCustomBlockRegistry,
-    saveProjectDictionary,
     reloadProjectProfile,
     reloadProjectFontRegistry,
     reloadProjectIconRegistry,
