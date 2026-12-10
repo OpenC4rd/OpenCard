@@ -1395,6 +1395,12 @@ const cdeShortcutCommands = [
     canRun: () => workspaceMode.value === 'design' && selectedBlockKeys.value.length > 0,
     run: () => handleRootAction('delete-selected'),
   },
+  ...(['bring-forward', 'send-backward'] as const).map(action => ({
+    key: `block.${action}` as const,
+    scopes: ['canvas', 'structure-tree'] as const,
+    canRun: () => workspaceMode.value === 'design' && selectedLocationType.value === 'simple-container-location' && Boolean(selectedBlock.value),
+    run: () => handleRootAction(`${action}-selected`),
+  })),
   {
     key: 'viewport.fit',
     canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,

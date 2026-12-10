@@ -1068,6 +1068,8 @@ export default {
       pasteBlock: 'Paste Block',
       rename: 'Rename',
       duplicate: 'Duplicate',
+      bringForward: 'Bring forward',
+      sendBackward: 'Send backward',
       delete: 'Delete',
       addChild: 'Add Child Block',
       show: 'Show',
