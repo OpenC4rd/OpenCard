@@ -9,6 +9,7 @@ import type { CardRenderResourceContext } from '../cardRenderResources'
 import type { CardVisualReadinessRegistrar } from './cardRenderReadiness'
 import { createCanvasAssetStore } from '../painter/canvasAssetStore'
 import { paintCardScene } from '../painter/paintCardScene'
+import { strokeSlotFrames } from '../painter/slotFrames'
 import { computeSceneLayout, hitTestScene, type CardSceneGraph } from '../geometry'
 import type { CardFaceView } from './cardFaceView'
 import { taskScheduler } from '../../../utils/taskScheduler'
@@ -97,18 +98,19 @@ function paint(): void {
     diffHighlights: props.diffHighlights,
     resourceContext: props.resourceContext,
   })
-  if (!props.view || !props.face.bleed) return
-  // 出血线（实线）与裁切线（虚线）：只在编辑视图里画，反色保证任何背景上都看得见。
+  if (!props.view) return
+  // 出血线（实线）、裁切线和槽位框（虚线）：只在编辑视图里画，反色保证任何背景上都看得见。
   const line = 1 / pixelScale
-  const outer = props.face.bleed - line / 2 // 线向内收半个线宽，不被画布边缘切掉
-  ctx.globalCompositeOperation = 'difference'
-  ctx.strokeStyle = '#FFFFFF'
-  ctx.lineWidth = line
-  ctx.strokeRect(-outer, -outer, props.face.width + outer * 2, props.face.height + outer * 2)
-  ctx.setLineDash([4 * line, 4 * line])
-  ctx.strokeRect(0, 0, props.face.width, props.face.height)
-  ctx.setLineDash([])
-  ctx.globalCompositeOperation = 'source-over'
+  const { bleed = 0, width: faceWidth, height: faceHeight } = props.face
+  if (bleed) {
+    const outer = bleed - line / 2 // 线向内收半个线宽，不被画布边缘切掉
+    ctx.globalCompositeOperation = 'difference'
+    ctx.strokeStyle = '#FFFFFF'
+    ctx.lineWidth = line
+    ctx.strokeRect(-outer, -outer, faceWidth + outer * 2, faceHeight + outer * 2)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+  strokeSlotFrames(ctx, sceneGraph.value, line, () => { if (bleed) ctx.rect(0, 0, faceWidth, faceHeight) })
 }
 
 function handleClick(event: MouseEvent): void {

@@ -57,6 +57,7 @@ type RenderParseFailure =
   'image-block',
   'qrcode-block',
   'shape-block',
+  'slot-block',
   'simple-container-block',
   'flow-container-block',
 ]
@@ -113,23 +114,13 @@ function decorateCustomBlocks(
   descriptors: ReadonlyMap<string, CustomBlockRuntimeDescriptor>,
 ): RenderReadyCardDocument {
   const decorate = (block: RenderReadyCardBlock): RenderReadyCardBlock => {
-    if (block.type === 'simple-container-block') {
-      const next = {
-        ...block,
-        children: block.children.map(child => ({ ...child, block: decorate(child.block) })),
-      }
-      const descriptor = descriptors.get(next.id)
-      return descriptor ? toRenderReadyCustomBlock(next, descriptor) : next
-    }
-    if (block.type === 'flow-container-block') {
-      const next = {
-        ...block,
-        children: block.children.map(child => ({ ...child, block: decorate(child.block) })),
-      }
-      const descriptor = descriptors.get(next.id)
-      return descriptor ? toRenderReadyCustomBlock(next, descriptor) : next
-    }
-    return block
+    if (block.type !== 'simple-container-block' && block.type !== 'flow-container-block') return block
+    const next = {
+      ...block,
+      children: block.children.map(child => ({ ...child, block: decorate(child.block) })),
+    } as typeof block
+    const descriptor = descriptors.get(next.id)
+    return descriptor ? toRenderReadyCustomBlock(next, descriptor) : next
   }
   return {
     ...document,
@@ -280,6 +271,8 @@ function parseBlock(
         strokeCap: fields.option('strokeCap'),
         strokeMiterLimit: fields.number('strokeMiterLimit'),
       }
+    case 'slot-block':
+      return { ...base, type, slot: fields.string('slot'), arrange: fields.option('arrange') }
     case 'simple-container-block':
       return {
         ...base,

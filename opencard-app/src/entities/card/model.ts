@@ -140,7 +140,15 @@ export type CustomBlock = BlockIdentity & {
     source: string
 }
 
-export type CardBlock = TextBlock | ImageBlock | QrCodeBlock | ShapeBlock | SimpleContainerBlock | FlowContainerBlock | CustomBlock
+export type SlotBlock = BlockIdentity & {
+    type: "slot-block"
+    slot: string
+    arrange?: "stack" | "row"
+}
+
+export type CardBlock =
+    | TextBlock | ImageBlock | QrCodeBlock | ShapeBlock | SlotBlock
+    | SimpleContainerBlock | FlowContainerBlock | CustomBlock
 
 export type RootChild = {
     block: CardBlock
@@ -371,6 +379,7 @@ type TextBlockInit = BlockInit & {
 type ImageBlockInit = BlockInit & { source?: string; maskSource?: string; fit?: 'cover' | 'contain' | 'fill'; maskFit?: 'cover' | 'contain' | 'fill'; outlineColor?: string; outlineWidth?: string; shadowColor?: string; shadowBlur?: string; shadowOffsetX?: string; shadowOffsetY?: string }
 type QrCodeBlockInit = BlockInit & { content?: string; errorCorrection?: 'L' | 'M' | 'Q' | 'H'; foreground?: string; backgroundColor?: string; quietZone?: string }
 type ShapeBlockInit = BlockInit & { shape?: ShapeBlock['shape']; fill?: string; stroke?: string; strokeWidth?: string; strokeStyle?: ShapeBlock['strokeStyle']; strokeAlignment?: ShapeBlock['strokeAlignment']; strokeJoin?: ShapeBlock['strokeJoin']; strokeCap?: ShapeBlock['strokeCap']; strokeMiterLimit?: string }
+type SlotBlockInit = BlockInit & { slot?: string; arrange?: SlotBlock['arrange'] }
 type SimpleContainerBlockInit = BlockInit & { packaged?: string; clip?: string; children?: SimpleContainerBlock['children'] }
 type FlowContainerBlockInit = BlockInit & { packaged?: string; clip?: string; direction?: FlowDirection; gap?: CssValue; children?: FlowContainerBlock['children'] }
 type CustomBlockInit = BlockInit & { source?: string }
@@ -411,6 +420,8 @@ function getDefaultBlockName(type: CardBlock['type']): string {
             return 'QR Code'
         case 'shape-block':
             return 'Shape'
+        case 'slot-block':
+            return 'Slot'
         case 'simple-container-block':
             return 'Simple Container'
         case 'flow-container-block':
@@ -429,6 +440,7 @@ const blockSeedFieldKeys: Record<CardBlock['type'], readonly string[]> = {
     'image-block': ['width', 'height', 'source'],
     'qrcode-block': ['width', 'height', 'content'],
     'shape-block': ['width', 'height', 'shape', 'fill'],
+    'slot-block': ['width', 'height', 'slot', 'arrange'],
     'simple-container-block': ['width', 'height'],
     'flow-container-block': ['width', 'height'],
     'custom-block': [],
@@ -491,6 +503,19 @@ export function createShapeBlock(init: ShapeBlockInit = {}): ShapeBlock {
         type: 'shape-block',
     } as ShapeBlock
 }
+
+function createSlotBlock(init: SlotBlockInit = {}): SlotBlock {
+    return {
+        ...createBlockIdentity({
+            id: init.id ?? createBlockId('slot-block'),
+            name: init.name ?? getDefaultBlockName('slot-block'),
+            ...createBlockSeed('slot-block'),
+            ...init,
+        }),
+        type: 'slot-block',
+    } as SlotBlock
+}
+
 export function createSimpleContainerBlock(init: SimpleContainerBlockInit = {}): SimpleContainerBlock {
     const block: SimpleContainerBlock = {
         ...createBlockIdentity({
@@ -542,6 +567,7 @@ export function createBlock(type: 'text-block', init?: TextBlockInit): TextBlock
 export function createBlock(type: 'image-block', init?: ImageBlockInit): ImageBlock
 export function createBlock(type: 'qrcode-block', init?: QrCodeBlockInit): QrCodeBlock
 export function createBlock(type: 'shape-block', init?: ShapeBlockInit): ShapeBlock
+export function createBlock(type: 'slot-block', init?: SlotBlockInit): SlotBlock
 export function createBlock(type: 'simple-container-block', init?: SimpleContainerBlockInit): SimpleContainerBlock
 export function createBlock(type: 'flow-container-block', init?: FlowContainerBlockInit): FlowContainerBlock
 export function createBlock(type: 'custom-block', init?: CustomBlockInit): CustomBlock
@@ -555,6 +581,8 @@ export function createBlock(type: CardBlock['type'], init: unknown = {}): CardBl
             return createQrCodeBlock(init as QrCodeBlockInit)
         case 'shape-block':
             return createShapeBlock(init as ShapeBlockInit)
+        case 'slot-block':
+            return createSlotBlock(init as SlotBlockInit)
         case 'simple-container-block':
             return createSimpleContainerBlock(init as SimpleContainerBlockInit)
         case 'flow-container-block':

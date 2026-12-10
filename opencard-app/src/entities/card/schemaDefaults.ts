@@ -75,6 +75,12 @@ export const schemaDefaultValuesByType: Record<string, Record<string, unknown>> 
         strokeCap: 'butt',
         strokeMiterLimit: '4',
     },
+    'slot-block': {
+        ...BASE_BLOCK_DEFAULTS,
+        type: 'slot-block',
+        slot: '',
+        arrange: 'stack',
+    },
     'simple-container-block': {
         ...BASE_BLOCK_DEFAULTS,
         type: 'simple-container-block',

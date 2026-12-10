@@ -86,6 +86,12 @@ export type RenderReadyShapeBlock = RenderReadyBaseBlock & {
   strokeMiterLimit: number
 }
 
+export type RenderReadySlotBlock = RenderReadyBaseBlock & {
+  type: 'slot-block'
+  slot: string
+  arrange: 'stack' | 'row'
+}
+
 export type RenderReadySimpleContainerLocation = {
   id: string
   type: 'simple-container-location'
@@ -138,6 +144,7 @@ export type RenderReadyCardBlock =
   | RenderReadyImageBlock
   | RenderReadyQrCodeBlock
   | RenderReadyShapeBlock
+  | RenderReadySlotBlock
   | RenderReadySimpleContainerBlock
   | RenderReadyFlowContainerBlock
   | RenderReadyCustomBlock
