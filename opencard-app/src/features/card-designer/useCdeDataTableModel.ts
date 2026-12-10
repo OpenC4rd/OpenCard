@@ -4,9 +4,10 @@ import {
   type CardBlock,
   type CardDocument,
   type CardFaceKey,
+  type CardInstanceRecord,
 } from '../../entities/card/model'
 import { isBlockContainer, isBlockPackaged } from '../../entities/card/tree'
-import { isInstanceBlockFieldOverridable } from '../../entities/card/instance'
+import { findInheritedSource, isInstanceBlockFieldOverridable, resolveInstanceLayers } from '../../entities/card/instance'
 import type { CardPropertyFieldDefinition } from '../card-properties/cardPropertyFieldDefinitions'
 import { resolveCardPropertyFields } from '../card-properties/cardPropertyFieldDefinitions'
 import { isPropertyRemovable } from '../../shared/ui/property-editor/propertyRemovability'
@@ -26,6 +27,8 @@ export type CdeDataTableCell = {
   readonly: boolean
   inherited: boolean
   overridden: boolean
+  /** 抛开自己的覆写后，值来自哪张继承的卡牌；来自母版时没有。 */
+  inheritedFrom?: string
 }
 
 type CdeDataTableFieldCatalogEntry = {
@@ -116,7 +119,7 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
     if (!document) return []
     const selection = options.fieldSelection.value
     const blockLookup = createBlockLookup(document)
-    const instanceLookup = new Map((document.instances ?? []).map(instance => [instance.id, instance]))
+    const layerLookup = new Map((document.instances ?? []).map(instance => [instance.id, resolveInstanceLayers(document, instance)]))
 
     return catalogFaceGroups.value.map(face => ({
       key: face.key,
@@ -132,7 +135,7 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
             .filter(field => selectedFields.has(field.key))
             .map(field => ({
               ...field,
-              cells: projectCells(document, block, field, columns.value, instanceLookup),
+              cells: projectCells(document, block, field, columns.value, layerLookup),
             })),
         }]
       }),
@@ -197,26 +200,28 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
     block: CardBlock,
     field: CdeDataTableFieldCatalogEntry,
     projectedColumns: readonly CdeDataTableColumn[],
-    instanceLookup: ReadonlyMap<string, CardDocument['instances'][number]>,
+    layerLookup: ReadonlyMap<string, readonly CardInstanceRecord[]>,
   ): CdeDataTableCell[] {
     const blockRecord = block as unknown as Record<string, unknown>
     const blueprintValue = hasOwn(blockRecord, field.key)
       ? blockRecord[field.key]
       : field.definition.defaultValue
     return projectedColumns.map<CdeDataTableCell>((column) => {
-      const overrideRecord = column.kind === 'instance'
-        ? instanceLookup.get(column.key)?.data[block.id]
-        : undefined
+      const layers = (column.kind === 'instance' && layerLookup.get(column.key)) || []
       const canOverride = column.kind === 'blueprint' || isInstanceBlockFieldOverridable(field.key)
-      const overridden = Boolean(canOverride && overrideRecord && hasOwn(overrideRecord, field.key))
+      const own = layers[layers.length - 1]?.data[block.id]
+      const overridden = Boolean(canOverride && own && hasOwn(own, field.key))
+      const source = canOverride ? findInheritedSource(layers, block.id, field.key) : undefined
+      const overrides = overridden ? own : source?.data[block.id]
       return {
         identity: `${column.key}\u0000${block.id}\u0000${field.key}`,
         cardId: column.key,
         kind: column.kind,
-        value: overridden ? overrideRecord![field.key] ?? field.definition.defaultValue : blueprintValue,
+        value: overrides ? overrides[field.key] ?? field.definition.defaultValue : blueprintValue,
         readonly: !canOverride,
         inherited: column.kind === 'instance' && !overridden,
         overridden,
+        ...(source ? { inheritedFrom: source.id } : {}),
       }
     })
   }

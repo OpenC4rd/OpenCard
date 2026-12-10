@@ -137,6 +137,27 @@ describe('card data workbook', () => {
     expect(result.updates).toEqual([])
   })
 
+  it('writes values inherited from another card and keeps them inherited when unchanged', async () => {
+    const groups = createFaceGroups()
+    const cells = groups[0]!.blocks[0]!.fields[0]!.cells as unknown as Record<string, unknown>[]
+    Object.assign(cells[1]!, { value: '红', inherited: true, overridden: false, inheritedFrom: 'red' })
+    const bytes = await exportCardDataWorkbook({
+      document: createDocument(), columns: createColumns(), faceGroups: groups, exportInstanceIds: ['instance-1'],
+      labels: { face: 'Face', block: 'Block', field: 'Field' },
+    })
+    const ExcelJS = await import('exceljs')
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(bytes)
+    const cell = workbook.getWorksheet('Card Data')!.getCell('G3')
+    expect(cell.value).toBe('红')
+    expect((await importCardDataWorkbook(bytes, createDocument(), groups)).updates).toEqual([])
+
+    cell.value = '蓝'
+    const edited = new Uint8Array(await workbook.xlsx.writeBuffer())
+    expect((await importCardDataWorkbook(edited, createDocument(), groups)).updates)
+      .toEqual([{ cardId: 'instance-1', blockId: 'block-1', fieldKey: 'content', value: '蓝', reset: false }])
+  })
+
   it('imports a renamed Block and a new instance column', async () => {
     const document = createDocument()
     const bytes = await exportCardDataWorkbook({

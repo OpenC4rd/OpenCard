@@ -24,6 +24,51 @@ export function applyBlockOverrides<T extends object>(
     return projected as T
 }
 
+/**
+ * 一张牌的覆写按叠加顺序排开：先按顺序叠继承的卡牌，最后是它自己，每张只叠一次。
+ * 指向不存在的牌、或绕回自己的那一条直接忽略。
+ */
+export function resolveInstanceLayers(
+    document: Pick<CardDocument, 'instances'>,
+    instance: CardInstanceRecord,
+): CardInstanceRecord[] {
+    const layers: CardInstanceRecord[] = []
+    const visited = new Set<string>()
+    const visit = (current: CardInstanceRecord): void => {
+        visited.add(current.id)
+        for (const id of current.extends ?? []) {
+            const parent = visited.has(id) ? undefined : document.instances.find(candidate => candidate.id === id)
+            if (parent) visit(parent)
+        }
+        layers.push(current)
+    }
+    visit(instance)
+    return layers
+}
+
+/** 把继承来的覆写并进这张牌，之后的投影只需要看它自己的 `data`。 */
+export function resolveInstance(
+    document: Pick<CardDocument, 'instances'>,
+    instance: CardInstanceRecord,
+): CardInstanceRecord {
+    if (!instance.extends?.length) return instance
+    const data: CardInstanceRecord['data'] = {}
+    for (const layer of resolveInstanceLayers(document, instance)) {
+        for (const [blockId, fields] of Object.entries(layer.data)) data[blockId] = { ...data[blockId], ...fields }
+    }
+    return { ...instance, data }
+}
+
+/** 抛开这张牌自己的覆写，这个字段的值来自哪张继承的卡牌；来自蓝图时是 undefined。 */
+export function findInheritedSource(
+    layers: readonly CardInstanceRecord[],
+    blockId: string,
+    fieldKey: string,
+): CardInstanceRecord | undefined {
+    return layers.slice(0, -1).reverse()
+        .find(layer => Object.prototype.hasOwnProperty.call(layer.data[blockId] ?? {}, fieldKey))
+}
+
 function mergeBlockOverride(source: CardBlock, instance: CardInstanceRecord): CardBlock {
     const block = applyBlockOverrides(source, instance.data[source.id])
 
@@ -57,11 +102,12 @@ function mergeBlockOverride(source: CardBlock, instance: CardInstanceRecord): Ca
 
 export function applyInstance(
     document: CardDocument,
-    instance: CardInstanceRecord | null,
+    source: CardInstanceRecord | null,
 ): CardDocument {
-    if (!instance) {
+    if (!source) {
         return document
     }
+    const instance = resolveInstance(document, source)
 
     return {
         ...document,

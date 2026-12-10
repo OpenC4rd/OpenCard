@@ -127,7 +127,9 @@
                   :data="editorState.mode === 'diff' ? diffInstanceTreeData : instanceTreeData"
                   :selected-keys="editorState.mode === 'diff' ? diffSelectedInstanceKeys : selectedCardKeys" selection-mode="multiple"
                   @selection-change="handleInstanceTreeSelection" @action="handleInstanceTreeAction"
-                  @rename-commit="handleInstanceRenameCommit" @move="handleInstanceMove" />
+                  :expanded-keys="instanceTreeExpandedKeys" scroll-to-selection
+                  @rename-commit="handleInstanceRenameCommit" @move="handleInstanceMove"
+                  @expansion-change="handleInstanceExpansion" @expansion-sync="handleInstanceExpansionSync" />
               </OcPanel>
             </OcCard>
           </template>
@@ -189,7 +191,10 @@
             </OcCard>
           </template>
           <template #bottom>
-            <OcCard fill variant="glass" :title="t('cardDesigner.panels.properties')" :actions="editorState.mode === 'diff' ? [] : propertyCardActions"
+            <OcCard fill variant="glass"
+              :title="dependentCount > 0 && selectedBlock && editorState.mode !== 'diff'
+                ? t('cardDesigner.panels.propertiesAffecting', { count: dependentCount }) : t('cardDesigner.panels.properties')"
+              :actions="editorState.mode === 'diff' ? [] : propertyCardActions"
               @action="handlePropertyCardAction">
               <OcPanel fill tone="transparent" border="none" padding="none" overflow="auto">
                 <OcEmpty v-if="isMultiBlockSelection" class="card-design-editor__multi-selection-summary">
@@ -625,7 +630,7 @@ const effectiveSelectedBlockKeys = computed(() => editorState.value.mode === 'di
 const isMultiBlockSelection = computed(() => effectiveSelectedBlockKeys.value.length > 1)
 const selectedCardKeys = ref<string[]>([])
 const propertyFieldActionLabels = computed(() => ({
-  reset: t('cardDesigner.fieldActions.resetToBlueprint'),
+  reset: t('cardDesigner.fieldActions.resetOverride'),
   delete: t('cardDesigner.fieldActions.deleteToDefault'),
 }))
 const selectedCardId = ref<string | null>(
@@ -762,7 +767,11 @@ const {
 // 实例树与实例编辑协议。
 const {
   selectedCard,
+  dependentCount,
   instanceTreeData,
+  instanceTreeExpandedKeys,
+  handleInstanceExpansion,
+  handleInstanceExpansionSync,
   handleInstanceSelection,
   handleInstanceAction,
   handleInstanceRenameCommit,

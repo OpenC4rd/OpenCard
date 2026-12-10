@@ -136,6 +136,7 @@ export const schemaDefaultValuesByType: Record<string, Record<string, unknown>> 
     'card-instance': {
         type: 'card-instance',
         amount: '1',
+        excludeFromExport: 'false',
         id: '',
         name: '',
     },

@@ -30,7 +30,7 @@ import {
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 import { findCdeBlock, useCdeBlockFieldCommands } from './useCdeBlockFieldCommands'
 import { isPropertyRemovable } from '../../shared/ui/property-editor/propertyRemovability'
-import { applyBlockOverrides } from '../../entities/card/instance'
+import { applyBlockOverrides, resolveInstance } from '../../entities/card/instance'
 import {
   resolveCardPropertyFields,
   type CardPropertyEditorInput,
@@ -161,7 +161,8 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     options.documentRevision.value
     const block = options.selectedBlock.value
     if (!block) return null
-    const blockOverrides = options.selectedCardId.value === options.blueprintCardId ? undefined : options.selectedCard.value?.data[block.id]
+    const card = options.selectedCardId.value === options.blueprintCardId ? null : options.selectedCard.value
+    const blockOverrides = card && options.cardDoc.value ? resolveInstance(options.cardDoc.value, card).data[block.id] : undefined
     const record = applyBlockOverrides(block, blockOverrides) as unknown as Record<string, unknown>
     if (block.type === 'custom-block') {
       const publicFields = resolveCustomBlockPublicFields(block, options.customBlockCatalog)
@@ -184,11 +185,9 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     options.documentRevision.value
     const block = options.selectedBlock.value
     if (!block) return undefined
-    const instanceBlockData = options.selectedCardId.value !== options.blueprintCardId
-      ? options.selectedCard.value?.data[block.id]
-      : undefined
+    const instanceBlockData = options.selectedCardId.value === options.blueprintCardId ? undefined : options.selectedCard.value?.data[block.id]
     // Every key in the instance data is an override — a native field or an additional field
-    // alike — and each one can be reset back to the blueprint value.
+    // alike — and each one can be removed again. Values inherited from other cards are not its own.
     const overrideEntries = Object.keys(instanceBlockData ?? {})
       .map(fieldKey => [fieldKey, { resettable: true }] as const)
     return overrideEntries.length > 0 ? Object.fromEntries(overrideEntries) : undefined

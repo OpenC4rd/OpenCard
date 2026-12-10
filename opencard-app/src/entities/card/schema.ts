@@ -513,8 +513,10 @@ const rawPropertyEditorSchemaByType: TypePropertyDefinitions = {
     'card-instance': {
         name: { fieldType: 'string', unremovable: true, categoryId: 'general' },
         amount: { fieldType: 'number', unremovable: true, min: 0, categoryId: 'general' },
+        excludeFromExport: { fieldType: 'boolean', unremovable: true, categoryId: 'general', acceptsBinding: false, exposesReference: false },
         id: { fieldType: 'string', unremovable: true, categoryId: 'advanced', isReadonly: true, isHidden: true, acceptsBinding: false },
         type: { fieldType: 'string', unremovable: true, isReadonly: true, isHidden: true, categoryId: 'advanced', acceptsBinding: false, exposesReference: false },
+        extends: { fieldType: 'string[]', unremovable: true, isHidden: true, categoryId: 'data', acceptsBinding: false, exposesReference: false },
         data: { fieldType: 'object', objectType: 'instanceData', unremovable: true, isHidden: true, categoryId: 'data', acceptsBinding: false, exposesReference: false },
     },
 }
