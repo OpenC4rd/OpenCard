@@ -160,6 +160,32 @@ describe('OcTree', () => {
     expect(wrapper.findAll('[data-oc-tree-key]').length).toBeLessThanOrEqual(12)
   })
 
+  it('reveals a selection once, not again when the user expands something else', async () => {
+    const keys = Array.from({ length: 100 }, (_, index) => `item-${index}`)
+    const wrapper = mount(OcTree, {
+      props: {
+        data: createData({
+          roots: keys, items: [...keys, 'child', 'late'].map(key => [key, { label: key }]),
+          children: [['item-0', ['child']], ['item-99', ['late']]],
+        }),
+        fill: true, virtualized: true, scrollToSelection: true, selectedKeys: ['item-50'],
+      },
+    })
+    const tree = wrapper.get('.oc-tree').element
+    await vi.waitFor(() => expect(tree.scrollTop).toBeGreaterThan(0))
+    tree.scrollTop = 0
+    await wrapper.setProps({ expandedKeys: ['item-0'] })
+    await taskScheduler.yieldToUi()
+    expect(tree.scrollTop).toBe(0)
+
+    // 选中的还没露出来：等上级展开再滚过去。
+    await wrapper.setProps({ selectedKeys: ['late'] })
+    await taskScheduler.yieldToUi()
+    expect(tree.scrollTop).toBe(0)
+    await wrapper.setProps({ expandedKeys: ['item-0', 'item-99'] })
+    await vi.waitFor(() => expect(tree.scrollTop).toBeGreaterThan(0))
+  })
+
   it('stops building a large structure after its view is destroyed', async () => {
     let reads = 0
     const keys = Array.from({ length: 10000 }, (_, index) => `item-${index}`)

@@ -41,6 +41,7 @@ import OcFieldInput from '../base/OcFieldInput.vue'
 import OcText from '../base/OcText.vue'
 import OcContextMenu from './OcContextMenu.vue'
 import OcTreeRow, { type OcTreeRowEntry as VisibleEntry, type OcTreeRowContext } from './OcTreeRow.vue'
+import { useTreeSelectionReveal } from './useTreeSelectionReveal'
 import { useTreeTailActions } from './useTreeTailActions'
 import { resolveNodeSelection, type OcNodeSelectionMode } from '../../shared/ui/node/nodeSelection'
 import type { OcActionMenuEntry } from '../../shared/ui/action/action.types'
@@ -369,15 +370,14 @@ function scrollRowIntoTreeViewport(key: OcNodeKey): void {
   }
 }
 
-watch(
-  [selectionRevealKey, () => props.scrollToSelection, visibleEntries],
-  async ([selectedKey]) => {
-    if (!props.scrollToSelection || !selectedKey) return
-    await nextTick()
-    scrollRowIntoTreeViewport(selectedKey)
-  },
-  { flush: 'post', immediate: true },
-)
+useTreeSelectionReveal({
+  enabled: () => props.scrollToSelection,
+  selectedKeys: () => props.selectedKeys,
+  entries: visibleEntries,
+  isVisible: key => visibleEntryIndexes.value.has(key),
+  target: selectionRevealKey,
+  scrollTo: scrollRowIntoTreeViewport,
+})
 watch(
   visibleEntries,
   async (entries) => {
