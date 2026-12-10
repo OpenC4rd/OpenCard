@@ -136,20 +136,10 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     const absolute = /^[a-z]:\//i.test(path) || path.startsWith('/')
     const resourceKind = project.projectPath.value && (!absolute || isSameOrDescendantPath(path, project.projectPath.value)) ? 'workspace' : 'external'
     const nextType = resolveFileType(path, resourceKind === 'workspace' ? project.projectPath.value : undefined)
-    const savers = {
-      'opencard-project-profile': project.saveProjectConfiguration,
-      'opencard-font-registry': project.saveProjectFontRegistry,
-      'opencard-icon-registry': project.saveProjectIconRegistry,
-      'opencard-custom-block-registry': project.saveProjectCustomBlockRegistry,
-      'opencard-dictionary': project.saveProjectDictionary,
-    }
-    const saver = resourceKind === 'workspace' ? savers[nextType.id as keyof typeof savers] : undefined
     const sourcePath = state.path
-    const savedContent = saver ? await saver(path, content) : content
-    if (!saver) {
-      if (resourceKind === 'workspace') await project.saveFile(path, savedContent)
-      else await fileSystemService.writeFile(path, savedContent)
-    }
+    let savedContent = content
+    if (resourceKind === 'workspace') savedContent = await project.saveFile(path, content)
+    else await fileSystemService.writeFile(path, content)
     if (closed) return 'saved'
     const newerContent = state.draftContent !== content
     if (state.path === sourcePath) {

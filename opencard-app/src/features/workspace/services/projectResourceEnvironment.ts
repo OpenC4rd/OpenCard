@@ -36,7 +36,7 @@ import { resolveResourcePath, type PackageScopeRoots } from '../model/scopedReso
 import {
   PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_FONT_REGISTRY_FILE_NAME,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   PROJECT_PACKAGE_DIRECTORY,
 } from '../model/projectStructure'
@@ -605,10 +605,10 @@ export async function createResourceEnvironment(folder: string, options: {
         facts.delete(key); loadingSources.delete(key)
         sources.delete(key)
       })
-      const registryPaths = [PROJECT_PROFILE_FILE_NAME, PROJECT_DICTIONARY_FILE_NAME, PROJECT_FONT_REGISTRY_FILE_NAME, PROJECT_ICON_REGISTRY_FILE_NAME, PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`]
+      const registryPaths = [PROJECT_PROFILE_FILE_NAME, PROJECT_DICTIONARY_FILE_NAME, PROJECT_FONT_REGISTRY_FILE_NAME, PROJECT_ICON_REGISTRY_PATH, PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`]
       const registryChanged = !paths || registryPaths.some(path => paths.some(changedPath => {
         const target = normalize(`${root}/${path}`), changed = normalize(changedPath)
-        return target === changed || target.startsWith(`${changed}/`) || (path.endsWith(PROJECT_PACKAGE_DIRECTORY) && changed.startsWith(`${target}/`)) || (path === PROJECT_ICON_REGISTRY_FILE_NAME && affectsIconSets(normalize(`${root}/.opencard/icons`), changed))
+        return target === changed || target.startsWith(`${changed}/`) || (path.endsWith(PROJECT_PACKAGE_DIRECTORY) && changed.startsWith(`${target}/`)) || (path === PROJECT_ICON_REGISTRY_PATH && affectsIconSets(target, changed))
       }))
       const customSourceChanged = [...invalidated].some(path => customSourcePaths.has(path))
       const fontSourceChanged = [...invalidated].some(path => fontSourcePaths.has(path))

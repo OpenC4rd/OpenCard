@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveSessionLabel } from './sessionLabel'
 
 const texts = { external: (name: string) => `external:${name}`, draft: (name: string) => `draft:${name}` }
-const session = { name: 'icons.json', presentation: { title: 'Icons' }, isDirty: false, resourceKind: 'workspace' as const }
+const session = { name: 'icons', presentation: { title: 'Icons' }, isDirty: false, resourceKind: 'workspace' as const }
 
 describe('resolveSessionLabel', () => {
   it('marks unsaved work that asks something of the user', () => {

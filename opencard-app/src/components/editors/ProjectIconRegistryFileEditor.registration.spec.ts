@@ -52,7 +52,7 @@ const progress = useShellProgressTasks()
 
 function mountEditor() {
   return mount(ProjectIconRegistryFileEditor, {
-    props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: '{}' }),  },
+    props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: '{}' }),  },
   })
 }
 
@@ -268,7 +268,7 @@ describe('ProjectIconRegistryFileEditor icon registration', () => {
 
   it('adds new icons to the set folder that its Key names', async () => {
     const wrapper = mount(ProjectIconRegistryFileEditor, {
-      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: JSON.stringify({
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: JSON.stringify({
           iconSeries: [{
             name: 'Outline', key: 'outline',
             icons: [{ iconKey: 'warn', name: 'Warn', source: '.opencard/icons/outline/warn.svg', tint: 'context' }],
@@ -323,7 +323,7 @@ describe('ProjectIconRegistryFileEditor icon registration', () => {
       release = () => resolve(new Uint8Array([1]))
     }))
     const wrapper = mount(ProjectIconRegistryFileEditor, {
-      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons/icons.json', draftContent: '{}', id: 'session-1' }) },
+      props: { session: createTestSession({ path: 'D:/Demo/.opencard/icons', draftContent: '{}', id: 'session-1' }) },
     })
 
     wrapper.getComponent(ProjectIconRegistrationDialog).vm.$emit('submit', {

@@ -37,6 +37,7 @@ import { notifyError, notifySuccess, notifyWarning } from '../../notifications/t
 import { useVersionHistoryActions } from './useVersionHistoryActions'
 import { resolveCommitterIdentity, type AppSettingKey, type AppSettings } from '../../settings/model/appSettings'
 import type { EditorSession } from '../../editor-runtime/session/editorSession'
+import { resolveFileTypeById } from '../../workspace/model/fileTypes'
 import { isRepositorySidebarReady } from '../shellSidebarConfig'
 
 /**
@@ -136,6 +137,7 @@ export function useWorkbenchVersionControl(options: WorkbenchVersionControlOptio
   const timelineFilePath = computed(() => {
     const session = activeSession.value
     if (!projectPath.value || session?.state.resourceKind !== 'workspace' || !session.state.path) return null
+    if (resolveFileTypeById(session.state.fileTypeId).folder) return null
     return getRelativeProjectPath(session.state.path)
   })
   const projectTimeline = useProjectTimeline(

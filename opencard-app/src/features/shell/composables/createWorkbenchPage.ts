@@ -17,7 +17,7 @@ import { editorHistoryManager } from '../../editor-runtime/history/editorHistory
 import type { SessionIssueNavigationRequest } from '../../editor-runtime/model/editorIssue'
 import { resolveFileType } from '../../workspace/model/fileTypes'
 import { resolveSessionLabel } from '../../workspace/model/sessionLabel'
-import { PROJECT_ICON_REGISTRY_FILE_NAME } from '../../workspace/model/projectStructure'
+import { PROJECT_ICON_REGISTRY_PATH } from '../../workspace/model/projectStructure'
 import { formatPackageCoordinate } from '../../workspace/model/packageCoordinate'
 import { useProjectExport } from './useProjectExport'
 import { useWorkbenchCloseCoordinator } from './useWorkbenchCloseCoordinator'
@@ -734,7 +734,7 @@ export function createWorkbenchPage(options: {
     },
     closeWorkspaceSessions, requestProjectClose, requestApplicationClose, cancelExportsAndWait,
     newDocument: createUntitledOpenCard, addResourcePackageToProject,
-    openIconRegistry: async () => { await handleProjectManagementSelect([resolveProjectPath(PROJECT_ICON_REGISTRY_FILE_NAME)]) },
+    openIconRegistry: async () => { await handleProjectManagementSelect([resolveProjectPath(PROJECT_ICON_REGISTRY_PATH)]) },
     templateTree: { projectTreeData, selectedProjectEntryKeys },
   }
 }

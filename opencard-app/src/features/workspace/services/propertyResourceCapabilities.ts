@@ -25,7 +25,7 @@ import {
 import {
   PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_FONT_REGISTRY_FILE_NAME,
-  PROJECT_ICON_REGISTRY_FILE_NAME,
+  PROJECT_ICON_REGISTRY_PATH,
 } from '../model/projectStructure'
 import { createResourceFilePathScopes, createScopeDirectoryProvider } from './resourceDirectoryProvider'
 
@@ -248,7 +248,7 @@ export function createResourcePropertyCapabilities(
   const openRegistry = (name: string) => openFile && rootPath ? () => { void openFile(`${rootPath.replace(/[\\/]+$/, '')}/${name}`) } : undefined
   const manage = {
     fonts: openRegistry(PROJECT_FONT_REGISTRY_FILE_NAME),
-    icons: openRegistry(PROJECT_ICON_REGISTRY_FILE_NAME),
+    icons: openRegistry(PROJECT_ICON_REGISTRY_PATH),
     customBlocks: openRegistry(PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME),
   }
 

@@ -8,18 +8,13 @@ import ProjectCustomBlockCollectionSettingsDialog from '../../../components/edit
 
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
-  saveProjectConfiguration: vi.fn(),
-  saveProjectDictionary: vi.fn(),
-  saveProjectCustomBlockRegistry: vi.fn(),
+  saveFile: vi.fn(),
 }))
 vi.mock('./projectStore', () => ({
   useProjectStore: () => ({
     projectPath: { value: 'D:/project' }, resourceEnvironment: { value: null },
     readFile: mocks.readFile,
-    saveFile: vi.fn(),
-    saveProjectConfiguration: mocks.saveProjectConfiguration,
-    saveProjectDictionary: mocks.saveProjectDictionary,
-    saveProjectCustomBlockRegistry: mocks.saveProjectCustomBlockRegistry,
+    saveFile: mocks.saveFile,
   }),
 }))
 vi.mock('../../../components/editors/MonacoEditor.vue', () => ({ default: {} }))
@@ -30,14 +25,13 @@ describe('editorSessionManager project profile manual save', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.readFile.mockResolvedValue('{}')
-    mocks.saveProjectConfiguration.mockImplementation(async (_path: string, content: string) => content)
-    mocks.saveProjectDictionary.mockImplementation(async (_path: string, content: string) => content)
+    mocks.saveFile.mockImplementation(async (_path: string, content: string) => content)
   })
 
   it('persists a real custom-block editor update through history and automatic saving, then reopens it', async () => {
     let diskContent = '{"collections":[]}'
     mocks.readFile.mockImplementation(async () => diskContent)
-    mocks.saveProjectCustomBlockRegistry.mockImplementation(async (_path: string, content: string) => {
+    mocks.saveFile.mockImplementation(async (_path: string, content: string) => {
       diskContent = content
       return content
     })
@@ -53,7 +47,7 @@ describe('editorSessionManager project profile manual save', () => {
     try {
       wrapper.getComponent(ProjectCustomBlockCollectionSettingsDialog).vm.$emit('submit', { name: 'Cards', key: 'cards', sources: [] })
       await flushPromises()
-      await vi.waitFor(() => expect(mocks.saveProjectCustomBlockRegistry).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledOnce())
       expect(JSON.parse(diskContent).collections).toEqual([{ key: 'cards', name: 'Cards', blocks: [] }])
       expect(store.activeSession.value?.state.isDirty).toBe(false)
       wrapper.unmount()
@@ -68,18 +62,18 @@ describe('editorSessionManager project profile manual save', () => {
     mocks.readFile.mockResolvedValue('{"collections":[]}')
     let finish: (value: string) => void = () => {}
     let fail: (error: Error) => void = () => {}
-    mocks.saveProjectCustomBlockRegistry.mockImplementation(() => new Promise<string>((resolve, reject) => { finish = resolve; fail = reject }))
+    mocks.saveFile.mockImplementation(() => new Promise<string>((resolve, reject) => { finish = resolve; fail = reject }))
     const store = createEditorSessionManager()
     const session = await store.open('D:/project/.opencard/blocks/blocks.json')
     try {
       session.updateContent('{"collections":[{"key":"a","name":"A","blocks":[]}]}')
       expect(session.state).toMatchObject({ isDirty: true, autoSavePending: true })
-      await vi.waitFor(() => expect(mocks.saveProjectCustomBlockRegistry).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledOnce())
       finish(session.state.draftContent)
       await vi.waitFor(() => expect(session.state).toMatchObject({ isDirty: false, autoSavePending: false }))
 
       session.updateContent('{"collections":[]}')
-      await vi.waitFor(() => expect(mocks.saveProjectCustomBlockRegistry).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledTimes(2))
       fail(new Error('disk full'))
       // The edit never reached disk: now the session is dirty in the way that asks the user to act.
       await vi.waitFor(() => expect(session.state).toMatchObject({ isDirty: true, autoSavePending: false }))
@@ -90,10 +84,10 @@ describe('editorSessionManager project profile manual save', () => {
     const store = createEditorSessionManager()
     const session = await store.open('.opencard/project.json')
     session.updateContent('{"name":"Demo"}')
-    expect(mocks.saveProjectConfiguration).not.toHaveBeenCalled()
+    expect(mocks.saveFile).not.toHaveBeenCalled()
     expect(store.sessions.value.find(candidate => candidate.state.id === session.state.id)?.state.isDirty).toBe(true)
     await session.save()
-    expect(mocks.saveProjectConfiguration).toHaveBeenCalledWith('.opencard/project.json', '{"name":"Demo"}')
+    expect(mocks.saveFile).toHaveBeenCalledWith('.opencard/project.json', '{"name":"Demo"}')
     expect(store.sessions.value.find(candidate => candidate.state.id === session.state.id)?.state.isDirty).toBe(false)
   })
 
@@ -101,7 +95,7 @@ describe('editorSessionManager project profile manual save', () => {
     const store = createEditorSessionManager()
     const session = await store.open('.opencard/project.json')
     session.updateContent('{ "name": "Demo" }')
-    mocks.saveProjectConfiguration.mockResolvedValueOnce('{"name":"Demo"}')
+    mocks.saveFile.mockResolvedValueOnce('{"name":"Demo"}')
     await session.save()
     expect(session.state.draftContent).toBe('{"name":"Demo"}')
     expect(session.state.isDirty).toBe(false)
@@ -114,7 +108,7 @@ describe('editorSessionManager project profile manual save', () => {
 
   it('preserves a newer draft while an explicit save is running', async () => {
     let finishSave: ((content: string) => void) | undefined
-    mocks.saveProjectConfiguration.mockImplementationOnce(() => new Promise<string>(resolve => { finishSave = resolve }))
+    mocks.saveFile.mockImplementationOnce(() => new Promise<string>(resolve => { finishSave = resolve }))
     const store = createEditorSessionManager()
     const session = await store.open('.opencard/project.json')
     session.updateContent('{"name":"First"}')
@@ -135,7 +129,7 @@ describe('editorSessionManager project profile manual save', () => {
     const session = await store.open('.opencard/project.json')
     session.updateContent('{"name":"Demo"}')
     let finish!: (content: string) => void
-    mocks.saveProjectConfiguration.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve }))
+    mocks.saveFile.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve }))
     const saving = session.save()
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
     store.remapSessionPaths('.opencard/project.json', '.opencard/renamed.json')
@@ -150,10 +144,10 @@ describe('editorSessionManager project profile manual save', () => {
     const store = createEditorSessionManager()
     const session = await store.open('.opencard/locale.json')
     session.updateContent('{"base":{"title":"Hello"}}')
-    expect(mocks.saveProjectDictionary).not.toHaveBeenCalled()
+    expect(mocks.saveFile).not.toHaveBeenCalled()
 
     await session.save()
-    expect(mocks.saveProjectDictionary).toHaveBeenCalledWith(
+    expect(mocks.saveFile).toHaveBeenCalledWith(
       '.opencard/locale.json',
       '{"base":{"title":"Hello"}}',
     )

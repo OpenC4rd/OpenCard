@@ -22,7 +22,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 import { EMPTY_PROJECT_ICON_CATALOG } from './projectIconCatalog'
-import { PROJECT_ICON_REGISTRY_FILE_NAME } from '../model/projectStructure'
+import { PROJECT_ICON_REGISTRY_PATH } from '../model/projectStructure'
 import { parsePackageQualifier } from '../model/packageCoordinate'
 import {
   createProjectResourceNamespace,
@@ -372,7 +372,7 @@ describe('resource environment lifecycle', () => {
   it('keeps diagnostics for broken definitions without making the environment unusable', async () => {
     const fs = memoryFileSystem(new Map([['/one/.opencard/icons/broken/icon-set.json', '{broken']])) as unknown as FileSystemService
     const environment = await createResourceEnvironment('/one', { watch: false, fs, snapshotsRoot: SNAPSHOTS_ROOT })
-    expect(environment.state.value.diagnostics?.[PROJECT_ICON_REGISTRY_FILE_NAME]).toContain('.opencard/icons/broken/icon-set.json')
+    expect(environment.state.value.diagnostics?.[PROJECT_ICON_REGISTRY_PATH]).toContain('.opencard/icons/broken/icon-set.json')
     expect(environment.state.value.iconCatalog.entries).toEqual([])
     await environment.dispose()
   })

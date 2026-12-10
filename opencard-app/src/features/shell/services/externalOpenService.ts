@@ -3,7 +3,6 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { CARD_DOCUMENT_SUFFIX, RESOURCE_PACKAGE_SUFFIX } from '../../workspace/model/fileTypes'
 import { PROJECT_PROFILE_FILE_NAME } from '../../workspace/model/projectMetadata'
 import { PROJECT_FONT_REGISTRY_FILE_NAME } from '../../workspace/model/projectFontRegistry'
-import { PROJECT_ICON_REGISTRY_FILE_NAME } from '../../workspace/model/projectIconRegistry'
 import { PROJECT_DICTIONARY_FILE_NAME } from '../../workspace/model/projectDictionary'
 import { PROJECT_TEMPLATE_PACKAGE_SUFFIX } from '../../project-templates/model/projectTemplate'
 
@@ -21,7 +20,6 @@ export function classifyExternalOpenPath(path: string): ExternalOpenPathKind | n
   if ([
     PROJECT_PROFILE_FILE_NAME,
     PROJECT_FONT_REGISTRY_FILE_NAME,
-    PROJECT_ICON_REGISTRY_FILE_NAME,
     PROJECT_DICTIONARY_FILE_NAME,
   ].some(resourcePath => comparablePath.endsWith(`/${resourcePath}`))) return 'project-resource'
   if (comparableFileName.toLocaleLowerCase().endsWith(PROJECT_TEMPLATE_PACKAGE_SUFFIX)) return 'template'

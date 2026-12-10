@@ -108,7 +108,7 @@ describe('useWorkbenchFileTree', () => {
       '.opencard/project.json',
       '.opencard/locale.json',
       '.opencard/fonts/fonts.json',
-      '.opencard/icons/icons.json',
+      '.opencard/icons',
     ]) {
       openPreviewFile.mockClear()
       await tree.handleProjectManagementSelect([`${projectPath}/${fileName}`])
