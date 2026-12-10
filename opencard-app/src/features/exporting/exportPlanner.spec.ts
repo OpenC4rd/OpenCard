@@ -17,14 +17,14 @@ function cardDocument(amount = '1'): CardDocument {
   }
 }
 
-function prepare(profile: ExportProfile, paths = ['cards/a.ocdocument', 'cards/b.ocdocument']) {
+function prepare(profile: ExportProfile, paths = ['cards/a.ocdocument', 'cards/b.ocdocument'], document = cardDocument('3')) {
   return prepareExportTask({
     profile,
     source: {
       list: async () => paths,
       load: vi.fn(async (sourcePath: string) => {
         if (!paths.includes(sourcePath)) throw new Error('missing')
-        return { sourcePath, resourceRootPath: '/project', sourceFilePath: `/project/${sourcePath}`, document: cardDocument('3') }
+        return { sourcePath, resourceRootPath: '/project', sourceFilePath: `/project/${sourcePath}`, document }
       }),
     },
     destination: { exists: async () => true, ensureDirectory: async () => undefined, write: async () => undefined },
@@ -90,6 +90,13 @@ describe('prepareExportTask', () => {
     expect(result.plan.entries).toHaveLength(4)
     expect(result.plan.entries.every(entry => entry.outputPath.endsWith('.jpg'))).toBe(true)
     expect(new Set(result.plan.entries.map(entry => entry.outputPath)).size).toBe(4)
+  })
+
+  it.each(['images', 'pdf', 'objects'] as const)('leaves out cards marked as not exported (%s)', async (kind) => {
+    const document = cardDocument()
+    document.instances[0]!.excludeFromExport = 'true'
+    const result = await prepare(baseProfile({ rule: createExportRule(kind, 'sheet') }), ['cards/a.ocdocument'], document)
+    expect(result).toEqual({ ok: false, issues: [{ code: 'empty-plan' }] })
   })
 
   it('repeats cards by amount in a single PDF', async () => {

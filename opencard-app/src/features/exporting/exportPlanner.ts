@@ -25,11 +25,12 @@ function joinPath(directory: string, fileName: string): string {
 }
 
 function projectionsFor(snapshot: ExportDocumentSnapshot, { rule, selection: selectionMode }: ExportProfile): (CardInstanceRecord | null)[] {
+  const instances = snapshot.document.instances.filter(instance => instance.excludeFromExport !== 'true')
   // 有卡牌时母版只是模板，不是桌上的东西；没有卡牌的文档（比如桌面）自己就是一个物体。
-  if (rule.kind === 'objects') return snapshot.document.instances.length ? snapshot.document.instances : [null]
+  if (rule.kind === 'objects') return snapshot.document.instances.length ? instances : [null]
   return [
     ...(selectionMode !== 'instances' ? [null] : []),
-    ...(selectionMode !== 'blueprint' ? snapshot.document.instances as CardInstanceRecord[] : []),
+    ...(selectionMode !== 'blueprint' ? instances : []),
   ]
 }
 

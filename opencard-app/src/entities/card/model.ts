@@ -192,7 +192,11 @@ export type CardInstanceRecord = {
     id: string
     name: string
     amount: string
-    /** `null` 是这张卡显式未定义：字段退回属性默认值，不再跟随蓝图。 */
+    /** 继承的卡牌 id，按先后叠加，后面的盖住前面的。只继承 `data`，名称和数量各写各的。 */
+    extends?: string[]
+    /** `'true'`：图片、PDF 和物体都不导出这张牌。 */
+    excludeFromExport?: string
+    /** `null` 是这张卡显式未定义：字段退回属性默认值，不再跟随继承的卡牌和蓝图。 */
     data: Record<string, Record<string, CardStoredValue | null>>
 }
 

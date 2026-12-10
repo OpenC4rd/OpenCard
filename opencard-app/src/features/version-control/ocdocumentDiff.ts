@@ -214,7 +214,7 @@ function compareInstances(
       })
       continue
     }
-    for (const key of ['name', 'amount', 'data'] as const) {
+    for (const key of ['name', 'amount', 'extends', 'excludeFromExport', 'data'] as const) {
       pushValueChange(
         changes,
         `instances.${id}.${key}`,

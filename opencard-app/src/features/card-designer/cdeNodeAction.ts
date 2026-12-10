@@ -10,7 +10,7 @@ export function cdeNodeAction(
   options?: {
     shortcut?: CdeShortcutCommandKey
     iconTone?: OcNodeAction['iconTone']
-    children?: readonly OcNodeAction[]
+    children?: OcNodeAction['children']
   },
 ): OcNodeAction {
   return {

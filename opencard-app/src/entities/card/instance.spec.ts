@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { applyBlockOverrides, applyInstance } from './instance'
+import { applyBlockOverrides, applyInstance, findInheritedSource, resolveInstance, resolveInstanceLayers } from './instance'
 import type { CardBlock, CardDocument, CardInstanceRecord } from './model'
 
 const block = { id: 'title', type: 'text-block', name: 'Title', content: 'blueprint', color: '#fff' } as unknown as CardBlock
@@ -32,5 +32,23 @@ describe('instance overrides', () => {
     expect(Object.prototype.hasOwnProperty.call(result, 'content')).toBe(false)
     expect(result.color).toBe('#fff')
     expect((block as unknown as Record<string, unknown>).content).toBe('blueprint')
+  })
+
+  it('stacks every inherited card once, ancestors first and later parents on top', () => {
+    const card = (id: string, data: Record<string, string | null>, parents?: string[]) => (
+      { ...instanceWith({ title: data }), id, ...(parents ? { extends: parents } : {}) })
+    const night = card('night', { fill: 'black', color: 'white', size: '9' })
+    const red = card('red', { fill: 'red', size: null }, ['night'])
+    const four = card('four', { content: '4' }, ['night', 'gone'])
+    const redFour = card('red-four', {}, ['red', 'four'])
+    const document = { ...documentWith(block), instances: [redFour, four, red, night] }
+
+    expect(resolveInstanceLayers(document, redFour).map(layer => layer.id)).toEqual(['night', 'red', 'four', 'red-four'])
+    expect(resolveInstance(document, redFour).data.title).toEqual({ fill: 'red', color: 'white', size: null, content: '4' })
+    expect(findInheritedSource(resolveInstanceLayers(document, redFour), 'title', 'fill')?.id).toBe('red')
+    expect((applyInstance(document, redFour).faces.front.children[0]!.block as unknown as Record<string, unknown>).content).toBe('4')
+
+    night.extends = ['red-four']
+    expect(resolveInstanceLayers(document, redFour).map(layer => layer.id)).toEqual(['night', 'red', 'four', 'red-four'])
   })
 })

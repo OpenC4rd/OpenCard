@@ -7,8 +7,9 @@ import {
   type CardBlock,
   type CardDocument,
   type CardFaceKey,
+  type CardInstanceRecord,
 } from '../../entities/card/model'
-import { applyBlockOverrides, isInstanceBlockFieldOverridable } from '../../entities/card/instance'
+import { applyBlockOverrides, isInstanceBlockFieldOverridable, resolveInstance } from '../../entities/card/instance'
 import { getPropertyValueKind } from '../../entities/card/schema'
 import { isBlockContainer, type ParentLookup } from '../../entities/card/tree'
 import type { PropertyEditorFieldDefinition } from '../../shared/ui/property-editor/propertyEditor.types'
@@ -70,9 +71,7 @@ export function useCdeDataTableCellProjection(options: UseCdeDataTableCellProjec
     const target = document ? findBlockWithFace(document, blockId) : null
     if (!document || !target) return field.definition
 
-    const instance = cell.cardId === options.blueprintCardId
-      ? null
-      : document.instances?.find(candidate => candidate.id === cell.cardId) ?? null
+    const instance = findResolvedInstance(document, cell.cardId)
     const canOverride = cell.cardId === options.blueprintCardId
       || isInstanceBlockFieldOverridable(field.key)
     const record = applyBlockOverrides(target.block, instance?.data[target.block.id]) as unknown as Record<string, unknown>
@@ -101,9 +100,7 @@ export function useCdeDataTableCellProjection(options: UseCdeDataTableCellProjec
     cardId: string,
     field: CellFieldInput,
   ): ReferenceCompletionContext | null {
-    const instance = cardId === options.blueprintCardId
-      ? null
-      : document.instances?.find(candidate => candidate.id === cardId) ?? null
+    const instance = findResolvedInstance(document, cardId)
     if (cardId !== options.blueprintCardId && !instance) return null
     const currentBlockRecord = applyBlockOverrides(block, instance?.data[block.id]) as unknown as Record<string, unknown>
     const ancestorScopes: ReferenceCompletionScope[] = []
@@ -193,6 +190,12 @@ export function useCdeDataTableCellProjection(options: UseCdeDataTableCellProjec
   }
 
   return { getDataTableCellDefinition }
+}
+
+/** 找不到（包括蓝图列）时是 null。 */
+function findResolvedInstance(document: CardDocument, cardId: string): CardInstanceRecord | null {
+  const instance = document.instances?.find(candidate => candidate.id === cardId)
+  return instance ? resolveInstance(document, instance) : null
 }
 
 function findBlockWithFace(

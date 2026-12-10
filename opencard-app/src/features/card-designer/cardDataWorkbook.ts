@@ -130,7 +130,7 @@ export async function exportCardDataWorkbook(
           const columnNumber = FIRST_DATA_COLUMN + index
           const cell = cells.get(column.key)
           if (!cell) return
-          writeExportCell(worksheet, rowNumber, columnNumber, cell, column.kind, field.definition)
+          writeExportCell(worksheet, rowNumber, columnNumber, cell, field.definition)
         })
         const newInstanceCell = worksheet.getCell(rowNumber, newInstanceColumnNumber)
         newInstanceCell.protection = { locked: false }
@@ -304,7 +304,8 @@ export async function importCardDataWorkbook(
       return
     }
     if (update.value === undefined) return
-    if (update.cardId !== BLUEPRINT_CARD_ID && current.inherited) {
+    // 继承自其他卡牌的格子导出的是值，没改过就还是继承。
+    if (current.inherited && !current.inheritedFrom) {
       updates.push(update)
       return
     }
@@ -388,13 +389,12 @@ function writeExportCell(
   rowNumber: number,
   columnNumber: number,
   cell: CdeDataTableCell,
-  kind: CdeDataTableColumn['kind'],
   definition: PropertyEditorFieldDefinition,
 ): void {
   const target = worksheet.getCell(rowNumber, columnNumber)
   target.protection = { locked: false }
   applyCellValidation(target, definition)
-  if (kind === 'instance' && cell.inherited) {
+  if (cell.inherited && !cell.inheritedFrom) {
     const blueprintColumn = worksheet.getColumn(FIRST_DATA_COLUMN).letter
     target.value = { formula: `$${blueprintColumn}${rowNumber}`, result: encodeCellValue(cell.value) }
     return
