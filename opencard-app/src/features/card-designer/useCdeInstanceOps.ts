@@ -13,6 +13,9 @@ import type {
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
 import { canInherit, countDependents, inheritFrom, stopInheriting } from './cdeInstanceInheritance'
+import {
+  combinedName, createCard, createCardId, listCombinations, type CombinationCard, type CombinationRequest,
+} from './cdeCardCombination'
 import { cdeNodeAction } from './cdeNodeAction'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 
@@ -97,9 +100,14 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     })
   }
 
+  function createCombineAction(): OcNodeAction {
+    return cdeNodeAction('combine', 'mdiMatrix', options.translate('cardDesigner.combination.open'))
+  }
+
   function createItemActions(instance: CardInstanceRecord): readonly OcNodeAction[] {
     return [
       cdeNodeAction('create-inheriting', 'mdiPlus', options.translate('cardDesigner.inheritance.createFrom')),
+      createCombineAction(),
       createInheritAction(instance),
     ]
   }
@@ -113,6 +121,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     items.set(options.blueprintCardId, {
       label: options.translate('cardDesigner.dataTable.blueprint'),
       visual: { type: 'icon', icon: 'mdiViewDashboard' },
+      contextActions: () => [createCombineAction()],
     })
 
     for (const [index, instance] of (options.cardDoc.value?.instances ?? []).entries()) {
@@ -190,7 +199,9 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     if (event.actionKey === 'duplicate-instance') duplicateInstance(event.key)
     else if (event.actionKey === 'delete-instance') deleteInstance(event.key)
     else if (event.actionKey === 'create-inheriting') createInstance(targetInstances(event.key))
-    else if (event.actionKey.startsWith(INHERIT_ACTION_PREFIX)) {
+    else if (event.actionKey === 'combine') {
+      combinationCards.value = targetInstances(event.key).map(({ id, name }) => ({ id, name: name?.trim() || id }))
+    } else if (event.actionKey.startsWith(INHERIT_ACTION_PREFIX)) {
       addInheritance(targetInstances(event.key), [event.actionKey.slice(INHERIT_ACTION_PREFIX.length)])
     }
   }
@@ -296,20 +307,37 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
   function createInstance(parents: readonly CardInstanceRecord[] = []): void {
     if (!options.cardDoc.value) return
     const nextIndex = (options.cardDoc.value.instances?.length ?? 0) + 1
-    const nextInstance: CardInstanceRecord = {
-      type: 'card-instance',
-      id: `instance-${crypto.randomUUID()}`,
-      amount: '1',
-      name: parents.length > 1 ? parents.map(parent => parent.name).join(' ') : `新实例 ${nextIndex}`,
-      ...(parents.length > 0 ? { extends: parents.map(parent => parent.id) } : {}),
-      data: {},
-    }
+    const nextInstance = createCard(parents.length > 1 ? combinedName(parents) : `新实例 ${nextIndex}`, parents)
     options.cardDoc.value.instances = [...(options.cardDoc.value.instances ?? []), nextInstance]
     includeNewInstanceInDataTableExport(options.cardDoc.value, nextInstance.id)
     options.selectedCardId.value = nextInstance.id
     options.selectedCardKeys.value = [nextInstance.id]
     options.refreshDocumentState(true)
     options.markDocumentChanged('action', 'instances', true)
+  }
+
+  /** 「生成组合」窗口的第一列；null 是没打开。 */
+  const combinationCards = ref<CombinationCard[] | null>(null)
+
+  /** 先补上列里新建的卡牌，再生成还没有的组合。 */
+  function createCombinations({ columns, excludeFromExport }: CombinationRequest): void {
+    const document = options.cardDoc.value
+    combinationCards.value = null
+    if (!document) return
+    const combined = listCombinations(document.instances, columns)
+      .filter(combination => !combination.exists)
+      .map(({ cards }) => createCard(combinedName(cards), cards))
+    const parts = columns.flat()
+    const created = parts
+      .filter(part => !document.instances.some(instance => instance.id === part.id))
+      .map(part => ({ ...createCard(part.name), id: part.id }))
+    document.instances = [...document.instances, ...created, ...combined]
+    for (const instance of [...created, ...combined]) includeNewInstanceInDataTableExport(document, instance.id)
+    if (excludeFromExport) {
+      for (const part of parts) document.instances.find(instance => instance.id === part.id)!.excludeFromExport = 'true'
+    }
+    commitInstances()
+    selectInstance(combined.map(instance => instance.id))
   }
 
   function duplicateInstance(instanceId: string): void {
@@ -325,7 +353,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     const duplicated = sources.map(source => ({
       ...structuredClone(toRaw(source)),
       type: 'card-instance' as const,
-      id: `instance-${crypto.randomUUID()}`,
+      id: createCardId(),
       name: `${source.name} 副本`,
     }))
     const sourceIndexes = sources
@@ -393,6 +421,8 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     handleInstanceRenameCommit,
     handleInstanceMove,
     createInstance,
+    combinationCards,
+    createCombinations,
     renameInstance,
     duplicateInstance,
     deleteInstance,

@@ -53,12 +53,12 @@ const emptyClass = computed(() => [
 
 <style scoped>
 .oc-empty {
+  box-sizing: border-box;
   margin: 0;
   width: 100%;
 }
 
 .oc-empty--fill {
-  box-sizing: border-box;
   display: grid;
   place-content: center;
   justify-items: center;
