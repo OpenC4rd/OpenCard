@@ -1226,18 +1226,6 @@ export default {
       fillCrossAxis: '填满交叉轴 [key]F[/key]',
       centerCrossAxis: '交叉轴居中 [key]C[/key]',
     },
-    layerView: {
-      basePlane: '基板',
-      shortcutLegend: '层级视图快捷键',
-      shortcutOr: '或',
-      stepPlane: '逐平面切换',
-      stepLayer: '跨层切换',
-      cycleByInitial: '按名称或拼音首字母遍历',
-      cycleCurrentLayer: '在当前层按名称或拼音遍历',
-      selectFocused: '选中聚焦平面',
-      adjustZIndex: '调整 zIndex',
-      switchExistingLayer: '切换到已有层',
-    },
     document: {
       parseFailed: '无法解析 .ocdocument 文件',
     },

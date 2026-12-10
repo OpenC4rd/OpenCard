@@ -3,7 +3,6 @@ import type { IconToken, IconTone } from '../icon/iconRegistry'
 export type ActionButtonSize = 'sm' | 'md' | 'lg'
 export type ActionButtonVariant = 'solid' | 'soft' | 'ghost' | 'outline'
 
-export type OcShortcutPart = string | { icon: IconToken } | { separator: string }
 
 export interface OcActionDefinition {
   type?: 'action'
@@ -15,7 +14,7 @@ export interface OcActionDefinition {
   title?: string
   badge?: number
   badgeLabel?: string
-  shortcut?: readonly OcShortcutPart[]
+  shortcut?: readonly string[]
   disabled?: boolean
   disabledReason?: string
   children?: readonly OcActionMenuEntry[] | (() => readonly OcActionMenuEntry[])

@@ -64,10 +64,6 @@ const cdeNoopViewportMethods = {
   flashStatus: () => undefined,
   nudgeSelection: () => undefined,
   runSelectionQuickAction: () => undefined,
-  stepLayer: () => undefined,
-  focusLayerBlock: () => undefined,
-  getFocusedLayerBlockId: () => undefined,
-  cycleLayerByInitial: () => undefined,
 }
 
 /** The viewport double the editor projects into; the real viewport is covered by `CardViewport.spec.ts`. */
@@ -80,9 +76,6 @@ const CdeCardViewportStub = defineComponent({
     alignmentSnappingEnabled: Boolean,
     selectionCommandActions: Array,
     selectionActionLabels: Object,
-    layerViewActive: Boolean,
-    layerViewShortcutLegendLabel: String,
-    layerViewShortcutHints: Array,
     transform: Object,
     viewportInsets: Object,
   },
@@ -91,7 +84,6 @@ const CdeCardViewportStub = defineComponent({
     'blank-click',
     'selection-action',
     'selection-command',
-    'z-index-step',
     'face-dimension-change',
     'viewport-size-change',
   ],

@@ -3,7 +3,7 @@
  * Selection state, DOM measurement, keyboard routing, and viewport focus stay with the caller.
  */
 import type { Ref } from 'vue'
-import { getBlockProperty, getFlowDirection, setBlockProperty, type CardDocument } from '../../entities/card/model'
+import { getFlowDirection, setBlockProperty, type CardDocument } from '../../entities/card/model'
 import type { ParentLookup } from '../../entities/card/tree'
 
 type CdeSelectionResizeIntent = {
@@ -40,16 +40,9 @@ type CdeFaceDimensionIntent = {
   final: boolean
 }
 
-type CdeSelectionZIndexIntent = {
-  blockId: string
-  delta: -1 | 1
-  existingLayersOnly: boolean
-}
-
 type UseCdeSelectionCommandsOptions = {
   cardDoc: Readonly<Ref<CardDocument | null>>
   parentLookup: Readonly<Ref<ParentLookup>>
-  availableLayerZIndices: Readonly<Ref<readonly number[]>>
   refreshDocumentState: () => void
   markDocumentChanged: (mode: 'typing' | 'action', target?: string, structural?: boolean) => void
   isResizeAxisLocked?: (blockId: string, axis: 'width' | 'height') => boolean
@@ -179,27 +172,6 @@ export function useCdeSelectionCommands(options: UseCdeSelectionCommandsOptions)
     return true
   }
 
-  function changeSelectionZIndex(intent: CdeSelectionZIndexIntent): boolean {
-    const target = resolveTarget(intent.blockId)
-    if (!target) return false
-
-    const parsed = Number(getBlockProperty<string>(target.block, 'zIndex') ?? '0')
-    const current = Number.isFinite(parsed) ? parsed : 0
-    let next = Math.round((current + intent.delta) * 100) / 100
-    if (intent.existingLayersOnly) {
-      const layers = [...options.availableLayerZIndices.value].sort((left, right) => left - right)
-      const adjacent = intent.delta > 0
-        ? layers.find(value => value > current)
-        : layers.reverse().find(value => value < current)
-      if (adjacent === undefined) return false
-      next = adjacent
-    }
-
-    setBlockProperty(target.block, 'zIndex', String(Object.is(next, -0) ? 0 : next))
-    commitAction()
-    return true
-  }
-
   function resolveTarget(blockId: string) {
     const parent = options.parentLookup.value.get(blockId)
     const entry = parent?.children.find(child => child.block.id === blockId)
@@ -216,7 +188,6 @@ export function useCdeSelectionCommands(options: UseCdeSelectionCommandsOptions)
   return {
     applySelectionLayout,
     changeFaceDimension,
-    changeSelectionZIndex,
     moveSelection,
     resizeSelection,
   }

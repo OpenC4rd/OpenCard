@@ -1226,18 +1226,6 @@ export default {
       fillCrossAxis: 'Fill cross axis [key]F[/key]',
       centerCrossAxis: 'Center on cross axis [key]C[/key]',
     },
-    layerView: {
-      basePlane: 'Base',
-      shortcutLegend: 'Layer view shortcuts',
-      shortcutOr: 'or',
-      stepPlane: 'Step through planes',
-      stepLayer: 'Jump between layers',
-      cycleByInitial: 'Cycle by name or Pinyin initial',
-      cycleCurrentLayer: 'Cycle names or Pinyin in current layer',
-      selectFocused: 'Select the focused plane',
-      adjustZIndex: 'Adjust zIndex',
-      switchExistingLayer: 'Switch to an existing layer',
-    },
     document: {
       parseFailed: 'Unable to parse the .ocdocument file',
     },

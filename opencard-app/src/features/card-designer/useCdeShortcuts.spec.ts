@@ -9,7 +9,6 @@ function createHarness() {
   const fitViewport = vi.fn()
   const toggleSnapping = vi.fn()
   const enabled = ref(true)
-  const suspended = ref(false)
   const fillParent = vi.fn()
 
   const Host = defineComponent({
@@ -17,7 +16,6 @@ function createHarness() {
       const rootElement = ref<HTMLElement | null>(null)
       useCdeShortcuts({
         rootElement,
-        suspendLetterShortcuts: () => suspended.value,
         commands: [
           {
             key: 'instance.delete',
@@ -71,7 +69,6 @@ function createHarness() {
     deleteInstance,
     duplicateBlock,
     enabled,
-    suspended,
     fillParent,
     fitViewport,
     toggleSnapping,
@@ -102,20 +99,6 @@ describe('useCdeShortcuts', () => {
     await wrapper.get('.root').trigger('keydown', { key: 's' })
     await wrapper.get('.block-row').trigger('keydown', { key: 's' })
     expect(fitViewport).toHaveBeenCalledTimes(1)
-    expect(toggleSnapping).toHaveBeenCalledTimes(1)
-  })
-
-  it('yields bare letters while Layer View arbitrates, keeping modified shortcuts live', async () => {
-    const { fitViewport, suspended, toggleSnapping, wrapper } = createHarness()
-
-    suspended.value = true
-    await wrapper.get('.root').trigger('keydown', { key: 's' })
-    await wrapper.get('.root').trigger('keydown', { key: '0', ctrlKey: true })
-    expect(toggleSnapping).not.toHaveBeenCalled()
-    expect(fitViewport).toHaveBeenCalledTimes(1)
-
-    suspended.value = false
-    await wrapper.get('.root').trigger('keydown', { key: 's' })
     expect(toggleSnapping).toHaveBeenCalledTimes(1)
   })
 

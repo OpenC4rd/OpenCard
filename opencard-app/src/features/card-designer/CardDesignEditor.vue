@@ -15,8 +15,7 @@
 <template>
   <div ref="editorRootRef" class="card-design-editor" :class="{ 'is-content-pending': editorContentPending }"
     tabindex="-1" @keydown="handleRootKeydown">
-    <div class="card-design-editor__stage"
-      :class="{ 'is-layer-view-active': layerViewActive }">
+    <div class="card-design-editor__stage">
       <div class="card-design-editor__mode-view">
           <div class="card-design-editor__stage-base" :class="{ 'is-data-table-mode': workspaceMode === 'data-table' }">
             <OcPanel fill tone="transparent" border="none" padding="none" overflow="hidden">
@@ -45,12 +44,6 @@
                   :viewport-insets="viewportInsets" :scale-bar-insets="workspaceMode === 'data-table' ? NO_INSETS : undefined"
                   :selection-info="workspaceMode !== 'design' ? null : selectionInfo"
                   :selection-action-labels="selectionActionLabels" :selection-command-actions="selectionCommandActions"
-                  :layer-view-active="layerViewActive"
-                  :layer-view-base-plane-label="t('cardDesigner.layerView.basePlane')"
-                  :space-modifier-active="spaceHeld"
-                  :layer-view-shortcut-legend-label="t('cardDesigner.layerView.shortcutLegend')"
-                  :layer-view-shortcut-hints="layerViewShortcutHints"
-                  :layer-view-atomic-block-ids="layerViewAtomicBlockIds"
                   :show-info="workspaceMode !== 'design' || !selectedBlock"
                   :show-position-on-move="workspaceMode === 'design' && (settingsStore.settings.value.workspace.showSelectionPositionOnMove ?? true)"
                   :show-size-on-resize="workspaceMode === 'design' && (settingsStore.settings.value.workspace.showSelectionSizeOnResize ?? true)"
@@ -60,7 +53,7 @@
                   @blank-click="clearEffectiveBlockSelection" @resize-selection="handleSelectionResize"
                   @move-selection="handleSelectionMove" @rotate-selection="handleSelectionRotate"
                   @selection-action="handleSelectionAction"
-                  @selection-command="handleSelectionCommand" @z-index-step="handleLayerZIndexStep"
+                  @selection-command="handleSelectionCommand"
                   @face-dimension-change="handleFaceDimensionChange"
                   @viewport-transform-change="handleViewportTransformChange"
                   @viewport-size-change="handleViewportSizeChange"
@@ -262,7 +255,6 @@ import CardViewport, {
   type CardViewportSelectionInfo,
   type CardViewportStatusFlash,
 } from '../card-rendering/components/CardViewport.vue'
-import { buildCardLayerGroups } from '../card-rendering/components/cardLayerModel'
 import PropertyEditor from '../../shared/ui/property-editor/PropertyEditor.vue'
 import AdditionalFieldCreateDialog from '../../shared/ui/property-editor/AdditionalFieldCreateDialog.vue'
 import ExportCustomBlockDialog from './ExportCustomBlockDialog.vue'
@@ -312,10 +304,7 @@ import {
   type CdeViewportPort,
 } from './useCdeViewportController'
 import { useCdeSelectionCommands } from './useCdeSelectionCommands'
-import {
-  useCdeLayerViewInteraction,
-  type CdeLayerViewPort,
-} from './useCdeLayerViewInteraction'
+import { useCdeCanvasInteraction } from './useCdeCanvasInteraction'
 import {
   formatCdeShortcutMarkup,
   getCdeShortcutParts,
@@ -332,7 +321,6 @@ import type {
   OcNodeExpansionSyncEvent,
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
-import { isBlockContainer, isBlockPackaged, visitCardBlockTree } from '../../entities/card/tree'
 import OcCard, { type OcCardAction } from '../../components/standard/OcCard.vue'
 import type { CardDesignerProps, CardDesignerSessionView, CardDesignerViewState } from './cardDesigner.types'
 import { createCardDesignerIssueSnapshot } from './cardDesignerIssues'
@@ -587,7 +575,9 @@ function toggleActiveFace(): void {
   else void faceFlip.flip(swapFace)
 }
 
-type CardViewportHandle = CdeViewportPort & CdeLayerViewPort & {
+type CardViewportHandle = CdeViewportPort & {
+  nudgeSelection: (deltaX: number, deltaY: number) => boolean
+  runSelectionQuickAction: (actionKey: string) => boolean
   flashStatus?: (status: CardViewportStatusFlash) => void
 }
 
@@ -1250,56 +1240,6 @@ function handleSelectionRotate(intent: { blockId: string; rotation: number }): v
     fieldKey: 'rotation',
   }, String(Object.is(rotation, -0) ? 0 : rotation), 'action')
 }
-const layerViewShortcutHints = computed(() => [
-  {
-    keys: [
-      { icon: 'mdiMouseScrollWheel' as const },
-      { separator: t('cardDesigner.layerView.shortcutOr') },
-      '↑ / ↓',
-    ],
-    label: t('cardDesigner.layerView.stepPlane'),
-  },
-  {
-    keys: [
-      { icon: 'mdiAppleKeyboardShift' as const },
-      { icon: 'mdiMouseScrollWheel' as const },
-      { separator: t('cardDesigner.layerView.shortcutOr') },
-      '↑ / ↓',
-    ],
-    label: t('cardDesigner.layerView.stepLayer'),
-  },
-  {
-    keys: ['A-Z'],
-    label: t('cardDesigner.layerView.cycleByInitial'),
-  },
-  {
-    keys: [{ icon: 'mdiAppleKeyboardShift' as const }, 'A-Z'],
-    label: t('cardDesigner.layerView.cycleCurrentLayer'),
-  },
-  {
-    keys: [{ icon: 'mdiKeyboardSpace' as const }],
-    label: t('cardDesigner.layerView.selectFocused'),
-  },
-  {
-    keys: [
-      { icon: 'mdiKeyboardSpace' as const },
-      { icon: 'mdiMouseScrollWheel' as const },
-      { separator: t('cardDesigner.layerView.shortcutOr') },
-      '↑ / ↓',
-    ],
-    label: t('cardDesigner.layerView.adjustZIndex'),
-  },
-  {
-    keys: [
-      { icon: 'mdiAppleKeyboardShift' as const },
-      { icon: 'mdiKeyboardSpace' as const },
-      { icon: 'mdiMouseScrollWheel' as const },
-      { separator: t('cardDesigner.layerView.shortcutOr') },
-      '↑ / ↓',
-    ],
-    label: t('cardDesigner.layerView.switchExistingLayer'),
-  },
-])
 const renderTargetInstance = computed(() => (
   selectedCardId.value === BLUEPRINT_CARD_ID ? null : selectedCard.value ?? null
 ))
@@ -1368,53 +1308,24 @@ watch(workspaceMode, async mode => {
   else if (mode === 'design') fitViewportAnimated()
 })
 
-
-const availableLayerZIndices = computed(() => (
-  viewFace.value
-    ? buildCardLayerGroups(viewFace.value).map(layer => layer.zIndex)
-    : []
-))
 const {
   applySelectionLayout: handleSelectionAction,
   changeFaceDimension: handleFaceDimensionChange,
-  changeSelectionZIndex,
   moveSelection: handleSelectionMove,
   resizeSelection: handleSelectionResize,
 } = useCdeSelectionCommands({
   cardDoc,
   parentLookup,
-  availableLayerZIndices,
   refreshDocumentState,
   markDocumentChanged,
 })
 
-const interactionSelectedBlockId = computed(() => selectedBlock.value?.id ?? null)
 const hasRenderableFace = computed(() => viewFace.value !== null)
-const layerViewAvailable = computed(() => editorState.value.mode !== 'diff' && hasRenderableFace.value)
-const {
-  handleCanvasPointerDown,
-  handleLayerZIndexStep,
-  handleRootKeydown,
-  handleViewportBlockClick,
-  layerViewActive,
-  spaceHeld,
-} = useCdeLayerViewInteraction({
+const { handleCanvasPointerDown, handleRootKeydown, handleViewportBlockClick } = useCdeCanvasInteraction({
   rootElement: editorRootRef,
-  layerViewAvailable,
-  selectedBlockId: interactionSelectedBlockId,
-  viewportPort: cardViewportRef,
+  selectedBlockId: computed(() => selectedBlock.value?.id ?? null),
   selectBlock: selectViewportBlock,
-  changeZIndex: changeSelectionZIndex,
-})
-
-const layerViewAtomicBlockIds = computed(() => {
-  const ids: string[] = []
-  for (const child of activeFace.value?.children ?? []) {
-    visitCardBlockTree(child.block, block => {
-      if (isBlockContainer(block) && isBlockPackaged(block)) ids.push(block.id)
-    })
-  }
-  return ids
+  nudgeSelection: (deltaX, deltaY) => cardViewportRef.value?.nudgeSelection(deltaX, deltaY) ?? false,
 })
 
 const cdeShortcutCommands = [
@@ -1540,7 +1451,6 @@ const cdeShortcutCommands = [
 useCdeShortcuts({
   rootElement: editorRootRef,
   commands: cdeShortcutCommands,
-  suspendLetterShortcuts: () => layerViewActive.value,
 })
 
 const selectionInfo = computed<CardViewportSelectionInfo | null>(() => {
@@ -2105,10 +2015,6 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
   transition: opacity var(--oc-duration) var(--oc-ease), visibility 0s linear var(--oc-duration);
 }
 
-.card-design-editor__stage.is-layer-view-active .card-design-editor__stage-base {
-  z-index: var(--oc-z-overlay-toolbar);
-}
-
 .card-design-editor__stage-layer {
   position: absolute;
   inset: 0;
@@ -2119,17 +2025,6 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
   z-index: 7;
   opacity: 1;
   transition: opacity var(--oc-duration) var(--oc-ease);
-}
-
-.card-design-editor__stage.is-layer-view-active .card-design-editor__stage-layer {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.card-design-editor__stage.is-layer-view-active .card-design-editor__stage-layer,
-.card-design-editor__stage.is-layer-view-active .card-design-editor__stage-layer * {
-  pointer-events: none !important;
 }
 
 .card-design-editor__face-tools {
