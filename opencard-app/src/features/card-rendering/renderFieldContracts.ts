@@ -140,6 +140,11 @@ const contractsByType: Readonly<Record<string, Readonly<Record<string, RenderFie
     strokeCap: { kind: 'option', defaultValue: 'butt', options: ['butt', 'round', 'square'] },
     strokeMiterLimit: { kind: 'number', defaultValue: '4', min: 1 },
   },
+  'slot-block': {
+    ...baseBlockContracts('slot-block'),
+    slot: { kind: 'string', defaultValue: '' },
+    arrange: { kind: 'option', defaultValue: 'stack', options: ['stack', 'row'] },
+  },
   'simple-container-block': {
     ...baseBlockContracts('simple-container-block'),
     clip: { kind: 'boolean', defaultValue: 'false' },

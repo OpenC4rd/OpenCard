@@ -352,6 +352,7 @@ const shapeStrokeStyleOptions = ['solid', 'dashed', 'dotted'] as const
 const shapeStrokeAlignmentOptions = ['inside', 'center', 'outside'] as const
 const shapeStrokeJoinOptions = ['miter', 'round', 'bevel'] as const
 const shapeStrokeCapOptions = ['butt', 'round', 'square'] as const
+const slotArrangeOptions = ['stack', 'row'] as const
 const blockBorderStyleOptions = ['solid', 'dashed', 'dotted'] as const
 const cssLengthAutocomplete = ['mm', 'pt', '%'] as const
 
@@ -449,6 +450,16 @@ const rawPropertyEditorSchemaByType: TypePropertyDefinitions = {
         strokeJoin: { fieldType: 'string', options: shapeStrokeJoinOptions, categoryId: 'graphicStyle' },
         strokeCap: { fieldType: 'string', options: shapeStrokeCapOptions, categoryId: 'graphicStyle' },
         strokeMiterLimit: { fieldType: 'number', min: 1, categoryId: 'graphicStyle' },
+    },
+    'slot-block': {
+        ...createBaseBlockPropertyEditorSchema(),
+        slot: { fieldType: 'string', unremovable: true, minLength: 1, categoryId: 'content', acceptsBinding: false },
+        arrange: {
+            fieldType: 'string',
+            options: slotArrangeOptions,
+            optionLabelKeys: { stack: 'propertyEditor.slotArrange.stack', row: 'propertyEditor.slotArrange.row' },
+            categoryId: 'content',
+        },
     },
     'simple-container-block': {
         ...createBaseBlockPropertyEditorSchema(),

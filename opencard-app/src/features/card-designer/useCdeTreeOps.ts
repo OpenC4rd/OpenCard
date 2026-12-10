@@ -20,9 +20,9 @@ import {
   type BlockContainer,
   type ParentLookup,
 } from '../../entities/card/tree'
+import { createSlotNamer } from '../../entities/card/slots'
 import type {
   OcNode,
-  OcNodeAction,
   OcNodeActionEvent,
   OcNodeCollection,
   OcNodeContextEntry,
@@ -31,7 +31,8 @@ import type {
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
 import { getBlockPresentation } from './blockPresentation'
-import { cdeNodeAction } from './cdeNodeAction'
+import { createBlockActions } from './cdeBlockActions'
+export { createBlockAddActions } from './cdeBlockActions'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 
 type CardLocation = SimpleContainerLocationInfo | FlowContainerLocationInfo
@@ -40,70 +41,6 @@ type IndexedBlock = {
   block: CardBlock
   location: CardLocation
   order: number
-}
-
-type BlockActionSet = {
-  show: OcNodeAction
-  hide: OcNodeAction
-  copyBlock: OcNodeAction
-  pasteBlock: OcNodeAction
-  rename: OcNodeAction
-  duplicate: OcNodeAction
-  remove: OcNodeAction
-  add: OcNodeAction
-  package: OcNodeAction
-  unpackage: OcNodeAction
-  blockCommands: readonly OcNodeAction[]
-  containerCommands: readonly OcNodeAction[]
-  packagedContainerCommands: readonly OcNodeAction[]
-  exportCustomBlock: OcNodeAction
-}
-
-const BLOCK_ADD_ACTION_DEFINITIONS: readonly { key: string; type: CardBlock['type'] }[] = [
-  { key: 'add-text-block', type: 'text-block' },
-  { key: 'add-image-block', type: 'image-block' },
-  { key: 'add-qrcode-block', type: 'qrcode-block' },
-  { key: 'add-shape-block', type: 'shape-block' },
-  { key: 'add-simple-container-block', type: 'simple-container-block' },
-  { key: 'add-flow-container-block', type: 'flow-container-block' },
-  { key: 'add-custom-block', type: 'custom-block' },
-]
-
-export function createBlockAddActions(translate: (messageKey: string) => string): OcNodeAction[] {
-  return BLOCK_ADD_ACTION_DEFINITIONS.map(({ key, type }) => ({
-    key,
-    title: translate(`cardDesigner.blockNames.${type}`),
-    ...getBlockPresentation(type),
-  }))
-}
-
-function createBlockActions(translate: (messageKey: string) => string): BlockActionSet {
-  const copyBlock = cdeNodeAction('copy-block', 'mdiContentCopy', translate('cardDesigner.treeActions.copyBlock'), { shortcut: 'block.copy' })
-  const pasteBlock = cdeNodeAction('paste-block', 'mdiContentCopy', translate('cardDesigner.treeActions.pasteBlock'), { shortcut: 'block.paste' })
-  const rename = cdeNodeAction('rename', 'mdiPencilOutline', translate('cardDesigner.treeActions.rename'), { shortcut: 'block.rename' })
-  const duplicate = cdeNodeAction('duplicate', 'mdiContentCopy', translate('cardDesigner.treeActions.duplicate'), { shortcut: 'block.duplicate' })
-  const remove = cdeNodeAction('delete', 'mdiTrashCanOutline', translate('cardDesigner.treeActions.delete'), { shortcut: 'block.delete' })
-  const add = cdeNodeAction('add', 'mdiPlus', translate('cardDesigner.treeActions.addChild'), { children: createBlockAddActions(translate) })
-  const pack = cdeNodeAction('package', 'mdiPackageVariantClosed', translate('cardDesigner.treeActions.package'))
-  const unpack = cdeNodeAction('unpackage', 'mdiPackageVariantClosed', translate('cardDesigner.treeActions.unpackage'))
-  const exportCustomBlock = cdeNodeAction('export-custom-block', 'mdiToyBrickOutline', translate('cardDesigner.treeActions.exportCustomBlock'))
-
-  return {
-    show: cdeNodeAction('show-block', 'mdiEyeOffOutline', translate('cardDesigner.treeActions.show')),
-    hide: cdeNodeAction('hide-block', 'mdiEyeOutline', translate('cardDesigner.treeActions.hide')),
-    copyBlock,
-    pasteBlock,
-    rename,
-    duplicate,
-    remove,
-    add,
-    package: pack,
-    unpackage: unpack,
-    blockCommands: [copyBlock, pasteBlock, rename, duplicate, remove],
-    containerCommands: [copyBlock, pasteBlock, rename, add, pack, exportCustomBlock, duplicate, remove],
-    packagedContainerCommands: [rename, unpack, duplicate, remove],
-    exportCustomBlock,
-  }
 }
 
 type UseCdeTreeOpsOptions = {
@@ -316,6 +253,9 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
       case 'add-shape-block':
         if (targetContainer) createBlockAt(targetContainer, 'shape-block')
         return
+      case 'add-slot-block':
+        if (targetContainer) createBlockAt(targetContainer, 'slot-block')
+        return
       case 'add-simple-container-block':
         if (targetContainer) createBlockAt(targetContainer, 'simple-container-block')
         return
@@ -510,6 +450,9 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
       case 'shape-block':
         block = createBlock('shape-block', { name })
         break
+      case 'slot-block':
+        block = createBlock('slot-block', { name, slot: createSlotNamer(options.cardDoc?.value)() })
+        break
       case 'simple-container-block':
         block = createBlock('simple-container-block', { name })
         break
@@ -626,15 +569,16 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     } catch {
       duplicate = JSON.parse(JSON.stringify(raw)) as CardBlock
     }
-    remapBlockIds(duplicate, true, rootName)
+    remapBlockIds(duplicate, true, rootName, createSlotNamer(options.cardDoc?.value))
     return duplicate
   }
 
-  function remapBlockIds(block: CardBlock, root: boolean, rootName: string): void {
+  function remapBlockIds(block: CardBlock, root: boolean, rootName: string, nextSlot: () => string): void {
     block.id = `${block.type}-${crypto.randomUUID()}`
     if (root) setBlockProperty(block, 'name', `${rootName} 副本`)
+    if (block.type === 'slot-block') block.slot = nextSlot()
     if (!isBlockContainer(block)) return
-    for (const child of block.children) remapBlockIds(child.block, false, rootName)
+    for (const child of block.children) remapBlockIds(child.block, false, rootName, nextSlot)
   }
 
   function cloneLocationForDuplicate(

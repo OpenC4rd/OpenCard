@@ -11,6 +11,7 @@ const blockPresentations = {
   'image-block': { icon: 'mdiImageOutline', iconTone: 'block-image' },
   'qrcode-block': { icon: 'mdiQrcode', iconTone: 'block-qrcode' },
   'shape-block': { icon: 'mdiShapeOutline', iconTone: 'block-shape' },
+  'slot-block': { icon: 'mdiSelection', iconTone: 'block-flow-container' },
   'simple-container-block': { icon: 'mdiViewGridOutline', iconTone: 'block-simple-container' },
   'flow-container-block': { icon: 'mdiViewSequentialOutline', iconTone: 'block-flow-container' },
   'custom-block': { icon: 'mdiToyBrickOutline', iconTone: 'block-simple-container' },
