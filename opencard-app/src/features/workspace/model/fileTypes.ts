@@ -172,6 +172,15 @@ const fileTypes: FileTypeDefinition[] = [
     diff: 'document',
   },
   {
+    id: 'ocstate',
+    labelKey: 'fileTypes.ocstate',
+    extensions: ['ocstate'],
+    icon: 'mdiViewDashboard',
+    iconTone: iconTone.opencard,
+    language: 'json',
+    editorId: 'ocstate-editor',
+  },
+  {
     id: 'opencard-custom-block',
     labelKey: 'fileTypes.opencardCustomBlock',
     extensions: ['ocblock'],

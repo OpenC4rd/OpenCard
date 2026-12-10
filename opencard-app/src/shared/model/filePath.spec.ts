@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { matchesFilePathFilter, matchesFilePathPattern } from './filePath'
+import { matchesFilePathFilter, matchesFilePathPattern, resolveRelativePath } from './filePath'
 
 describe('filePath filter matching', () => {
   it('matches brace-expanded wildcard extensions case-insensitively against basename', () => {
@@ -20,5 +20,16 @@ describe('filePath filter matching', () => {
     expect(
       matchesFilePathFilter({ name: 'cards/frame.ocblock', isDirectory: false }, { target: 'file', pattern: '*.ocblock' }),
     ).toBe(true)
+  })
+})
+
+describe('resolveRelativePath', () => {
+  it('resolves against a directory, folding dot segments and keeping absolute paths', () => {
+    expect(resolveRelativePath('/p/games/rw', 'images/a.webp')).toBe('/p/games/rw/images/a.webp')
+    expect(resolveRelativePath('/p/games/rw', './../shared/./b.webp')).toBe('/p/games/shared/b.webp')
+    expect(resolveRelativePath('/p', '../../x.webp')).toBe('/x.webp')
+    expect(resolveRelativePath('', 'images/a.webp')).toBe('images/a.webp')
+    expect(resolveRelativePath('C:\\p\\rw', 'images\\a.webp')).toBe('C:/p/rw/images/a.webp')
+    expect(resolveRelativePath('/p', 'D:/assets/a.webp')).toBe('D:/assets/a.webp')
   })
 })

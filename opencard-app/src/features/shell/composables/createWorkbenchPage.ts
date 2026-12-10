@@ -41,7 +41,8 @@ import { useAppProjectActions } from '../services/appProjectActions'
 import WorkbenchPageContent from '../components/WorkbenchPageContent.vue'
 import WorkbenchOverlays from '../components/WorkbenchOverlays.vue'
 import { useWorkbenchKeyboardShortcuts } from './useWorkbenchKeyboardShortcuts'
-import { PROJECT_FILES_LIST_KEY, PROJECT_NEW_FOLDER_ACTION_KEY, PROJECT_NEW_OPENCARD_ACTION_KEY, PROJECT_NEW_MARKDOWN_ACTION_KEY, PROJECT_NEW_TEXT_ACTION_KEY, PROJECT_REVEAL_ACTION_KEY, TIMELINE_LIST_KEY, TIMELINE_REFRESH_ACTION_KEY } from '../shellSidebarConfig'
+import { createDefaultOcstateContent } from '../../../entities/ocstate/ocstate'
+import { PROJECT_FILES_LIST_KEY, PROJECT_NEW_ENTRY_KINDS, type ProjectNewEntryKind, PROJECT_REVEAL_ACTION_KEY, TIMELINE_LIST_KEY, TIMELINE_REFRESH_ACTION_KEY } from '../shellSidebarConfig'
 
 /** 仅保留树公开的重命名能力，避免侧栏投影持有整个组件实例。 */
 function captureBeginRename(instance: unknown): { beginRename: (key: string) => Promise<void> } | null {
@@ -469,7 +470,7 @@ export function createWorkbenchPage(options: {
     })
   }
 
-  async function createProjectEntry(kind: 'folder' | 'opencard' | 'markdown' | 'text'): Promise<void> {
+  async function createProjectEntry(kind: ProjectNewEntryKind): Promise<void> {
     if (!projectPath.value) return
     const selectedKey = selectedProjectEntryKeys.value[0]
     const selectedEntry = selectedKey ? findProjectEntryByKey(selectedKey) : null
@@ -478,9 +479,10 @@ export function createWorkbenchPage(options: {
     if (findProjectEntryByKey(parentPath)?.isDirectory) setDirectoryExpanded(parentPath, true)
     const baseName = t({
       folder: 'sidebar.fileActions.newFolderName', opencard: 'sidebar.fileActions.newOpenCardName',
-      markdown: 'sidebar.fileActions.newMarkdownName', text: 'sidebar.fileActions.newTextName',
+      ocstate: 'sidebar.fileActions.newOcstateName', markdown: 'sidebar.fileActions.newMarkdownName', text: 'sidebar.fileActions.newTextName',
     }[kind])
-    const path = await createEntryWithAvailableName(parentPath, baseName, kind === 'folder' ? 'folder' : 'file', kind === 'opencard' ? createDefaultOpenCardContent(baseName) : '')
+    const content = kind === 'opencard' ? createDefaultOpenCardContent(baseName) : kind === 'ocstate' ? createDefaultOcstateContent() : ''
+    const path = await createEntryWithAvailableName(parentPath, baseName, kind === 'folder' ? 'folder' : 'file', content)
     selectedProjectEntryKeys.value = [path]
     await nextTick()
     await projectTreeRef.value?.beginRename(path)
@@ -494,10 +496,8 @@ export function createWorkbenchPage(options: {
         catch (error) { notifyAppError('OC-E2004', { actionKey, path: projectPath.value, error }, locale.value) }
         return
       }
-      if (actionKey === PROJECT_NEW_OPENCARD_ACTION_KEY) return createProjectEntry('opencard')
-      if (actionKey === PROJECT_NEW_MARKDOWN_ACTION_KEY) return createProjectEntry('markdown')
-      if (actionKey === PROJECT_NEW_TEXT_ACTION_KEY) return createProjectEntry('text')
-      if (actionKey === PROJECT_NEW_FOLDER_ACTION_KEY) return createProjectEntry('folder')
+      const kind = PROJECT_NEW_ENTRY_KINDS[actionKey]
+      if (kind) return createProjectEntry(kind)
     }
 
   }
