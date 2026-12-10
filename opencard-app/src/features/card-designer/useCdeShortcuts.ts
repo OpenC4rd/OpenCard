@@ -14,6 +14,8 @@ export type CdeShortcutCommandKey =
   | 'block.paste'
   | 'block.duplicate'
   | 'block.delete'
+  | 'block.bring-forward'
+  | 'block.send-backward'
   | 'instance.rename'
   | 'instance.duplicate'
   | 'instance.delete'
@@ -64,6 +66,8 @@ const commandBindings: Readonly<Record<CdeShortcutCommandKey, readonly CdeShortc
   'block.paste': [{ key: 'v', mod: true }],
   'block.duplicate': [{ key: 'd', mod: true }],
   'block.delete': [{ key: 'Delete' }, { key: 'Backspace' }],
+  'block.bring-forward': [{ key: ']', mod: true }],
+  'block.send-backward': [{ key: '[', mod: true }],
   'instance.rename': [{ key: 'F2' }],
   'instance.duplicate': [{ key: 'd', mod: true }],
   'instance.delete': [{ key: 'Delete' }, { key: 'Backspace' }],

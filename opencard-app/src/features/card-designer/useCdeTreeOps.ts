@@ -31,7 +31,8 @@ import type {
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
 import { getBlockPresentation } from './blockPresentation'
-import { createBlockActions } from './cdeBlockActions'
+import { createBlockActions, createLayerEntries, getAddedBlockType } from './cdeBlockActions'
+import { moveBlockLayer } from './cdeBlockLayers'
 export { createBlockAddActions } from './cdeBlockActions'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 
@@ -108,13 +109,14 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         renamable: true,
         draggable: true,
         tail,
-        contextActions: [
+        contextActions: () => [
           visibilityAction,
           { type: 'divider', key: 'block-edit-divider' },
           actions.copyBlock,
           actions.pasteBlock,
           actions.rename,
           actions.duplicate,
+          ...createLayerEntries(actions, options.parentLookup.value.get(block.id), block.id),
           { type: 'divider', key: 'block-structure-divider' },
           ...structureEntries,
           { type: 'divider', key: 'block-delete-divider' },
@@ -240,37 +242,24 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     const targetContainer: BlockContainer | null = target && isBlockContainer(target) && !isBlockPackaged(target)
       ? target
       : target ? null : options.activeFace.value
+    const addedType = getAddedBlockType(actionKey)
+    if (addedType) {
+      if (targetContainer) createBlockAt(targetContainer, addedType)
+      return
+    }
     switch (actionKey) {
-      case 'add-text-block':
-        if (targetContainer) createBlockAt(targetContainer, 'text-block')
-        return
-      case 'add-image-block':
-        if (targetContainer) createBlockAt(targetContainer, 'image-block')
-        return
-      case 'add-qrcode-block':
-        if (targetContainer) createBlockAt(targetContainer, 'qrcode-block')
-        return
-      case 'add-shape-block':
-        if (targetContainer) createBlockAt(targetContainer, 'shape-block')
-        return
-      case 'add-slot-block':
-        if (targetContainer) createBlockAt(targetContainer, 'slot-block')
-        return
-      case 'add-simple-container-block':
-        if (targetContainer) createBlockAt(targetContainer, 'simple-container-block')
-        return
-      case 'add-flow-container-block':
-        if (targetContainer) createBlockAt(targetContainer, 'flow-container-block')
-        return
-      case 'add-custom-block':
-        if (targetContainer) createBlockAt(targetContainer, 'custom-block')
-        return
       case 'duplicate':
       case 'duplicate-selected':
         if (target) duplicateBlock(target)
         return
       case 'delete':
         if (target) deleteBlocks([target.id])
+        return
+      case 'bring-forward':
+      case 'bring-forward-selected':
+      case 'send-backward':
+      case 'send-backward-selected':
+        if (target) stepBlockLayer(target, actionKey.startsWith('bring') ? 1 : -1)
         return
       case 'hide-block':
         if (target) setBlockVisibility(target, false)
@@ -541,6 +530,13 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
       }
     }
     options.selectedBlockKeys.value = []
+    options.refreshDocumentState(true)
+    options.markDocumentChanged('action', 'structure-tree', true)
+  }
+
+  function stepBlockLayer(block: CardBlock, step: 1 | -1): void {
+    const container = options.parentLookup.value.get(block.id)
+    if (!container || !moveBlockLayer(container, block.id, step)) return
     options.refreshDocumentState(true)
     options.markDocumentChanged('action', 'structure-tree', true)
   }

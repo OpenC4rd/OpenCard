@@ -1068,6 +1068,8 @@ export default {
       pasteBlock: '粘贴块',
       rename: '重命名',
       duplicate: '复制',
+      bringForward: '前移一层',
+      sendBackward: '后移一层',
       delete: '删除',
       addChild: '添加子块',
       show: '显示',
