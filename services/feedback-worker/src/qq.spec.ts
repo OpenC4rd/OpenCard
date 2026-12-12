@@ -303,8 +303,8 @@ describe('QQ command decisions', () => {
   it('answers fixed commands', () => {
     expect(decideQqAction('/help', null).reply).toContain('/feature')
     expect(decideQqAction('/download', null).reply).toContain('releases/latest')
-    expect(decideQqAction('/tip', null, () => 0).reply).toBe(QQ_TIPS[0])
-    expect(decideQqAction('/tip', null, () => 0.999).reply).toBe(QQ_TIPS.at(-1))
+    expect(decideQqAction('/tip', null, { random: () => 0 }).reply).toBe(QQ_TIPS[0])
+    expect(decideQqAction('/tip', null, { random: () => 0.999 }).reply).toBe(QQ_TIPS.at(-1))
     expect(decideQqAction('/status 5', null).reply).toContain('不认识这个指令')
   })
 
@@ -344,6 +344,14 @@ describe('QQ command decisions', () => {
       content: '拖动卡住',
       version: null,
     })
+  })
+
+  it('refuses /feature and /bug in groups but still answers the other commands', () => {
+    for (const command of ['/feature', '/bug 拖动卡住', '/FEATURE 导出']) {
+      expect(decideQqAction(command, null, { source: 'group' })).toEqual({ reply: '功能请求和 bug 反馈请私聊我提交，群里不支持。' })
+    }
+    expect(decideQqAction('/help', null, { source: 'group' }).reply).toContain('仅私聊')
+    expect(decideQqAction('/download', null, { source: 'group' }).reply).toContain('releases/latest')
   })
 
   it('treats plain text without pending state as a suggestion', () => {
