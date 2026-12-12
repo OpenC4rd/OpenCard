@@ -61,3 +61,5 @@ npx wrangler d1 migrations apply opencard-feedback-receipts --remote
 ```
 
 Then set the callback URL in the QQ bot console to `https://<worker-host>/qq` and subscribe to the group @-message and single-chat message events. Only a salted hash of the sender is stored; group names, nicknames and raw openids are not. Each sender is limited to five messages per minute, and a redelivered event never creates a second Issue.
+
+The Worker can also be built from Git: connect the repository in Cloudflare, set the root directory to `services/feedback-worker`, the deploy command to `npx wrangler deploy`, and the production branch to `main`. Secrets and D1 migrations are not part of the build; set them once as above.
