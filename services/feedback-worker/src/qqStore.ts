@@ -1,3 +1,5 @@
+import type { QqPending } from './qqCommands'
+
 /** Salted SHA-256 of a sender openid, truncated. Raw openids are never stored. */
 export async function hashQqSender(salt: string, openid: string): Promise<string> {
   const digest = await crypto.subtle.digest(
@@ -32,3 +34,19 @@ export async function releaseQqEvent(db: D1Database, eventId: string): Promise<v
   await db.prepare('DELETE FROM qq_events WHERE event_id = ? AND issue_number IS NULL')
     .bind(eventId).run()
 }
+
+export async function getQqPending(db: D1Database, senderHash: string, nowSeconds: number): Promise<QqPending | null> {
+  const row = await db.prepare('SELECT kind, draft FROM qq_pending WHERE sender_hash = ? AND expires_at > ?')
+    .bind(senderHash, nowSeconds).first<QqPending>()
+  return row ? { kind: row.kind, draft: row.draft } : null
+}
+
+export async function setQqPending(db: D1Database, senderHash: string, pending: QqPending, expiresAt: number): Promise<void> {
+  await db.prepare('INSERT OR REPLACE INTO qq_pending (sender_hash, kind, draft, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(senderHash, pending.kind, pending.draft, expiresAt).run()
+}
+
+export async function clearQqPending(db: D1Database, senderHash: string): Promise<void> {
+  await db.prepare('DELETE FROM qq_pending WHERE sender_hash = ?').bind(senderHash).run()
+}
+
