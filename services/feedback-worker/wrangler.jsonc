@@ -41,6 +41,14 @@
         "limit": 5,
         "period": 60
       }
+    },
+    {
+      "name": "QQ_RATE_LIMIT",
+      "namespace_id": "61002",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
     }
   ]
 }

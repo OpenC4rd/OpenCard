@@ -46,3 +46,18 @@ npm run check
 Submissions and receipt queries share a limit of five Worker requests per minute per edge-observed IP address. One batch query can refresh up to twenty non-closed receipts. The Worker validates payloads before contacting GitHub, rejects diagnostics on suggestions, and never logs report contents or receipt tokens.
 
 An open Issue without a trusted comment appears as received. The newest comment written by a repository owner, member, collaborator, or the configured GitHub App becomes the user-visible answer. Closing the Issue makes it closed. No status labels or comment marker are required.
+
+## QQ bot feedback
+
+`POST /qq` is the QQ bot webhook. Group @-messages and single-chat messages become Issues labelled `qq` in the same private repository, and the bot replies `已收到 #<number>`. Messages are only collected; nothing reads or acts on them automatically.
+
+Before deploying:
+
+```powershell
+npx wrangler secret put QQ_BOT_APP_ID
+npx wrangler secret put QQ_BOT_CLIENT_SECRET
+npx wrangler secret put QQ_SENDER_HASH_SALT
+npx wrangler d1 migrations apply opencard-feedback-receipts --remote
+```
+
+Then set the callback URL in the QQ bot console to `https://<worker-host>/qq` and subscribe to the group @-message and single-chat message events. Only a salted hash of the sender is stored; group names, nicknames and raw openids are not. Each sender is limited to five messages per minute, and a redelivered event never creates a second Issue.

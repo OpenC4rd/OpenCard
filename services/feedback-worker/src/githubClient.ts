@@ -21,7 +21,7 @@ export async function createInstallationToken(env: Env): Promise<string> {
 export async function createIssue(
   env: Env,
   token: string,
-  content: { title: string; body: string },
+  content: { title: string; body: string; labels?: string[] },
 ): Promise<{ number: number }> {
   const response = await fetch(
     `https://api.github.com/repos/${encodeURIComponent(env.GITHUB_OWNER)}/${encodeURIComponent(env.GITHUB_REPO)}/issues`,

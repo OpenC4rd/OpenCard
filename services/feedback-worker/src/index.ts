@@ -1,6 +1,7 @@
 import { resolveFeedbackStatus } from './feedbackStatus'
 import { createInstallationToken, createIssue, getIssue, getIssueComments } from './githubClient'
 import { createReceipt, findAuthorizedReceipt, type FeedbackReceipt } from './receiptStore'
+import { handleQqRequest } from './qq'
 
 type FeedbackKind = 'bug' | 'suggestion'
 
@@ -48,7 +49,12 @@ class HttpError extends Error {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    const requestUrl = new URL(request.url)
+    // QQ server-to-server callbacks carry no Origin; route before CORS.
+    if (request.method === 'POST' && requestUrl.pathname === '/qq') {
+      return handleQqRequest(request, env, ctx)
+    }
     const origin = request.headers.get('Origin')
     const corsHeaders = getCorsHeaders(origin, env.ALLOWED_ORIGINS)
 
