@@ -58,6 +58,8 @@ export interface OcNode {
   renameSelection?: OcNodeRenameSelection
   draggable?: boolean
   expandable?: boolean
+  /** 子项还没读进来时显示的数量；`children` 里有子项就数它们。 */
+  childCount?: number
   /** Context-menu entries offered by this node. */
   contextActions?: readonly OcNodeContextEntry[] | (() => readonly OcNodeContextEntry[])
 }

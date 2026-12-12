@@ -6,8 +6,7 @@
  */
 import { computed, readonly, ref, shallowRef, shallowReactive, markRaw } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import type { DirEntry } from '@tauri-apps/plugin-fs'
-import { fileSystemService, takeDirectoryWalkMetrics } from '../services/fileSystemService'
+import { fileSystemService, takeDirectoryWalkMetrics, type ProjectDirectoryEntry } from '../services/fileSystemService'
 import {
   copyEntryIntoDirectory,
   findAvailableName,
@@ -107,14 +106,14 @@ type CopyExternalEntriesResult =
 
 const projectPath = ref('')
 let projectOpenRevision = 0
-const indexedEntries = shallowRef<DirEntry[]>([])
+const indexedEntries = shallowRef<ProjectDirectoryEntry[]>([])
 /** 跟项目同生命周期的外部资源（如版本对比的快照）在这里登记；关闭项目时等它们放完。 */
 const projectDisposers = new Set<() => Promise<void>>()
 const resourceEnvironment = shallowRef<ResourceEnvironment | null>(null)
 const isWatching = computed(() => resourceEnvironment.value?.watching.value ?? false)
 const fileChangeRevision = ref(0)
 const pendingDirectoryChanges = new Map<string, ProjectFileChange>()
-const directoryCache = new Map<string, DirEntry[]>()
+const directoryCache = new Map<string, ProjectDirectoryEntry[]>()
 const directoryRequests = new Map<string, AbortController>()
 const projectScans = new Set<AbortController>()
 const directoryStates = shallowReactive(new Map<string, { status: 'loading' | 'ready' | 'failed'; error?: string }>())
@@ -290,7 +289,7 @@ function isMetadataPath(path: string): boolean {
 
 async function publishDirectoryIndex(): Promise<void> {
   const publication = ++indexPublication
-  const next: DirEntry[] = []
+  const next: ProjectDirectoryEntry[] = []
   for (const entries of directoryCache.values()) {
     await taskScheduler.forEach(entries, entry => next.push(entry))
     if (publication !== indexPublication) return
@@ -308,8 +307,8 @@ async function readDirectoryEntries(path: string = ''): Promise<void> {
   directoryRequests.set(relativePath, controller)
   directoryStates.set(relativePath, { status: 'loading' })
   try {
-    const root = projectPath.value
-    const entries = await fileSystemService.readDirectoryEntries(relativePath ? `${root}/${relativePath}` : root, 1, relativePath, { signal: controller.signal })
+    const root = relativePath ? `${projectPath.value}/${relativePath}` : projectPath.value
+    const entries = await fileSystemService.readDirectoryEntries(root, 1, relativePath, { signal: controller.signal, countChildren: true })
     const previous = directoryCache.get(relativePath)
     const sorted = await sortProjectDirectory(entries, controller.signal, previous)
     if (project !== projectOpenRevision || controller.signal.aborted) return
@@ -351,7 +350,8 @@ async function refreshChangedDirectories(changes: readonly ProjectFileChange[]):
     for (const path of [change.path, change.oldPath].filter((path): path is string => !!path)) {
       const relative = toRelativeProjectPath(path)
       const parent = getPathDirectory(relative)
-      if (!parent || directoryCache.has(parent)) directories.add(parent)
+      const shown = [parent, getPathDirectory(parent)].find(directory => !directory || directoryCache.has(directory)) // 未展开文件夹的数量记在上一层
+      if (shown !== undefined && !isProjectIndexSkippedPath(parent)) directories.add(shown)
       if (change.kind === 'unknown' && directoryCache.has(relative)) directories.add(relative)
       // A newly created managed file can introduce several previously missing ancestors.
       if (relative.startsWith('.opencard/') && !directoryCache.has(parent)) directories.add('')
@@ -364,7 +364,7 @@ async function refreshIndexedEntries(paths: readonly string[]): Promise<void> {
   await refreshChangedDirectories(paths.map(path => ({ path: resolveProjectPath(path), kind: 'structure' })))
 }
 
-async function scanProjectEntries(signal?: AbortSignal): Promise<DirEntry[]> {
+async function scanProjectEntries(signal?: AbortSignal): Promise<ProjectDirectoryEntry[]> {
   const root = ensureProjectOpen()
   const controller = new AbortController()
   const cancel = () => controller.abort(signal?.reason)
@@ -626,7 +626,7 @@ async function findMatchingProjectFontFile(
   targetDirectory: string,
   bytes: Uint8Array,
 ): Promise<string | null> {
-  let entries: DirEntry[]
+  let entries: ProjectDirectoryEntry[]
   try {
     entries = await fileSystemService.readDirectoryEntries(targetDirectory, 1)
   } catch {

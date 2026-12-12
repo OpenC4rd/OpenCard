@@ -406,7 +406,7 @@ function isExpandable(key: OcNodeKey): boolean {
 
 /** 计子项时只认真正能用的子项：空分组里那行占位（disabled）不是这一组的孩子，不该被数出来。 */
 function childCount(key: OcNodeKey): number {
-  return childCounts.value.get(key) ?? 0
+  return childCounts.value.get(key) ?? props.data.items.get(key)?.childCount ?? 0
 }
 
 function formatChildCount(key: OcNodeKey): string {

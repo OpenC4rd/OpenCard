@@ -1,5 +1,5 @@
 import { markRaw } from 'vue'
-import type { DirEntry } from '@tauri-apps/plugin-fs'
+import type { ProjectDirectoryEntry } from './fileSystemService'
 import type { IconIndexRow, IndexJobKind } from './projectIndexWorkerRuntime'
 import { taskScheduler } from '../../../utils/taskScheduler'
 
@@ -65,7 +65,11 @@ export function disposeProjectIndexWorker(error: unknown = new DOMException('Can
   jobs.clear()
 }
 
-export function sortProjectDirectory(entries: readonly DirEntry[], signal?: AbortSignal, previous?: readonly DirEntry[]): Promise<DirEntry[]> {
+export function sortProjectDirectory(
+  entries: readonly ProjectDirectoryEntry[],
+  signal?: AbortSignal,
+  previous?: readonly ProjectDirectoryEntry[],
+): Promise<ProjectDirectoryEntry[]> {
   return indexRows('directory', entries, signal, previous)
 }
 
