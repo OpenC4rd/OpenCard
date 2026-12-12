@@ -2,3 +2,6 @@
 GITHUB_APP_ID=placeholder
 GITHUB_INSTALLATION_ID=placeholder
 GITHUB_PRIVATE_KEY=placeholder
+QQ_BOT_APP_ID=placeholder
+QQ_BOT_CLIENT_SECRET=placeholder
+QQ_SENDER_HASH_SALT=placeholder
