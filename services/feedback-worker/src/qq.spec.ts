@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 import worker from './index'
 import { cleanQqMessageContent } from './qq'
+import { decideQqAction, QQ_TIPS } from './qqCommands'
 import { bytesToHex, signQqMessage } from './qqCrypto'
 
 const QQ_SECRET = 'test-qq-bot-secret-0123456789'
@@ -13,14 +14,29 @@ afterEach(() => {
 
 function createMemoryQqDb() {
   const rows = new Map<string, Record<string, unknown>>()
+  const pending = new Map<string, Record<string, unknown>>()
   return {
     rows,
+    pending,
     db: {
       prepare(sql: string) {
         return {
           bind(...values: unknown[]) {
             return {
+              async first() {
+                if (!sql.includes('FROM qq_pending')) throw new Error(`Unexpected read: ${sql}`)
+                const row = pending.get(values[0] as string)
+                return row && (row.expires_at as number) > (values[1] as number) ? row : null
+              },
               async run() {
+                if (sql.includes('INSERT OR REPLACE INTO qq_pending')) {
+                  pending.set(values[0] as string, { kind: values[1], draft: values[2], expires_at: values[3] })
+                  return { success: true, meta: { changes: 1 } }
+                }
+                if (sql.includes('DELETE FROM qq_pending')) {
+                  pending.delete(values[0] as string)
+                  return { success: true, meta: { changes: 1 } }
+                }
                 if (sql.includes('INSERT OR IGNORE INTO qq_events')) {
                   if (rows.has(values[0] as string)) return { success: true, meta: { changes: 0 } }
                   rows.set(values[0] as string, {
@@ -82,11 +98,13 @@ function createCtx() {
 
 type Captured = { issues: Record<string, unknown>[]; replies: { url: string; body: Record<string, unknown> }[] }
 
-function stubUpstream(): Captured {
+function stubUpstream(extra?: (url: string, init?: RequestInit) => Response | undefined): Captured {
   const captured: Captured = { issues: [], replies: [] }
   let issueNumber = 100
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    const handled = extra?.(url, init)
+    if (handled) return handled
     if (url.includes('/access_tokens')) return Response.json({ token: 'installation-token' })
     if (url.includes('getAppAccessToken')) return Response.json({ access_token: 'qq-token', expires_in: 7200 })
     if (url.endsWith('/issues')) {
@@ -278,5 +296,111 @@ describe('QQ message intake', () => {
     await Promise.all(promises)
     expect(captured.issues).toHaveLength(0)
     expect(rows.has('ROBOT1.0_group-msg-1')).toBe(false)
+  })
+})
+
+describe('QQ command decisions', () => {
+  it('answers fixed commands', () => {
+    expect(decideQqAction('/help', null).reply).toContain('/feature')
+    expect(decideQqAction('/download', null).reply).toContain('releases/latest')
+    expect(decideQqAction('/tip', null, () => 0).reply).toBe(QQ_TIPS[0])
+    expect(decideQqAction('/tip', null, () => 0.999).reply).toBe(QQ_TIPS.at(-1))
+    expect(decideQqAction('/status 5', null).reply).toContain('不认识这个指令')
+  })
+
+  it('files /feature with content straight away, or waits for the next message', () => {
+    expect(decideQqAction('/FEATURE 导出 PDF', null)).toEqual({
+      submit: { labels: ['qq', 'feature'], content: '导出 PDF' },
+      pending: null,
+    })
+    expect(decideQqAction('/feature', null).pending).toEqual({ kind: 'feature', draft: '' })
+    expect(decideQqAction('导出 PDF', { kind: 'feature', draft: '' }).submit).toEqual({
+      labels: ['qq', 'feature'],
+      content: '导出 PDF',
+    })
+  })
+
+  it('asks for the version before filing a bug, even when the description has numbers', () => {
+    expect(decideQqAction('/bug', null).pending).toEqual({ kind: 'bug-describe', draft: '' })
+    const afterDescribe = decideQqAction('放大到 1.5 倍后卡住', { kind: 'bug-describe', draft: '' })
+    expect(afterDescribe.submit).toBeUndefined()
+    expect(afterDescribe.pending).toEqual({ kind: 'bug-version', draft: '放大到 1.5 倍后卡住' })
+    expect(decideQqAction('/bug 拖动卡住', null).pending).toEqual({ kind: 'bug-version', draft: '拖动卡住' })
+  })
+
+  it('files the bug once a version arrives, re-asks otherwise, and lets users say unknown', () => {
+    const pending = { kind: 'bug-version', draft: '拖动卡住' } as const
+    expect(decideQqAction('我用的是 v0.5.1', pending).submit).toEqual({
+      labels: ['qq', 'bug'],
+      content: '拖动卡住',
+      version: '0.5.1',
+    })
+    const reask = decideQqAction('最新版', pending)
+    expect(reask.submit).toBeUndefined()
+    expect(reask.pending).toBeUndefined()
+    expect(reask.reply).toContain('没看出版本号')
+    expect(decideQqAction('不知道', pending).submit).toEqual({
+      labels: ['qq', 'bug', 'no-version'],
+      content: '拖动卡住',
+      version: null,
+    })
+  })
+
+  it('treats plain text without pending state as a suggestion', () => {
+    expect(decideQqAction('希望加个功能', null).submit).toEqual({ labels: ['qq'], content: '希望加个功能' })
+  })
+})
+
+describe('QQ guided conversation', () => {
+  function conversation() {
+    const memory = createMemoryQqDb()
+    const captured = stubUpstream()
+    const env = createEnv(memory.db)
+    let counter = 0
+    return {
+      ...memory,
+      captured,
+      async say(content: string) {
+        counter += 1
+        const { ctx, promises } = createCtx()
+        const event = { ...c2cEvent, d: { ...c2cEvent.d, id: `conv-${counter}`, content } }
+        const response = await worker.fetch(await signedQqRequest(event), env, ctx)
+        expect(response.status).toBe(200)
+        await Promise.all(promises)
+        return String(captured.replies.at(-1)!.body.content)
+      },
+    }
+  }
+
+  it('walks /bug through description and version into one labelled issue', async () => {
+    const chat = conversation()
+    expect(await chat.say('/bug')).toContain('请描述遇到的问题')
+    expect(await chat.say('窗口拖动时卡住了')).toContain('关于 OpenCard')
+    expect(chat.captured.issues).toHaveLength(0)
+    expect(await chat.say('0.5.1')).toBe('已收到 #101')
+    expect(chat.captured.issues).toHaveLength(1)
+    expect(chat.captured.issues[0]!.labels).toEqual(['qq', 'bug'])
+    expect(String(chat.captured.issues[0]!.body)).toContain('<code>0.5.1</code>')
+    expect(String(chat.captured.issues[0]!.body)).toContain('窗口拖动时卡住了')
+    expect(chat.pending.size).toBe(0)
+    // Back to normal: the next plain message is just a suggestion.
+    await chat.say('随便说一句')
+    expect(chat.captured.issues[1]!.labels).toEqual(['qq'])
+  })
+
+  it('files /feature from the next message', async () => {
+    const chat = conversation()
+    expect(await chat.say('/feature')).toContain('直接回复你的想法')
+    expect(await chat.say('希望可以导出为 PDF')).toBe('已收到 #101')
+    expect(chat.captured.issues[0]!.labels).toEqual(['qq', 'feature'])
+    expect(String(chat.captured.issues[0]!.body)).not.toContain('Version')
+  })
+
+  it('ignores an expired pending state', async () => {
+    const chat = conversation()
+    await chat.say('/feature')
+    for (const row of chat.pending.values()) row.expires_at = 1
+    await chat.say('希望可以导出为 PDF')
+    expect(chat.captured.issues[0]!.labels).toEqual(['qq'])
   })
 })

@@ -1,7 +1,10 @@
 import { createInstallationToken, createIssue } from './githubClient'
 import { bytesToHex, hexToBytes, signQqMessage, verifyQqMessage } from './qqCrypto'
 import { sendQqPassiveText, type QqTarget } from './qqClient'
-import { hashQqSender, recordQqEventIssue, releaseQqEvent, tryClaimQqEvent } from './qqStore'
+import { decideQqAction, QQ_PENDING_TTL_SECONDS } from './qqCommands'
+import {
+  clearQqPending, getQqPending, hashQqSender, recordQqEventIssue, releaseQqEvent, setQqPending, tryClaimQqEvent,
+} from './qqStore'
 
 const MAX_BODY_BYTES = 80_000
 const MAX_MESSAGE_CHARS = 2_000
@@ -156,17 +159,29 @@ function parseQqEvent(payload: Record<string, unknown>): QqEvent | null {
 }
 
 async function processQqEvent(env: Env, event: QqEvent, senderHash: string): Promise<void> {
-  const installationToken = await createInstallationToken(env)
-  const issue = await createIssue(env, installationToken, {
-    title: qqIssueTitle(event.content),
-    body: qqIssueBody(event, senderHash),
-    labels: ['qq'],
-  })
-  if (event.dedupeId) await recordQqEventIssue(env.RECEIPTS_DB, event.dedupeId, issue.number)
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const pending = event.content.startsWith('/') ? null : await getQqPending(env.RECEIPTS_DB, senderHash, nowSeconds)
+  const action = decideQqAction(event.content, pending)
+  let reply = action.reply ?? ''
+  if (action.submit) {
+    const { labels, content, version } = action.submit
+    const installationToken = await createInstallationToken(env)
+    const issue = await createIssue(env, installationToken, {
+      title: qqIssueTitle(content),
+      body: qqIssueBody({ source: event.source, content, version }, senderHash),
+      labels,
+    })
+    if (event.dedupeId) await recordQqEventIssue(env.RECEIPTS_DB, event.dedupeId, issue.number)
+    reply = `已收到 #${issue.number}`
+  }
+  if (action.pending === null) await clearQqPending(env.RECEIPTS_DB, senderHash)
+  else if (action.pending) {
+    await setQqPending(env.RECEIPTS_DB, senderHash, action.pending, nowSeconds + QQ_PENDING_TTL_SECONDS)
+  }
   try {
-    await sendQqPassiveText(env, event.target, `已收到 #${issue.number}`, event.msgId)
+    await sendQqPassiveText(env, event.target, reply, event.msgId)
   } catch (error) {
-    // The issue exists; keep the dedupe claim so a redelivery cannot duplicate it.
+    // The issue is created; keep the dedupe claim so a redelivery cannot duplicate it.
     const tagged = error instanceof Error ? error : new Error('Unknown QQ reply error')
     ;(tagged as { issueCreated?: boolean }).issueCreated = true
     throw tagged
@@ -178,11 +193,15 @@ export function qqIssueTitle(content: string): string {
   return `[QQ] ${summary}`.slice(0, 120)
 }
 
-export function qqIssueBody(event: Pick<QqEvent, 'source' | 'content'>, senderHash: string): string {
+export function qqIssueBody(
+  event: Pick<QqEvent, 'source' | 'content'> & { version?: string | null },
+  senderHash: string,
+): string {
   return [
     `<!-- OpenCard QQ feedback -->`,
     `- Source: <code>${escapeHtml(event.source)}</code>`,
     `- Sender hash: <code>${escapeHtml(senderHash)}</code>`,
+    ...(event.version === undefined ? [] : [`- Version: ${event.version === null ? 'not provided' : `<code>${escapeHtml(event.version)}</code>`}`]),
     '',
     `## Message\n<pre>${escapeHtml(event.content)}</pre>`,
   ].join('\n')
