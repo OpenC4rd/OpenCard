@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseProjectDictionary,
   resolveProjectDictionary,
+  resolveDictionaryText,
   serializeProjectDictionary,
 } from './projectDictionary'
 
@@ -56,5 +57,37 @@ describe('project dictionary', () => {
       values: { title: '默认' },
       warning: 'active-language-missing',
     })
+  })
+})
+
+describe('resolveDictionaryText', () => {
+  const dictionary = { 'color.blue': '蓝', 'card.blue4': '{{dictionary:color.blue}} 4', loop: '{{dictionary:loop}}' }
+
+  it('expands dictionary references mixed with plain text and nested references', () => {
+    expect(resolveDictionaryText('{{dictionary:color.blue}} 4', dictionary)).toEqual({ text: '蓝 4', missing: [] })
+    expect(resolveDictionaryText('{{ Dictionary : card.blue4 }}', dictionary)).toEqual({ text: '蓝 4', missing: [] })
+  })
+
+  it('falls back to the key for missing or cyclic references and keeps other text', () => {
+    expect(resolveDictionaryText('{{dictionary:nope}}', dictionary)).toEqual({ text: 'nope', missing: ['nope'] })
+    expect(resolveDictionaryText('{{dictionary:loop}}', dictionary)).toEqual({ text: 'loop', missing: ['loop'] })
+    expect(resolveDictionaryText('{{dictionary:color.blue}}', null)).toEqual({ text: 'color.blue', missing: ['color.blue'] })
+    expect(resolveDictionaryText('{{card:name}} \\{{dictionary:color.blue}}', dictionary).text)
+      .toBe('{{card:name}} {{dictionary:color.blue}}')
+  })
+})
+
+describe('resolveProjectDictionary interface language', () => {
+  const dictionary = { base: { color: '蓝' }, languages: { en: { color: 'Blue' }, 'ja-JP': { color: '青' } } }
+
+  it('picks the interface language when no language is set, by exact or primary subtag', () => {
+    expect(resolveProjectDictionary(dictionary, 'en-US').values.color).toBe('Blue')
+    expect(resolveProjectDictionary(dictionary, 'JA-jp').values.color).toBe('青')
+    expect(resolveProjectDictionary(dictionary, 'zh-CN').values.color).toBe('蓝')
+    expect(resolveProjectDictionary(dictionary).values.color).toBe('蓝')
+  })
+
+  it('keeps a manually chosen language over the interface language', () => {
+    expect(resolveProjectDictionary({ ...dictionary, active: 'ja-JP' }, 'en-US').values.color).toBe('青')
   })
 })

@@ -2,12 +2,13 @@ import { h, render, watch } from 'vue';
 import { activeDialogRoot, isOverlayRootActive, resolveOverlayRoot } from '../overlayScope';
 import OcInlineMarkup from '../../../components/standard/OcInlineMarkup.vue';
 
-const TOOLTIP_SELECTOR = '[data-tooltip]';
 const TOOLTIP_LAYER_ID = 'oc-tooltip-layer';
 const TOOLTIP_GAP = 10;
 const TOOLTIP_EDGE_PADDING = 8;
 /** 盒子比裁剪它的祖先宽出这么多像素才算被切掉，避免边框与取整在这儿误判。 */
 const TOOLTIP_CLIP_TOLERANCE = 1;
+/** 文字实际宽度与盒子宽度比较时的舍入误差。 */
+const TOOLTIP_SUBPIXEL_TOLERANCE = 0.05;
 const TOOLTIP_POINTER_DELAY_MS = 350;
 /**
  * How long one group stays warm after its last tooltip was shown. Inside that window the next
@@ -69,11 +70,10 @@ function resolveTooltipHit(target: EventTarget | null): TooltipHit {
     return { target: null, declared: false };
   }
 
-  let candidate = target.closest<HTMLElement>(TOOLTIP_SELECTOR);
-  const declared = candidate !== null;
-  while (candidate) {
-    if (getTooltipText(candidate)) return { target: candidate, declared };
-    candidate = candidate.parentElement?.closest<HTMLElement>(TOOLTIP_SELECTOR) ?? null;
+  let declared = false;
+  for (let candidate: Element | null = target; candidate; candidate = candidate.parentElement) {
+    declared ||= candidate.hasAttribute('data-tooltip');
+    if (candidate instanceof HTMLElement && getTooltipText(candidate)) return { target: candidate, declared };
   }
 
   return { target: null, declared };
@@ -136,13 +136,25 @@ function clampToViewport(value: number, size: number, viewportSize: number): num
   );
 }
 
+/** 内容比自己的盒子宽。scrollWidth 是整数，只差零点几像素时看不出来，再按文字的实际宽度比一次。 */
+function overflowsOwnBox(target: HTMLElement): boolean {
+  if (target.scrollWidth > target.clientWidth) return true;
+  const range = document.createRange();
+  range.selectNodeContents(target);
+  if (typeof range.getBoundingClientRect !== 'function') return false;
+  const style = getComputedStyle(target);
+  const inset = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]
+    .reduce((total, value) => total + (Number.parseFloat(value) || 0), 0);
+  return range.getBoundingClientRect().width > target.getBoundingClientRect().width - inset + TOOLTIP_SUBPIXEL_TOLERANCE;
+}
+
 /**
  * 文字是不是真的被切掉了。自己滚不下是最常见的一种；省略号也可以做在容器上
  * （行标题、菜单项、下拉值），这时文字自己的盒子一个像素都没超出，得看它有没有
  * 探出最近一个会裁剪的祖先 —— 拿第一个 overflow 不是 visible 的祖先当裁剪盒。
  */
 function isTextClipped(target: HTMLElement): boolean {
-  if (target.scrollWidth > target.clientWidth) return true;
+  if (overflowsOwnBox(target)) return true;
 
   const box = target.getBoundingClientRect();
   let ancestor: HTMLElement | null = target.parentElement;
@@ -159,13 +171,28 @@ function isTextClipped(target: HTMLElement): boolean {
   return false;
 }
 
-function getTooltipText(target: HTMLElement): string {
-  if (target.hasAttribute('data-tooltip-overflow') && !isTextClipped(target)) return '';
-  return target.getAttribute('data-tooltip')?.trim() ?? '';
+/** 正被省略号截断的全文；没被截断时为空。 */
+function getEllipsizedText(target: HTMLElement): string {
+  const style = getComputedStyle(target);
+  if (style.textOverflow !== 'ellipsis' || style.overflowX === 'visible' || !overflowsOwnBox(target)) return '';
+  // innerText 不含隐藏的内容；jsdom 没有它。
+  return (target.innerText ?? target.textContent ?? '').trim();
 }
 
-function renderTooltipContent(layer: HTMLDivElement, text: string): void {
-  render(h(OcInlineMarkup, { source: text }), layer);
+/**
+ * 声明过的提示优先；没声明的，文字被省略号截断就提示全文，所以写样式的地方不用逐处声明。
+ * 两者落在同一个元素上时都显示，说明文字不会挤掉全文。
+ */
+function getTooltipText(target: HTMLElement): string {
+  const declared = target.getAttribute('data-tooltip')?.trim() ?? '';
+  if (target.hasAttribute('data-tooltip-overflow')) return isTextClipped(target) ? declared : '';
+  const full = getEllipsizedText(target);
+  return full && declared && !declared.includes(full) ? `${full}\n${declared}` : declared || full;
+}
+
+/** 声明的提示可以带行内标记；自动取到的全文是用户内容，原样显示。 */
+function renderTooltipContent(layer: HTMLDivElement, target: HTMLElement, text: string): void {
+  render(target.hasAttribute('data-tooltip') ? h(OcInlineMarkup, { source: text }) : h('span', text), layer);
 }
 
 export function setupGlobalTooltip(): void {
@@ -311,7 +338,7 @@ export function setupGlobalTooltip(): void {
     const textChanged = text !== activeText;
     if (textChanged) {
       activeText = text;
-      renderTooltipContent(layer, text);
+      renderTooltipContent(layer, activeTarget, text);
     }
     const rect = activeTarget.getBoundingClientRect();
     if (textChanged || !lastTargetRect || rect.left !== lastTargetRect.left || rect.top !== lastTargetRect.top
@@ -331,7 +358,7 @@ export function setupGlobalTooltip(): void {
     activeTarget = target;
     warmGroupElement = resolveGroupElement(target);
     warmUntil = Date.now() + TOOLTIP_WARM_WINDOW_MS;
-    renderTooltipContent(layer, text);
+    renderTooltipContent(layer, target, text);
     activeText = text;
     if (instant) {
       // A swap inside one warm group keeps the layer open: no fade, no blink.

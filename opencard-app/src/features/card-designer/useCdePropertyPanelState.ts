@@ -1,6 +1,7 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, type ComputedRef, type Ref } from 'vue'
 import {
   getBlockProperty,
+  isCardStoredValue,
   type CardBlock,
   type CardDocument,
   type CardFace,
@@ -13,13 +14,6 @@ import type {
   PropertyEditorSortMode,
 } from '../../shared/ui/property-editor/propertyEditor.types'
 import {
-  isCardStoredValue,
-  validateAdditionalFieldKey,
-  type AdditionalFieldKeyError,
-  type AdditionalFieldDefinition,
-} from '../../entities/card/model'
-import {
-  additionalFieldTypes,
   createPropertyDefaultValue,
   getDefault,
   getTypePropertyEditorSchema,
@@ -28,7 +22,7 @@ import {
   type EditorPropertyDefinition,
 } from '../../entities/card/schema'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
-import { findCdeBlock, useCdeBlockFieldCommands } from './useCdeBlockFieldCommands'
+import type { useCdeBlockFieldCommands } from './useCdeBlockFieldCommands'
 import { isPropertyRemovable } from '../../shared/ui/property-editor/propertyRemovability'
 import { applyBlockOverrides, resolveInstance } from '../../entities/card/instance'
 import {
@@ -37,8 +31,11 @@ import {
   type CardPropertyFieldDefinition,
 } from '../card-properties/cardPropertyFieldDefinitions'
 import { resolveCustomBlockPublicFields, type CustomBlockSourceCatalog } from '../card-rendering/customBlockRuntime'
+import { useCdeAdditionalFieldDialog } from './useCdeAdditionalFieldDialog'
+import type { DisplayName } from '../workspace/model/projectDictionary'
 
 export type { CardPropertyEditorInput, CardPropertyFieldDefinition } from '../card-properties/cardPropertyFieldDefinitions'
+export type { CdeAdditionalFieldType } from './useCdeAdditionalFieldDialog'
 
 type CardLocationInfo = SimpleContainerLocationInfo | FlowContainerLocationInfo
 
@@ -57,23 +54,9 @@ type CdePropertyResetMutation = {
   fieldKey: string
 }
 
-type CdeAdditionalFieldCreateMutation = {
-  key: string
-  fieldKey: string
-  definition: AdditionalFieldDefinition
-}
-
 type CdePropertyDeleteMutation = {
   key: string
   fieldKey: string
-}
-
-export type CdeAdditionalFieldType = (typeof additionalFieldTypes)[number]
-
-type CdeAdditionalFieldCreateDraft = {
-  fieldKey: string
-  fieldType: CdeAdditionalFieldType
-  title: string
 }
 
 type UseCdePropertyPanelStateOptions = {
@@ -90,35 +73,12 @@ type UseCdePropertyPanelStateOptions = {
   translate: (messageKey: string) => string
   hasMessage: (messageKey: string) => boolean
   customBlockCatalog?: CustomBlockSourceCatalog
+  displayName: DisplayName
+  blockFieldCommands: ReturnType<typeof useCdeBlockFieldCommands>
 }
 
 export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOptions) {
-  const blockFieldCommands = useCdeBlockFieldCommands(options)
-  const additionalFieldCreateDialogOpen = ref(false)
-  const additionalFieldTargetBlockId = ref<string | null>(null)
-  const additionalFieldDialogMode = ref<'create' | 'edit'>('create')
-  const additionalFieldEditDefinition = ref<AdditionalFieldDefinition | null>(null)
-  const additionalFieldCreateDraft = ref<CdeAdditionalFieldCreateDraft>({
-    fieldKey: '',
-    fieldType: additionalFieldTypes[0] ?? 'string',
-    title: '',
-  })
-  const canCreateAdditionalField = computed(() => Boolean(
-    options.selectedBlock.value
-    && options.selectedCardId.value === options.blueprintCardId,
-  ))
-  const additionalFieldCreateError = computed<AdditionalFieldKeyError | 'invalid-target' | null>(() => {
-    const document = options.cardDoc.value
-    const block = document && additionalFieldTargetBlockId.value
-      ? findCdeBlock(document, additionalFieldTargetBlockId.value)
-      : null
-    if (!block) return 'invalid-target'
-    if (!additionalFieldTypes.includes(additionalFieldCreateDraft.value.fieldType)) {
-      return 'unsupported-field-type'
-    }
-    if (additionalFieldDialogMode.value === 'edit') return null
-    return validateAdditionalFieldKey(block, additionalFieldCreateDraft.value.fieldKey)
-  })
+  const additionalFieldDialog = useCdeAdditionalFieldDialog(options)
   const selectedDocumentEditorRecord = computed<Record<string, unknown> & { type?: string } | null>(() => {
     options.documentRevision.value
     if (!options.cardDoc.value) {
@@ -185,10 +145,10 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     options.documentRevision.value
     const block = options.selectedBlock.value
     if (!block) return undefined
-    const instanceBlockData = options.selectedCardId.value === options.blueprintCardId ? undefined : options.selectedCard.value?.data[block.id]
+    const ownData = options.selectedCardId.value === options.blueprintCardId ? undefined : options.selectedCard.value?.data[block.id]
     // Every key in the instance data is an override — a native field or an additional field
     // alike — and each one can be removed again. Values inherited from other cards are not its own.
-    const overrideEntries = Object.keys(instanceBlockData ?? {})
+    const overrideEntries = Object.keys(ownData ?? {})
       .map(fieldKey => [fieldKey, { resettable: true }] as const)
     return overrideEntries.length > 0 ? Object.fromEntries(overrideEntries) : undefined
   })
@@ -216,6 +176,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
   ): Record<string, CardPropertyFieldDefinition> {
     const fields = resolveCardPropertyFields(record, {
       translate: options.translate,
+      displayName: options.displayName,
       hasMessage: options.hasMessage,
       override,
       labels,
@@ -248,6 +209,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
       const resolvedWithCustomFields = selectedBlock.type === 'custom-block'
         ? resolveCardPropertyFields(blockRecord, {
             translate: options.translate,
+            displayName: options.displayName,
             hasMessage: options.hasMessage,
             override: { ...customFields, ...blockInputOverride.value },
             customKeys: new Set(Object.keys(customFields)),
@@ -255,7 +217,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
         : resolvedBlockFields
       inputs.push({
         key: selectedBlock.id,
-        title: getBlockProperty<string>(selectedBlock, 'name')?.trim() || selectedBlock.id,
+        title: options.displayName(getBlockProperty<string>(selectedBlock, 'name')?.trim() || selectedBlock.id).text,
         record: blockRecord,
         fields: resolvedWithCustomFields,
       })
@@ -376,7 +338,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
       return
     }
     if (!isSelectedBlockKey(key)) return
-    blockFieldCommands.updateField({
+    options.blockFieldCommands.updateField({
       cardId: options.selectedCardId.value ?? options.blueprintCardId,
       blockId: key,
       fieldKey,
@@ -410,7 +372,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
       return
     }
     if (!isSelectedBlockKey(key)) return
-    blockFieldCommands.updateField({
+    options.blockFieldCommands.updateField({
       cardId: options.selectedCardId.value ?? options.blueprintCardId,
       blockId: key,
       fieldKey,
@@ -507,100 +469,11 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
       return
     }
     if (!isSelectedBlockKey(key)) return
-    blockFieldCommands.resetField({
+    options.blockFieldCommands.resetField({
       cardId: options.selectedCardId.value ?? options.blueprintCardId,
       blockId: key,
       fieldKey,
     })
-  }
-
-  function createAdditionalField({ key, fieldKey, definition }: CdeAdditionalFieldCreateMutation) {
-    return blockFieldCommands.createField({
-      cardId: options.blueprintCardId,
-      blockId: key,
-      fieldKey,
-      definition,
-    })
-  }
-
-  function openAdditionalFieldCreateDialog(
-    blockId: string | null = options.selectedBlock.value?.id ?? null,
-    cardId: string | null = options.selectedCardId.value,
-  ): boolean {
-    if (!blockId || cardId !== options.blueprintCardId || !options.cardDoc.value
-      || !findCdeBlock(options.cardDoc.value, blockId)) return false
-    additionalFieldTargetBlockId.value = blockId
-    additionalFieldDialogMode.value = 'create'
-    additionalFieldEditDefinition.value = null
-    additionalFieldCreateDraft.value = {
-      fieldKey: '',
-      fieldType: additionalFieldTypes[0] ?? 'string',
-      title: '',
-    }
-    additionalFieldCreateDialogOpen.value = true
-    return true
-  }
-
-  function openAdditionalFieldEditDialog(blockId: string, fieldKey: string): boolean {
-    if (options.selectedCardId.value !== options.blueprintCardId || !options.cardDoc.value) return false
-    const block = findCdeBlock(options.cardDoc.value, blockId)
-    const definition = block?.additionalFieldDefinition?.[fieldKey]
-    if (!block || !definition) return false
-    additionalFieldTargetBlockId.value = blockId
-    additionalFieldDialogMode.value = 'edit'
-    additionalFieldEditDefinition.value = definition
-    additionalFieldCreateDraft.value = {
-      fieldKey,
-      fieldType: definition.fieldType,
-      title: definition.title ?? '',
-    }
-    additionalFieldCreateDialogOpen.value = true
-    return true
-  }
-
-  function closeAdditionalFieldCreateDialog(): void {
-    additionalFieldCreateDialogOpen.value = false
-    additionalFieldTargetBlockId.value = null
-    additionalFieldDialogMode.value = 'create'
-    additionalFieldEditDefinition.value = null
-  }
-
-  function submitAdditionalFieldCreate(definition: AdditionalFieldDefinition): AdditionalFieldKeyError | 'invalid-target' | null {
-    const document = options.cardDoc.value
-    const block = document && additionalFieldTargetBlockId.value
-      ? findCdeBlock(document, additionalFieldTargetBlockId.value)
-      : null
-    const error = additionalFieldCreateError.value
-    if (!block || error) return error ?? 'invalid-target'
-    const result = createAdditionalField({
-      key: block.id,
-      fieldKey: additionalFieldCreateDraft.value.fieldKey,
-      definition,
-    })
-    if (!result) closeAdditionalFieldCreateDialog()
-    return result
-  }
-
-  function submitAdditionalFieldEdit(definition: AdditionalFieldDefinition): boolean {
-    if (!additionalFieldTargetBlockId.value) return false
-    const updated = blockFieldCommands.updateFieldDefinition({
-      cardId: options.blueprintCardId,
-      blockId: additionalFieldTargetBlockId.value,
-      fieldKey: additionalFieldCreateDraft.value.fieldKey,
-    }, definition)
-    if (updated) closeAdditionalFieldCreateDialog()
-    return updated
-  }
-
-  function removeAdditionalFieldDefinition(): boolean {
-    if (!additionalFieldTargetBlockId.value) return false
-    const removed = blockFieldCommands.removeFieldDefinition({
-      cardId: options.blueprintCardId,
-      blockId: additionalFieldTargetBlockId.value,
-      fieldKey: additionalFieldCreateDraft.value.fieldKey,
-    })
-    if (removed) closeAdditionalFieldCreateDialog()
-    return removed
   }
 
   function deleteProperty({ key, fieldKey }: CdePropertyDeleteMutation): boolean {
@@ -611,7 +484,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     const selectedCardId = options.selectedCardId.value
     if (selectedCardId !== options.blueprintCardId) {
       if (!selectedCardId || block?.id !== key) return false
-      return blockFieldCommands.unsetInstanceField({
+      return options.blockFieldCommands.unsetInstanceField({
         cardId: selectedCardId,
         blockId: key,
         fieldKey,
@@ -619,7 +492,7 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     }
 
     if (block?.id === key) {
-      return blockFieldCommands.resetBlueprintField({
+      return options.blockFieldCommands.resetBlueprintField({
         cardId: options.blueprintCardId,
         blockId: key,
         fieldKey,
@@ -662,23 +535,10 @@ export function useCdePropertyPanelState(options: UseCdePropertyPanelStateOption
     selectedLayout,
     propertyInputs,
     propertyCategories,
-    canCreateAdditionalField,
-    additionalFieldCreateDialogOpen,
-    additionalFieldCreateDraft,
-    additionalFieldCreateError,
-    additionalFieldDialogMode,
-    additionalFieldEditDefinition,
-    additionalFieldTypeOptions: additionalFieldTypes,
+    ...additionalFieldDialog,
     updateProperty,
     addProperty,
     resetProperty,
-    createAdditionalField,
-    openAdditionalFieldCreateDialog,
-    openAdditionalFieldEditDialog,
-    closeAdditionalFieldCreateDialog,
-    submitAdditionalFieldCreate,
-    submitAdditionalFieldEdit,
-    removeAdditionalFieldDefinition,
     deleteProperty,
   }
 }

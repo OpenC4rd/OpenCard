@@ -35,7 +35,7 @@
         @click="context.handleRowClick($event, entry.key)"
         @auxclick="context.handleRowAuxClick($event, entry.key)"
         @dblclick="context.handleRowDoubleClick($event, entry.key)"
-        @mousedown="context.handleRowMouseDown($event, entry.key)"
+        @pointerdown="context.startDrag($event, entry.key)"
         @keydown="context.handleRowKeydown($event, entry.key, entry.index)"
         @contextmenu="context.handleRowContextMenu($event, entry.key)"
       >
@@ -149,7 +149,7 @@ export type OcTreeRowContext = {
   handleRowClick(event: MouseEvent, key: OcNodeKey): void
   handleRowAuxClick(event: MouseEvent, key: OcNodeKey): void
   handleRowDoubleClick(event: MouseEvent, key: OcNodeKey): void
-  handleRowMouseDown(event: MouseEvent, key: OcNodeKey): void
+  startDrag(event: PointerEvent, key: OcNodeKey): void
   handleRowKeydown(event: KeyboardEvent, key: OcNodeKey, index: number): void
   handleRowContextMenu(event: MouseEvent, key: OcNodeKey): void
   handleIconMouseDown(event: MouseEvent, key: OcNodeKey): void

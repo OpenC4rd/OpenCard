@@ -80,11 +80,27 @@ export function serializeProjectDictionary(dictionary: ProjectDictionary): strin
   return JSON.stringify(normalized, null, 2)
 }
 
-export function resolveProjectDictionary(dictionary: ProjectDictionary): DictionaryResolution {
-  const base = dictionary.base ?? {}
-  if (!dictionary.active) return { values: { ...base }, warning: null }
+const primaryLanguage = (key: string) => key.split(/[-_]/)[0]!.toLocaleLowerCase()
 
-  const languageEntry = Object.entries(dictionary.languages ?? {}).find(
+/** 先找完全一致的语言（不分大小写），再按主语言找：界面是 en-US 时能用上字典里的 en。 */
+function findDictionaryLanguage(languages: [string, Record<string, string>][], language: string) {
+  return languages.find(([key]) => key.toLocaleLowerCase() === language.toLocaleLowerCase())
+    ?? languages.find(([key]) => primaryLanguage(key) === primaryLanguage(language))
+}
+
+/**
+ * 字典手动指定了语言（`active`）就用它；没指定时按界面语言自动选，对不上就只用 `base`。
+ * 自动选择只在运行时生效，不写回文件：字典是项目文件，协作者的界面语言可能各不相同。
+ */
+export function resolveProjectDictionary(dictionary: ProjectDictionary, interfaceLanguage?: string): DictionaryResolution {
+  const base = dictionary.base ?? {}
+  const languages = Object.entries(dictionary.languages ?? {})
+  if (!dictionary.active) {
+    const preferred = interfaceLanguage ? findDictionaryLanguage(languages, interfaceLanguage) : undefined
+    return { values: { ...base, ...preferred?.[1] }, warning: null }
+  }
+
+  const languageEntry = languages.find(
     ([key]) => key.toLocaleLowerCase() === dictionary.active!.toLocaleLowerCase(),
   )
   if (!languageEntry) {
@@ -92,3 +108,36 @@ export function resolveProjectDictionary(dictionary: ProjectDictionary): Diction
   }
   return { values: { ...base, ...languageEntry[1] }, warning: null }
 }
+
+const dictionaryTokenPattern = /(\\?)\{\{\s*dictionary\s*:\s*([^{}]+?)\s*\}\}/gi
+
+export type DictionaryText = {
+  text: string
+  /** 字典里找不到或循环引用的键；显示时退回键名本身。 */
+  missing: string[]
+}
+
+/** 展开名称里的 `{{dictionary:键名}}`，字典值里可以继续引用其它键；其它作用域的引用原样保留。 */
+export function resolveDictionaryText(
+  raw: string,
+  dictionary: Readonly<Record<string, string>> | null,
+  stack: ReadonlySet<string> = new Set(),
+): DictionaryText {
+  const missing: string[] = []
+  const text = raw.replace(dictionaryTokenPattern, (token: string, escape: string, key: string) => {
+    if (escape) return token.slice(1)
+    const value = dictionary && Object.prototype.hasOwnProperty.call(dictionary, key) ? dictionary[key] : undefined
+    if (value === undefined || stack.has(key)) {
+      missing.push(key)
+      return key
+    }
+    const nested = resolveDictionaryText(value, dictionary, new Set([...stack, key]))
+    missing.push(...nested.missing)
+    return nested.text
+  })
+  return { text, missing }
+}
+
+/** 把原始名称变成显示名；编辑器各处通过参数拿到它，默认原样显示。 */
+export type DisplayName = (raw: string) => DictionaryText
+export const plainDisplayName: DisplayName = raw => ({ text: raw, missing: [] })

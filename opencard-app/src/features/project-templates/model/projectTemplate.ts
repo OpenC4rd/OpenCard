@@ -73,7 +73,6 @@ export interface CreateProjectFromTemplateRequest {
   template: ProjectTemplate
   parentPath: string
   projectName: string
-  entry?: string
 }
 
 export interface CreatedProject {

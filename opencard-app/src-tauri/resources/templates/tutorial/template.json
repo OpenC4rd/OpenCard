@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "tutorial",
+  "name": "Tutorial Project",
+  "description": "Includes a sample deck of four-color number cards. Open it to learn about masters and cards.",
+  "i18n": {
+    "name": {
+      "zh-CN": "新手教程",
+      "en-US": "Tutorial Project"
+    },
+    "description": {
+      "zh-CN": "包含一副四色数字牌示例，打开后引导你了解母版与卡牌。",
+      "en-US": "Includes a sample deck of four-color number cards. Open it to learn about masters and cards."
+    }
+  }
+}

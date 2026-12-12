@@ -6,3 +6,7 @@
   - 牌堆三张背面朝上；弃牌堆正反混放，上面那张斜放。
   - 手牌一字排开：火球贴了两枚灼烧徽标，冰霜横置，背面朝上的那张徽标被盖住看不见。
   - 两颗骰子各在一个面，`card-9` 不在桌上。
+- `reverse-wizard/`：《逆时巫师》四人局的初始布局。
+  - `reverse-wizard.ocstate`：ocstate 文档。
+  - `images/`：文档引用的图片，路径相对文档。
+  - `build.cjs`：从 game-server 仓库生成上面两项，`node build.cjs <game-server 路径>`。

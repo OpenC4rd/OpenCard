@@ -55,12 +55,9 @@
       :disabled="props.comparison.viewMode === 'side-by-side'"
       :style="comparisonDividerStyle" :aria-label="props.comparisonDividerLabel"
       :data-tooltip="props.comparisonDividerLabel" data-tooltip-placement="right"
-      @pointerdown.stop.prevent="startComparisonDividerDrag">
-      <span v-if="props.comparison.beforeLabel" class="card-viewport-comparison-label card-viewport-comparison-label--before"
-        :data-tooltip="props.comparison.beforeLabel" data-tooltip-overflow>{{ props.comparison.beforeLabel }}</span>
-      <span v-if="props.comparison.afterLabel" class="card-viewport-comparison-label card-viewport-comparison-label--after"
-        :data-tooltip="props.comparison.afterLabel" data-tooltip-overflow>{{ props.comparison.afterLabel }}</span>
-    </button>
+      @pointerdown.stop.prevent="startComparisonDividerDrag" />
+    <CardComparisonLabels v-if="props.comparison" :style="comparisonDividerStyle" :dragging="comparisonDividerDragging"
+      :before-label="props.comparison.beforeLabel" :after-label="props.comparison.afterLabel" />
     <OcScaleBar :pixels-per-mm="scale" :insets="props.scaleBarInsets ?? props.viewportInsets" />
     <div
       v-if="statusFlash"
@@ -310,6 +307,7 @@ import {
   type CardFaceView,
 } from './cardFaceView'
 import { createCardVisualReadiness, type CardVisualReadinessState } from './cardRenderReadiness'
+import CardComparisonLabels from './CardComparisonLabels.vue'
 import OcScaleBar from '../../../components/standard/OcScaleBar.vue'
 import type { RenderReadyCardFace } from '../render.types'
 import type { CardRenderResourceContext } from '../cardRenderResources'
@@ -2502,30 +2500,6 @@ watch(
 
 .card-viewport-comparison-divider:focus-visible::before {
   box-shadow: var(--oc-focus-ring);
-}
-
-.card-viewport-comparison-label {
-  position: absolute;
-  top: var(--oc-space-xs);
-  display: block;
-  max-width: min(38cqw, 280px);
-  overflow: hidden;
-  color: var(--oc-fg-muted);
-  font-family: var(--oc-font-sans);
-  font-size: var(--oc-text-base);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.card-viewport-comparison-label--before {
-  right: calc(50% + var(--oc-space-xs));
-  text-align: right;
-}
-
-.card-viewport-comparison-label--after {
-  left: calc(50% + var(--oc-space-xs));
-  text-align: left;
 }
 
 .card-viewport-comparison-divider.is-static { cursor: default; pointer-events: none; }

@@ -100,7 +100,7 @@ function slotStub(name: string, props: string[]): Component {
     inheritAttrs: false,
     props,
     setup(_, { slots }) {
-      return () => h('div', slots.default?.())
+      return () => h('div', slots.default?.({}))
     },
   })
 }

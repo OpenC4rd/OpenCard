@@ -4,6 +4,7 @@ import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
   OcNodeCollection,
+  OcNodeDropRule,
   OcNodeExpansionEvent,
   OcNodeExpansionSyncEvent,
   OcNodeExternalDropEvent,
@@ -55,6 +56,7 @@ interface ShellTreeContent {
   actionVisibility?: 'on-interaction' | 'always';
   tabNavigation?: 'roving' | 'none';
   externalDrop?: boolean;
+  dropRule?: OcNodeDropRule;
   onSelectionChange?: (event: OcNodeSelectionEvent) => void;
   onExpansionChange?: (event: OcNodeExpansionEvent) => void;
   onExpansionSync?: (event: OcNodeExpansionSyncEvent) => void;
@@ -65,6 +67,8 @@ interface ShellTreeContent {
   onExternalDrop?: (event: OcNodeExternalDropEvent) => void;
   onAuxclick?: (event: MouseEvent) => void;
   captureInstance?: (instance: unknown) => void;
+  /** 开始筛选时调用：内容按需加载的列表在这里补齐。 */
+  onFilter?: () => void;
 }
 
 export type ShellActionHandler = (key: string) => void | Promise<void>
@@ -82,6 +86,7 @@ export interface ShellList {
   key: string;
   actions: ShellAction[];
   content?: ShellTreeContent;
+  filterable?: boolean;
 }
 
 export interface ShellListGroup {

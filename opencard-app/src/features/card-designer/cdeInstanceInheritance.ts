@@ -2,6 +2,9 @@
 import { resolveInstanceLayers } from '../../entities/card/instance'
 import type { CardDocument, CardInstanceRecord } from '../../entities/card/model'
 
+/** 属性行上「跳到值来自的那张牌」，后面跟卡牌 id。 */
+export const OPEN_INHERITED_CARD_ACTION_PREFIX = 'open-inherited-card:'
+
 /** 已经继承的、以及会绕成一圈的都不能再继承。 */
 export function canInherit(document: CardDocument, instance: CardInstanceRecord, parent: CardInstanceRecord): boolean {
   return !instance.extends?.includes(parent.id) && !resolveInstanceLayers(document, parent).includes(instance)

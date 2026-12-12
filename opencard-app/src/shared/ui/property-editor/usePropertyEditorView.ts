@@ -6,6 +6,7 @@ import type {
   PropertyEditorSortMode,
 } from './propertyEditor.types'
 import type { IconToken } from '../icon/iconRegistry'
+import { createFilterMatcher } from '../node/nodeFilter'
 
 export type PropertyEditorEntry = {
   key: string
@@ -43,6 +44,8 @@ type UsePropertyEditorViewOptions = {
   categories: Readonly<Ref<ReadonlyMap<string, PropertyEditorCategoryDefinition>>>
   sortMode: Readonly<Ref<PropertyEditorSortMode>>
   otherCategory: Readonly<Ref<PropertyEditorCategoryDefinition>>
+  /** 只留名称或 Key 包含它的属性，没有命中的分类一起隐藏。 */
+  filter?: () => string | undefined
 }
 
 const OTHER_CATEGORY_KEY = 'category:__other__'
@@ -53,12 +56,23 @@ export function usePropertyEditorView(options: UsePropertyEditorViewOptions) {
       .map((source) => ({
         key: source.key,
         title: source.title?.trim() ?? source.key,
-        categories: buildCategories(source, options),
+        categories: filterCategories(buildCategories(source, options), options.filter?.()),
       }))
       .filter((source) => source.categories.length > 0),
   )
 
   return { displaySources }
+}
+
+function filterCategories(categories: PropertyEditorCategoryView[], filter = ''): PropertyEditorCategoryView[] {
+  const matches = createFilterMatcher(filter)
+  if (!matches) return categories
+  return categories
+    .map(category => ({
+      ...category,
+      entries: category.entries.filter(entry => matches(entry.label) || matches(entry.key)),
+    }))
+    .filter(category => category.entries.length > 0)
 }
 
 function buildCategories(

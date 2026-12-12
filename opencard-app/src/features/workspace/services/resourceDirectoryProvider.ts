@@ -1,5 +1,6 @@
 import type { FilePathDirectoryProvider, FilePathScope } from '../../../shared/model/filePath'
 import type { FileSystemService } from './fileSystemService'
+import { DEFAULT_EXPORT_OUTPUT_DIRECTORY } from '../model/projectExportProfile'
 import { formatPackageCoordinate } from '../model/packageCoordinate'
 import { resolveResourcePath } from '../model/scopedResourcePath'
 import type { ProjectResourceEnvironment } from './projectResourceEnvironment'
@@ -43,6 +44,7 @@ export function createResourceFilePathScopes(
       key: 'project',
       label: options.projectLabel ?? 'Project',
       prefix: '',
+      outputDirectory: DEFAULT_EXPORT_OUTPUT_DIRECTORY,
       readDirectory: createScopeDirectoryProvider(projectScopeRoot, fs, options),
     },
   ]

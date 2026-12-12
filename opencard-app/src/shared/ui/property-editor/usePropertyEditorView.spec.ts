@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PropertyEditorInput } from './propertyEditor.types'
 import { usePropertyEditorView } from './usePropertyEditorView'
 
-function createView(inputs: PropertyEditorInput[]) {
+function createView(inputs: PropertyEditorInput[], filter?: string) {
   return usePropertyEditorView({
     inputs: ref(inputs),
     categories: ref(new Map([
@@ -13,6 +13,7 @@ function createView(inputs: PropertyEditorInput[]) {
     ])),
     sortMode: ref<'category' | 'alphabetical'>('category'),
     otherCategory: ref({ title: 'Other', icon: 'mdiFileTreeOutline' }),
+    filter: () => filter,
   })
 }
 
@@ -30,6 +31,22 @@ describe('usePropertyEditorView', () => {
 
     expect(displaySources.value[0]?.categories.map((category) => category.entries.map(entry => entry.key)))
       .toEqual([['id'], ['content'], ['score']])
+  })
+
+  it('filters by title or key and drops categories without a match', () => {
+    const input: PropertyEditorInput = {
+      key: 'text',
+      record: { id: 'text-1', content: 'Hello' },
+      fields: {
+        id: { title: '标识', fieldType: 'string', category: 'identity' },
+        content: { title: '内容', fieldType: 'string', category: 'content' },
+      },
+    }
+    const keys = (filter: string) => createView([input], filter).displaySources.value
+      .flatMap(source => source.categories.flatMap(category => category.entries.map(entry => entry.key)))
+    expect(keys('内容')).toEqual(['content'])
+    expect(keys('ID')).toEqual(['id'])
+    expect(keys('none')).toEqual([])
   })
 
   it('puts unknown categories in Other and keeps missing native fields addable', () => {

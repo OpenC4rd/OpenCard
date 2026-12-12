@@ -11,6 +11,9 @@ const FIXTURE = `
     <span id="clipped-by-ancestor" data-tooltip="Cut by a parent" data-tooltip-overflow>Cut…</span>
     <span id="fitting-in-clipper" data-tooltip="Fits inside" data-tooltip-overflow>Fits</span>
   </div>
+  <div id="ellipsis" style="overflow: hidden; text-overflow: ellipsis"><b id="ellipsis-inner">[b]全文[/b]</b></div>
+  <div id="ellipsis-declared" data-tooltip="说明" style="overflow: hidden; text-overflow: ellipsis">被截断的名字</div>
+  <div id="clip-only" style="overflow: hidden">没有省略号</div>
 `
 
 function tooltipLayer(): HTMLDivElement {
@@ -88,6 +91,33 @@ describe('globalTooltip', () => {
     // 没探出去就不提示：裁剪盒里放得下的文字不该因为祖先裁剪就冒出来。
     stubBox(document.getElementById('fitting-in-clipper')!, { left: 0, right: 60 })
     focus('fitting-in-clipper')
+    expect(isVisible()).toBe(false)
+  })
+
+  it('shows the full text of anything cut by an ellipsis without a declaration', () => {
+    const clip = (id: string, scrollWidth: number) => {
+      const element = document.getElementById(id)!
+      Object.defineProperty(element, 'clientWidth', { configurable: true, value: 80 })
+      Object.defineProperty(element, 'scrollWidth', { configurable: true, value: scrollWidth })
+    }
+    clip('ellipsis', 80)
+    focus('ellipsis-inner')
+    expect(isVisible()).toBe(false)
+
+    clip('ellipsis', 160)
+    focus('ellipsis-inner')
+    expect(isVisible()).toBe(true)
+    // 用户内容原样显示，不当成标记解析。
+    expect(tooltipLayer().textContent).toBe('[b]全文[/b]')
+
+    clip('ellipsis-declared', 160)
+    focus('ellipsis-declared')
+    expect(tooltipLayer().textContent).toContain('被截断的名字')
+    expect(tooltipLayer().textContent).toContain('说明')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    clip('clip-only', 160)
+    focus('clip-only')
     expect(isVisible()).toBe(false)
   })
 

@@ -9,27 +9,26 @@
     :class="{
       'is-fill': props.fill,
       'is-empty': visibleEntries.length === 0,
-      'is-dragging': Boolean(draggedKey) || isExternalDropActive,
-      'is-root-drop': (Boolean(draggedKey) || isExternalDropActive)
-        && dropTargetKey === null && dropPosition === 'inside',
+      'is-root-drop': isRootDrop,
     }"
     :role="props.role"
     :aria-multiselectable="props.selectionMode === 'multiple' ? 'true' : undefined"
     @scroll.passive="handleTreeScroll"
   >
     <OcText
-      v-if="visibleEntries.length === 0 && props.placeholder"
+      v-if="visibleEntries.length === 0 && (nodeFilter.active.value || props.placeholder)"
       class="oc-tree__placeholder"
       tone="muted"
       size="sm"
     >
-      {{ props.placeholder }}
+      {{ nodeFilter.active.value ? $t('app.menu.filterEmpty') : props.placeholder }}
     </OcText>
     <div class="oc-tree__content" :class="{ 'is-virtualized': props.virtualized }"
       :style="virtualContentStyle">
       <OcTreeRow v-for="entry in renderedEntries" :key="entry.key" :entry="entry" :context="rowContext" />
     </div>
     <OcContextMenu :menu="contextMenu" />
+    <OcTreeDragPreview v-if="dragPreview.node" :preview="dragPreview" />
   </div>
 </template>
 
@@ -41,9 +40,13 @@ import OcFieldInput from '../base/OcFieldInput.vue'
 import OcText from '../base/OcText.vue'
 import OcContextMenu from './OcContextMenu.vue'
 import OcTreeRow, { type OcTreeRowEntry as VisibleEntry, type OcTreeRowContext } from './OcTreeRow.vue'
+import OcTreeDragPreview from './OcTreeDragPreview.vue'
+import { useTreeDrag } from './useTreeDrag'
 import { useTreeSelectionReveal } from './useTreeSelectionReveal'
 import { useTreeTailActions } from './useTreeTailActions'
 import { resolveNodeSelection, type OcNodeSelectionMode } from '../../shared/ui/node/nodeSelection'
+import { resolveSelectionExpansion } from '../../shared/ui/node/nodeExpansion'
+import { useNodeFilter } from '../../shared/ui/node/nodeFilter'
 import type { OcActionMenuEntry } from '../../shared/ui/action/action.types'
 import { useContextMenu } from '../../shared/ui/useContextMenu'
 import type {
@@ -51,7 +54,7 @@ import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
   OcNodeCollection,
-  OcNodeDropPosition,
+  OcNodeDropRule,
   OcNodeExpansionEvent,
   OcNodeExpansionSyncEvent,
   OcNodeExternalDropEvent,
@@ -62,10 +65,6 @@ import type {
 } from '../../shared/ui/node/node.types'
 import { resolveOcPixelToken } from '../../shared/ui/foundation'
 import { readThemePixels } from '../../shared/ui/foundation/themeTokenPixels'
-import {
-  useExternalFileDrop,
-  type ExternalDropZone,
-} from '../../shared/ui/drop/externalFileDrop'
 
 /** 每层缩进步进；与属性编辑器、数据表共用同一个 foundation token。 */
 const INDENT_STEP = readThemePixels('--oc-indent-step')
@@ -90,8 +89,12 @@ interface OcTreeProps {
   actionVisibility?: 'on-interaction' | 'always'
   tabNavigation?: 'roving' | 'none'
   placeholder?: string
+  /** 只显示名称包含它的节点及其上级；空串显示全部。 */
+  filter?: string
   /** Accepts file drops coming from outside the application and reports them as node intents. */
   externalDrop?: boolean
+  /** 解释拖到某处会发生什么、能不能放；不给时哪里都能放，也没有说明。 */
+  dropRule?: OcNodeDropRule
 }
 
 
@@ -112,7 +115,9 @@ const props = withDefaults(defineProps<OcTreeProps>(), {
   actionVisibility: 'on-interaction',
   tabNavigation: 'roving',
   placeholder: '',
+  filter: '',
   externalDrop: false,
+  dropRule: undefined,
 })
 
 const emit = defineEmits<{
@@ -124,6 +129,8 @@ const emit = defineEmits<{
   'rename-commit': [event: OcNodeRenameCommitEvent]
   move: [event: OcNodeMoveEvent]
   'external-drop': [event: OcNodeExternalDropEvent]
+  /** 要定位的节点被筛掉了，请调用方清空筛选。 */
+  'clear-filter': []
 }>()
 
 const treeRootElement = ref<HTMLElement | null>(null)
@@ -133,13 +140,19 @@ const activeKey = ref<OcNodeKey | null>(null)
 const renamingKey = ref<OcNodeKey | null>(null)
 const renameDraft = ref('')
 const selectionAnchorKey = ref<OcNodeKey | null>(null)
-const pendingDrag = ref<{ key: OcNodeKey; startX: number; startY: number } | null>(null)
-const draggedKey = ref<OcNodeKey | null>(null)
-const dropTargetKey = ref<OcNodeKey | null>(null)
-const dropPosition = ref<OcNodeDropPosition | null>(null)
-const suppressClick = ref(false)
-const isExternalDropActive = ref(false)
-let externalDropZoneDispose: (() => void) | null = null
+const {
+  preview: dragPreview, isRootDrop,
+  start: startDrag, suppressesClick, resolveRowClass: resolveNodeClass,
+} = useTreeDrag({
+  root: () => treeRootElement.value,
+  row: key => rowRefs.get(key),
+  items: () => props.data.items,
+  selectedKeys: () => props.selectedKeys,
+  dropRule: () => props.dropRule,
+  externalDrop: () => props.externalDrop,
+  onMove: event => emit('move', event),
+  onExternalDrop: event => emit('external-drop', event),
+})
 const warnedMessages = new Set<string>()
 const virtualScrollTop = ref(0)
 const virtualViewportHeight = ref(0)
@@ -147,8 +160,9 @@ const virtualRowPitch = ref(1)
 const VIRTUAL_OVERSCAN_ROWS = 6
 let treeResizeObserver: ResizeObserver | null = null
 
+const nodeFilter = useNodeFilter({ data: () => props.data, expandedKeys: () => props.expandedKeys, query: () => props.filter })
 const selectedKeySet = computed(() => new Set(props.selectedKeys))
-const expandedKeySet = computed(() => new Set(props.expandedKeys))
+const expandedKeySet = computed(() => new Set(nodeFilter.expandedKeys.value))
 const parentKeyLookup = shallowRef(new Map<OcNodeKey, OcNodeKey>())
 const visibleEntryIndexes = shallowRef(new Map<OcNodeKey, number>())
 const childCounts = shallowRef(new Map<OcNodeKey, number>())
@@ -168,12 +182,11 @@ function warnContract(message: string): void {
 
 const visibleEntries = shallowRef<VisibleEntry[]>([])
 let structureRequest: AbortController | undefined
-watch([() => props.data, () => props.expandedKeys], () => {
+watch([nodeFilter.data, nodeFilter.expandedKeys], ([data, expandedKeys]) => {
   structureRequest?.abort()
   const request = new AbortController()
   structureRequest = request
-  const data = props.data
-  const expanded = new Set(props.expandedKeys)
+  const expanded = new Set(expandedKeys)
   const entries: VisibleEntry[] = []
   const indexes = new Map<OcNodeKey, number>()
   const parents = new Map<OcNodeKey, OcNodeKey>()
@@ -281,33 +294,6 @@ function syncTreeMetrics(): void {
   syncTailSlots()
 }
 
-function resolveSelectionAncestorKeys(key: OcNodeKey): OcNodeKey[] {
-  const ancestors: OcNodeKey[] = []
-  const visited = new Set<OcNodeKey>([key])
-  let currentKey = key
-
-  while (true) {
-    const parentKey = parentKeyLookup.value.get(currentKey)
-    if (!parentKey || visited.has(parentKey)) return ancestors
-    ancestors.push(parentKey)
-    visited.add(parentKey)
-    currentKey = parentKey
-  }
-}
-
-function isSameOrDescendantKey(key: OcNodeKey, ancestorKey: OcNodeKey): boolean {
-  const visited = new Set<OcNodeKey>()
-  let currentKey: OcNodeKey | undefined = key
-
-  while (currentKey && !visited.has(currentKey)) {
-    if (currentKey === ancestorKey) return true
-    visited.add(currentKey)
-    currentKey = parentKeyLookup.value.get(currentKey)
-  }
-
-  return false
-}
-
 watch(
   [
     () => props.selectedKeys,
@@ -315,25 +301,10 @@ watch(
     parentKeyLookup,
   ],
   ([selectedKeys, mode]) => {
-    if (selectedKeys.length === 0 || mode === 'none') return
-
-    const ancestorKeys = selectedKeys.flatMap(resolveSelectionAncestorKeys)
-    const nextKeys = mode === 'expand-exclusive'
-      ? [...new Set([
-          ...ancestorKeys,
-          ...props.expandedKeys.filter((key) => selectedKeys.some(selectedKey => (
-            isSameOrDescendantKey(key, selectedKey)
-          ))),
-        ])]
-      : [...new Set([...props.expandedKeys, ...ancestorKeys])]
-
-    if (
-      nextKeys.length === props.expandedKeys.length
-      && nextKeys.every((key, index) => key === props.expandedKeys[index])
-    ) {
-      return
-    }
-
+    // 筛选期间的展开只是显示，不写回；清空筛选时父级索引重建，会再走到这里。
+    if (selectedKeys.length === 0 || mode === 'none' || nodeFilter.active.value) return
+    const nextKeys = resolveSelectionExpansion({ mode, selectedKeys, expandedKeys: props.expandedKeys, parents: parentKeyLookup.value })
+    if (!nextKeys) return
     emit('expansion-sync', { expandedKeys: nextKeys })
   },
   { immediate: true },
@@ -373,7 +344,7 @@ function scrollRowIntoTreeViewport(key: OcNodeKey): void {
 useTreeSelectionReveal({
   enabled: () => props.scrollToSelection,
   selectedKeys: () => props.selectedKeys,
-  entries: visibleEntries,
+  filter: () => props.filter, entries: visibleEntries,
   isVisible: key => visibleEntryIndexes.value.has(key),
   target: selectionRevealKey,
   scrollTo: scrollRowIntoTreeViewport,
@@ -419,7 +390,7 @@ function isExpanded(key: OcNodeKey): boolean {
 }
 
 function toggleExpanded(key: OcNodeKey): void {
-  if (!isExpandable(key)) return
+  if (!isExpandable(key) || nodeFilter.toggle(key)) return
   emit('expansion-change', { key, expanded: !isExpanded(key) })
 }
 
@@ -456,7 +427,7 @@ function emitSelectionIntent(
 }
 
 function handleRowClick(event: MouseEvent, key: OcNodeKey): void {
-  if (props.data.items.get(key)?.disabled || suppressClick.value || renamingKey.value === key) return
+  if (props.data.items.get(key)?.disabled || suppressesClick() || renamingKey.value === key) return
   focusRowFromPointer(key)
   emitSelectionIntent(key, event.ctrlKey || event.metaKey, 'left', event.shiftKey)
   if (props.activationMode === 'single-click') emit('node-activate', { key })
@@ -517,8 +488,12 @@ function emitActionIntent(key: OcNodeKey, actionKey: string, source: 'inline' | 
 async function startRename(key: OcNodeKey): Promise<void> {
   const item = props.data.items.get(key)
   if (!item?.renamable || item.disabled) return
+  if (nodeFilter.active.value && !visibleEntryIndexes.value.has(key)) {
+    emit('clear-filter')
+    await nextTick()
+  }
   renamingKey.value = key
-  renameDraft.value = item.label
+  renameDraft.value = item.renameValue ?? item.label
   if (props.virtualized) scrollRowIntoTreeViewport(key)
   await nextTick()
   renameInputRefs.get(key)?.focus()
@@ -633,122 +608,6 @@ function setRenameInputRef(key: OcNodeKey, element: Element | ComponentPublicIns
   else renameInputRefs.delete(key)
 }
 
-function handleRowMouseDown(event: MouseEvent, key: OcNodeKey): void {
-  const item = props.data.items.get(key)
-  if (event.button !== 0 || !item?.draggable || item.disabled) return
-  const target = event.target
-  if (target instanceof HTMLElement && target.closest('[data-tree-interactive="true"]')) return
-  pendingDrag.value = { key, startX: event.clientX, startY: event.clientY }
-}
-
-function clearDragState(): void {
-  pendingDrag.value = null
-  draggedKey.value = null
-  dropTargetKey.value = null
-  dropPosition.value = null
-}
-
-function handleGlobalMouseMove(event: MouseEvent): void {
-  const pending = pendingDrag.value
-  if (!pending && !draggedKey.value) return
-  if (!draggedKey.value && pending) {
-    const distance = Math.hypot(event.clientX - pending.startX, event.clientY - pending.startY)
-    if (distance < 4) return
-    draggedKey.value = pending.key
-  }
-
-  const location = resolveDropLocation(event.clientX, event.clientY)
-  dropTargetKey.value = location.targetKey
-  dropPosition.value = location.position
-}
-
-/**
- * Single source of truth for "which row is the pointer over, and where inside it": both the internal
- * mouse drag and external file drops resolve their highlight through this.
- */
-function resolveDropLocation(clientX: number, clientY: number): {
-  targetKey: OcNodeKey | null
-  position: OcNodeDropPosition | null
-} {
-  const targetElement = document.elementFromPoint(clientX, clientY)
-  const rowElement = targetElement instanceof Element
-    ? targetElement.closest<HTMLElement>('[data-oc-tree-key]')
-    : null
-  if (rowElement) {
-    const rect = rowElement.getBoundingClientRect()
-    const ratio = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5
-    return {
-      targetKey: rowElement.dataset.ocTreeKey ?? null,
-      position: ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside',
-    }
-  }
-
-  const rootRect = treeRootElement.value?.getBoundingClientRect()
-  const insideRoot = rootRect
-    && clientX >= rootRect.left
-    && clientX <= rootRect.right
-    && clientY >= rootRect.top
-    && clientY <= rootRect.bottom
-  return { targetKey: null, position: insideRoot ? 'inside' : null }
-}
-
-function handleGlobalMouseUp(): void {
-  const key = draggedKey.value
-  const targetKey = dropTargetKey.value
-  const position = dropPosition.value
-  if (key && position) {
-    emit('move', { key, targetKey, position })
-    suppressClick.value = true
-    window.setTimeout(() => { suppressClick.value = false }, 0)
-  }
-  clearDragState()
-}
-
-/**
- * External drops reuse the internal drag highlight, so both paths show the same before/inside/after
- * affordance; the tree only reports the landing node and never interprets the dropped payload.
- */
-const externalDropZone: ExternalDropZone = {
-  contains: element => treeRootElement.value?.contains(element) ?? false,
-  onHover: (point) => {
-    const location = resolveDropLocation(point.x, point.y)
-    isExternalDropActive.value = location.position !== null
-    dropTargetKey.value = location.position ? location.targetKey : null
-    dropPosition.value = location.position
-  },
-  onExit: () => {
-    isExternalDropActive.value = false
-    dropTargetKey.value = null
-    dropPosition.value = null
-  },
-  onDrop: (paths, point) => {
-    const location = resolveDropLocation(point.x, point.y)
-    if (!location.position) return false
-    emit('external-drop', { targetKey: location.targetKey, position: location.position, payload: paths })
-    return true
-  },
-}
-
-function syncExternalDropZone(): void {
-  if (props.externalDrop === Boolean(externalDropZoneDispose)) return
-  if (props.externalDrop) {
-    externalDropZoneDispose = useExternalFileDrop().registerZone(externalDropZone)
-    return
-  }
-  externalDropZoneDispose?.()
-  externalDropZoneDispose = null
-}
-
-function resolveNodeClass(key: OcNodeKey): Record<string, boolean> {
-  const draggingSelection = Boolean(draggedKey.value && isSelected(draggedKey.value))
-  return {
-    'is-drag-source': draggedKey.value === key || (draggingSelection && isSelected(key)),
-    'is-drop-before': dropTargetKey.value === key && dropPosition.value === 'before',
-    'is-drop-inside': dropTargetKey.value === key && dropPosition.value === 'inside',
-    'is-drop-after': dropTargetKey.value === key && dropPosition.value === 'after',
-  }
-}
-
 watch([() => props.virtualized, () => visibleEntries.value.length], async () => {
   await nextTick()
   syncVirtualMetrics()
@@ -760,28 +619,19 @@ watch([() => props.virtualized, () => visibleEntries.value.length], async () => 
 })
 
 onMounted(() => {
-  window.addEventListener('mousemove', handleGlobalMouseMove)
-  window.addEventListener('mouseup', handleGlobalMouseUp)
   // 字体就绪后核对虚拟行距；不读取或揭示行内命令。
   fontFaceSet()?.addEventListener('loadingdone', syncTreeMetrics)
   syncTreeMetrics()
-  syncExternalDropZone()
   if (typeof ResizeObserver !== 'undefined' && treeRootElement.value) {
     treeResizeObserver = new ResizeObserver(syncTreeMetrics)
     treeResizeObserver.observe(treeRootElement.value)
   }
 })
 
-watch(() => props.externalDrop, syncExternalDropZone)
-
 onBeforeUnmount(() => {
   structureRequest?.abort()
   fontFaceSet()?.removeEventListener('loadingdone', syncTreeMetrics)
   treeResizeObserver?.disconnect()
-  externalDropZoneDispose?.()
-  externalDropZoneDispose = null
-  window.removeEventListener('mousemove', handleGlobalMouseMove)
-  window.removeEventListener('mouseup', handleGlobalMouseUp)
 })
 // One stable owner per tree. Each row tracks its own presentation dependencies;
 // scrolling the viewport does not invalidate slots in rows that remain mounted.
@@ -794,7 +644,7 @@ const rowContext: OcTreeRowContext = {
   get renameDraft() { return renameDraft.value },
   get visibleCount() { return visibleEntries.value.length },
   resolveNodeClass, resolveNodeStyle, setRowRef, isSelected, isExpandable, isExpanded,
-  handleRowClick, handleRowAuxClick, handleRowDoubleClick, handleRowMouseDown,
+  handleRowClick, handleRowAuxClick, handleRowDoubleClick, startDrag,
   handleRowKeydown, handleRowContextMenu, handleIconMouseDown, handleIconClick,
   childCount, formatChildCount, setRenameInputRef, handleRenameInput,
   handleRenameKeydown, commitRename, labelStyle, resolveTailParts, emitActionIntent,

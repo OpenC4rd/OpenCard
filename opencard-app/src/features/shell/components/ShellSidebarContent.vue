@@ -4,7 +4,9 @@ import type { ShellList } from '../shell.types'
 
 const props = defineProps<{
   list: ShellList
+  filter?: string
 }>()
+const emit = defineEmits<{ 'clear-filter': [] }>()
 </script>
 
 <template>
@@ -25,7 +27,10 @@ const props = defineProps<{
     :action-visibility="props.list.content.actionVisibility"
     :tab-navigation="props.list.content.tabNavigation"
     :placeholder="props.list.placeholder"
+    :filter="props.filter"
+    @clear-filter="emit('clear-filter')"
     :external-drop="props.list.content.externalDrop"
+    :drop-rule="props.list.content.dropRule"
     @selection-change="props.list.content.onSelectionChange"
     @expansion-change="props.list.content.onExpansionChange"
     @expansion-sync="props.list.content.onExpansionSync"

@@ -4,6 +4,7 @@ import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
   OcNodeCollection,
+  OcNodeDropRule,
   OcNodeExpansionEvent,
   OcNodeExternalDropEvent,
   OcNodeMoveEvent,
@@ -11,7 +12,8 @@ import type {
   OcNodeSelectionEvent,
 } from '../../../shared/ui/node/node.types'
 import type { Ref } from 'vue'
-import { isSameOrDescendantPath } from '../../../shared/model/filePath'
+import { isProjectIndexSkippedPath } from '../../workspace/model/projectStructure'
+import { getPathBasename, isSameOrDescendantPath, normalizePath } from '../../../shared/model/filePath'
 import {
   OPENED_EDITOR_CLOSE_ACTION_KEY, PROJECT_PACKAGE_ADD_ACTION_KEY,
   PROJECT_ENTRY_RENAME_ACTION_KEY, PROJECT_ENTRY_CONFIRM_DELETE_ACTION_KEY,
@@ -26,8 +28,9 @@ export function useWorkbenchActions(options: {
   openedEditorTreeData: Readonly<Ref<OcNodeCollection>>
   tree: Pick<ReturnType<typeof useWorkbenchFileTree>, 'handleOpenedEditorsSelect' | 'handleProjectManagementSelect'
     | 'handleFileTreeSelect' | 'selectedProjectEntryKeys' | 'setProjectManagementEntryExpanded' | 'findProjectEntryByKey' | 'setProjectEntryExpanded'>
-  project: Pick<ReturnType<typeof useProjectStore>, 'setDirectoryExpanded' | 'readDirectoryEntries'
-    | 'renameEntry' | 'moveEntryByDrop' | 'copyExternalEntriesIntoProject' | 'revealEntryInFileManager' | 'getRelativeProjectPath'>
+  project: Pick<ReturnType<typeof useProjectStore>, 'setDirectoryExpanded' | 'readDirectoryEntries' | 'indexedEntries' | 'directoryStates'
+    | 'renameEntry' | 'planEntryDrop' | 'moveEntryTo' | 'copyExternalEntriesIntoProject'
+    | 'revealEntryInFileManager' | 'getRelativeProjectPath'>
   close: {
     requestSessionClose: (ids: readonly string[]) => Promise<unknown>
     requestPathTrash: (path: string) => Promise<unknown>
@@ -80,6 +83,27 @@ export function useWorkbenchActions(options: {
     try { await options.project.readDirectoryEntries(entry.key) }
     catch (error) { notifyAppError('OC-E2001', { path: entry.key, error }, locale.value) }
   }
+  let loadingProjectTree = false
+  /** 文件夹平时展开才读取；筛选要找整个项目，先把没读过的逐层读完。失败由读取环节自己报告。 */
+  async function loadProjectTree(): Promise<void> {
+    if (loadingProjectTree) return
+    loadingProjectTree = true
+    const projectPath = options.projectPath.value
+    const requested = new Set<string>()
+    const isPending = ({ name, isDirectory }: { name: string, isDirectory?: boolean }) => isDirectory
+      && !requested.has(name) && !options.project.directoryStates.has(name) && !isProjectIndexSkippedPath(name)
+    try {
+      for (;;) {
+        const pending = options.project.indexedEntries.value.filter(isPending)
+        if (pending.length === 0) return
+        for (const { name } of pending) {
+          if (options.projectPath.value !== projectPath) return
+          requested.add(name)
+          await options.project.readDirectoryEntries(name)
+        }
+      }
+    } finally { loadingProjectTree = false }
+  }
   function handleOpenedEditorSelectionChange(event: OcNodeSelectionEvent): void {
     options.tree.handleOpenedEditorsSelect(event.selectedKeys)
   }
@@ -119,9 +143,24 @@ export function useWorkbenchActions(options: {
     else if (result.reason !== 'same-path') notifyWarning(t('app.notifications.renameRejected'))
   }
   async function handleProjectMove(event: OcNodeMoveEvent): Promise<void> {
-    const result = await options.project.moveEntryByDrop(event)
-    if (result.ok) options.editor.remapSessionPaths(result.fromPath, result.toPath)
-    else notifyWarning(t('app.notifications.moveRejected'))
+    const plan = options.project.planEntryDrop(event)
+    if (typeof plan === 'string') return
+    let failed = 0
+    for (const { from, to } of plan.moves) {
+      if (await options.project.moveEntryTo(from, to)) options.editor.remapSessionPaths(from, to)
+      else failed += 1
+    }
+    if (failed > 0) notifyWarning(t('app.notifications.moveRejected', { count: failed }))
+  }
+  /** 文件夹里没有手动顺序，落点一律是收下它们的那个文件夹。 */
+  const projectDropRule: OcNodeDropRule = (move) => {
+    const plan = options.project.planEntryDrop(move)
+    if (typeof plan === 'string') return { denied: t(`sidebar.dropDenied.${plan}`) }
+    const { directory } = plan
+    return {
+      label: t('sidebar.dropInto', { name: getPathBasename(directory) }),
+      landing: { targetKey: directory === normalizePath(options.projectPath.value) ? null : directory, position: 'inside' },
+    }
   }
   async function handleProjectExternalDrop(event: OcNodeExternalDropEvent): Promise<void> {
     const result = await options.project.copyExternalEntriesIntoProject({ paths: event.payload, targetKey: event.targetKey, position: event.position })
@@ -167,6 +206,7 @@ export function useWorkbenchActions(options: {
   }
   return {
     handleProjectTreeItemToggle,
+    loadProjectTree,
     handleOpenedEditorSelectionChange,
     handleOpenedEditorAction,
     handleOpenedEditorAuxClick,
@@ -177,6 +217,7 @@ export function useWorkbenchActions(options: {
     handleProjectExpansionChange,
     handleProjectRenameCommit,
     handleProjectMove,
+    projectDropRule,
     handleProjectExternalDrop,
     handleProjectAction,
     handleProjectNodeActivate,

@@ -108,7 +108,7 @@
             :inputs="richTextEditor.properties.inputs"
             :categories="richTextEditor.properties.categories"
             :capabilities="capabilities"
-            sort-mode="category"
+            sort-mode="category" disallow-raw-string-editor
             :field-action-labels="{ reset: tr('propertyEditor.richText.resetToInherited', '恢复继承') }"
             @update-property="richTextEditor.properties.update"
             @reset-property="richTextEditor.properties.reset"

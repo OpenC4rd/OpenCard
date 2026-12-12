@@ -94,6 +94,25 @@ describe('ShellSidebar', () => {
     ])
   })
 
+  it('fills the sidebar when the expanded lists were resized below a full share', () => {
+    const grow = (collapsedLists: string[]) => mount(ShellSidebar, { props: {
+      collapsed: false, width: 260, bodyGroup: primaryGroup(twoLists()),
+      persistedLayout: { collapsedLists, listWeights: { files: 0.3, timeline: 0.1 } },
+    } }).findAll<HTMLElement>('.shell-sidebar-list').map(list => Number(list.element.style.flexGrow))
+    expect(grow([])).toEqual([expect.closeTo(0.75), expect.closeTo(0.25)])
+    expect(grow(['timeline'])).toEqual([1, 0])
+  })
+
+  it('leaves only the list whose title bar is double-clicked expanded', async () => {
+    const lists = [...twoLists(), { key: 'editors', title: 'Editors', placeholder: 'Empty', actions: [], filterable: true }]
+    const wrapper = mount(ShellSidebar, { props: { collapsed: false, width: 260, bodyGroup: primaryGroup(lists) } })
+    await wrapper.get('.oc-action-bar [data-action-key="filter"]').trigger('dblclick')
+    expect(wrapper.emitted('layout-change')).toBeUndefined()
+    await wrapper.findAll('.shell-sidebar-list-head')[1]!.trigger('dblclick')
+    expect(wrapper.findAll('.shell-sidebar-list').map(list => list.classes('collapsed'))).toEqual([true, false, true])
+    expect(wrapper.emitted('layout-change')?.[0]?.[0]).toMatchObject({ collapsedLists: ['files', 'editors'] })
+  })
+
   it('forwards a declarative tree selection as one intent', async () => {
     const intents: unknown[] = []
     const wrapper = mount(ShellSidebar, {

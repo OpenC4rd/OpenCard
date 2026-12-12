@@ -68,7 +68,9 @@ import OcPanel from '../base/OcPanel.vue'
 import OcCard from '../standard/OcCard.vue'
 import OcDock from '../standard/OcDock.vue'
 
-defineProps<{
+const props = defineProps<{
+  /** 这个页面的面板布局存在哪个键下；宽度和收起状态每页各记各的。 */
+  layoutKey: string
   /** 左卡标题。 */
   leadingTitle?: string
   /** 左卡头部的增删命令。 */
@@ -87,12 +89,11 @@ const { t } = useI18n()
 const slots = useSlots()
 const appState = useAppStateStore()
 const isResizing = ref(false)
-/** 各页共用一份面板宽度：切页面时面板不跳。 */
 const dock = useDockLayout({
-  layout: computed(() => appState.state.value.layout.resourceDock),
+  layout: computed(() => appState.state.value.layout.docks[props.layoutKey]),
   geometryConfig: DOCK_GEOMETRY_CONFIG,
   topMinHeight: DOCK_TOP_MIN_HEIGHT,
-  commitLayout: resourceDock => appState.updateLayout({ resourceDock }),
+  commitLayout: layout => appState.updateLayout({ docks: { ...appState.state.value.layout.docks, [props.layoutKey]: layout } }),
 })
 const dockProps = {
   ...DOCK_GEOMETRY_CONFIG,

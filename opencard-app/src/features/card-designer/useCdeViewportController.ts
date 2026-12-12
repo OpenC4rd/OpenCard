@@ -127,10 +127,8 @@ export function useCdeViewportController(options: UseCdeViewportControllerOption
     transformPreviewVisibleCoverage.value < TRANSFORM_PREVIEW_VISIBILITY_COVERAGE
     || isPreviewViewportDragging.value
   ))
-  const viewportScaleLabel = computed(() => {
-    const physicalPercent = Math.round((viewportTransform.value.scale / (96 / 25.4)) * 100)
-    return `${physicalPercent}%`
-  })
+  /** 1 是实物大小。 */
+  const viewportPhysicalScale = computed(() => viewportTransform.value.scale / (96 / 25.4))
 
   function updateTransformPreviewHostSize(width: number, height: number): void {
     transformPreviewHostSize.value = {
@@ -354,7 +352,7 @@ export function useCdeViewportController(options: UseCdeViewportControllerOption
     transformPreviewScale,
     transformPreviewViewportRef,
     transformPreviewViewportStyle,
-    viewportScaleLabel,
+    viewportPhysicalScale,
     viewportTransform,
     zoomViewportIn,
     zoomViewportOut,

@@ -27,3 +27,7 @@
 .DS_Store
 node_modules/
 docs/media/blueprint-instance/out/
+
+# ocstate 逆向向导的参考素材
+/docs/ocstate/reverse-wizard/
+/docs/ocstate/example/*.ocdocument

@@ -4,6 +4,7 @@ import { createSimpleContainerBlock } from '../../entities/card/model'
 import { createTestSession } from '../../features/editor-runtime/editorTestSession'
 import { parseCustomBlockRegistryText } from '../../features/workspace/model/customBlockRegistry'
 import ProjectCustomBlockRegistryFileEditor from './ProjectCustomBlockRegistryFileEditor.vue'
+import ProjectCustomBlockRegistryWorkbench from './ProjectCustomBlockRegistryWorkbench.vue'
 import ProjectCustomBlockCollectionSettingsDialog from './ProjectCustomBlockCollectionSettingsDialog.vue'
 import ProjectImportSourceChoice from './ProjectImportSourceChoice.vue'
 import OcFieldInput from '../base/OcFieldInput.vue'
@@ -11,11 +12,15 @@ import OcButton from '../base/OcButton.vue'
 
 const fs = vi.hoisted(() => ({
   pickDirectory: vi.fn(), pickFiles: vi.fn(), readDirectory: vi.fn(), readFile: vi.fn(),
-  createDirectory: vi.fn(), fileExists: vi.fn(), copyFile: vi.fn(),
+  createDirectory: vi.fn(), fileExists: vi.fn(), copyFile: vi.fn(), deleteFile: vi.fn(),
 }))
 const notifyAppError = vi.hoisted(() => vi.fn())
+vi.mock('../../shared/storage/appStoragePaths', async importOriginal => ({
+  ...await importOriginal<typeof import('../../shared/storage/appStoragePaths')>(),
+  resolveAppCachePath: async (...segments: string[]) => ['/cache', ...segments].join('/'),
+}))
 vi.mock('../../features/workspace/services/fileSystemService', () => ({ fileSystemService: fs }))
-vi.mock('../../features/notifications/titlebarNotices', () => ({ notifyAppError }))
+vi.mock('../../features/notifications/titlebarNotices', () => ({ notifyAppError, notifyError: vi.fn() }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('../../features/workspace/store/projectStore', () => ({
   useProjectStore: () => ({ projectResourceEnvironment: { value: {} } }),
@@ -85,6 +90,39 @@ describe('custom block collection import', () => {
       expect(fs.copyFile).not.toHaveBeenCalled()
       expect(parseCustomBlockRegistryText(session.state.draftContent!)?.collections?.[0]?.blocks).toEqual([])
       expect(notifyAppError).toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+})
+
+describe('custom block removal', () => {
+  const panel = '/project/.opencard/blocks/layout/panel.ocblock'
+  const registry = JSON.stringify({ collections: [{ key: 'layout', name: 'Layout', blocks: [
+    { key: 'panel', source: '.opencard/blocks/layout/panel.ocblock' },
+    { key: 'button', source: '.opencard/blocks/layout/button.ocblock' },
+  ] }] })
+
+  it.each([
+    ['remove-block', ['layout', 'panel'], [panel]],
+    ['remove-collection', ['layout'], [panel, '/project/.opencard/blocks/layout/button.ocblock']],
+  ] as const)('%s brings the files back on undo', async (event, args, removedFiles) => {
+    const files = new Set([panel, '/project/.opencard/blocks/layout/button.ocblock'])
+    fs.fileExists.mockImplementation(async (path: string) => files.has(path))
+    fs.copyFile.mockImplementation(async (_from: string, to: string) => { files.add(to) })
+    fs.deleteFile.mockImplementation(async (path: string) => { files.delete(path) })
+    const session = createTestSession({ path: '/project/.opencard/blocks/blocks.json', draftContent: registry })
+    const wrapper = mount(ProjectCustomBlockRegistryFileEditor, { props: { session },
+      global: { stubs: { ProjectCustomBlockRegistryWorkbench: true } } })
+    try {
+      const before = parseCustomBlockRegistryText(session.state.draftContent!)
+      wrapper.getComponent(ProjectCustomBlockRegistryWorkbench).vm.$emit(event, ...args)
+      await flushPromises()
+      expect(parseCustomBlockRegistryText(session.state.draftContent!)).not.toEqual(before)
+      for (const file of removedFiles) expect(files.has(file)).toBe(false)
+
+      await session.undo()
+      await flushPromises()
+      expect(parseCustomBlockRegistryText(session.state.draftContent!)).toEqual(before)
+      for (const file of removedFiles) expect(files.has(file)).toBe(true)
     } finally { wrapper.unmount() }
   })
 })

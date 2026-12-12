@@ -170,7 +170,7 @@ export function createExportProfileInput(
   let order = 0
   const base = (category: string, titleKey: string) => ({
     title: t(`projectExport.${titleKey}`), category, order: order++,
-    unremovable: true, resettable: false, allowRawStringEditor: false, isReadonly: busy,
+    unremovable: true, resettable: false, isReadonly: busy,
   })
   const text = (category: string, titleKey: string, extra: { placeholder?: string } = {}): Field =>
     ({ ...base(category, titleKey), fieldType: 'string', ...extra })

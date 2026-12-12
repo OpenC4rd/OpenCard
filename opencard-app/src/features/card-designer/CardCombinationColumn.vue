@@ -25,11 +25,12 @@ import OcFieldInput from '../../components/base/OcFieldInput.vue'
 import OcCard from '../../components/standard/OcCard.vue'
 import OcTree from '../../components/standard/OcTree.vue'
 import type { OcNodeCollection, OcNodeSelectionEvent } from '../../shared/ui/node/node.types'
+import { createFilterMatcher } from '../../shared/ui/node/nodeFilter'
 import type { CombinationCard } from './cdeCardCombination'
 
 const props = defineProps<{
   /** 这一列能选的卡牌；别的列选走的不在里面。 */
-  cards: readonly CombinationCard[]
+  cards: readonly (CombinationCard & { label: string })[]
   /** 勾选的卡牌 id。 */
   selected: readonly string[]
   /** 已经有的全部名字，输入它们不会新建。 */
@@ -50,14 +51,13 @@ const names = computed(() => [...new Set(query.value.split(/[、,，]/).map(name
 const missingNames = computed(() => names.value.filter(name => !props.knownNames.has(name)))
 
 const treeData = computed<OcNodeCollection>(() => {
-  const queries = names.value.map(name => name.toLocaleLowerCase())
-  const shown = props.cards.filter(card => queries.length === 0
-    || queries.some(text => card.name.toLocaleLowerCase().includes(text)))
+  const matchers = names.value.map(createFilterMatcher)
+  const shown = props.cards.filter(card => matchers.length === 0 || matchers.some(matches => matches?.(card.label)))
   const selected = new Set(props.selected)
   return {
     rootKeys: shown.map(card => card.id),
-    items: new Map(shown.map(({ id, name }) => [id, {
-      label: name,
+    items: new Map(shown.map(({ id, label }) => [id, {
+      label,
       visual: selected.has(id)
         ? { type: 'icon', icon: 'mdiCheckboxMarkedOutline', iconTone: 'active' }
         : { type: 'icon', icon: 'mdiCheckboxBlankOutline', iconTone: 'muted' },

@@ -6,6 +6,7 @@ import type {
   PropertyFontScope,
   PropertyIconScope,
 } from '../../../shared/ui/property-editor/propertyEditor.types'
+import { DEFAULT_EXPORT_OUTPUT_DIRECTORY } from '../model/projectExportProfile'
 import { formatPackageCoordinate, parsePackageQualifier } from '../model/packageCoordinate'
 import { toCssFontFamily, type FontCatalogEntry } from '../model/projectFonts'
 import type { FileSystemService } from './fileSystemService'
@@ -230,6 +231,7 @@ export function createResourcePropertyCapabilities(
             key: 'project',
             label: options.projectLabel,
             prefix: '',
+            outputDirectory: DEFAULT_EXPORT_OUTPUT_DIRECTORY,
             readDirectory: createScopeDirectoryProvider(options.rootPath, options.fs, { hideDotFiles: true }),
           },
         ]

@@ -55,6 +55,7 @@
       :label="t('imagePreview.controls')"
       :items="toolbarItems"
       @select="handleToolbarSelect"
+      @change="handleToolbarSelect"
       @pointerdown.stop
       @dblclick.stop
     />
@@ -68,7 +69,6 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import type { EditorProps } from '../../features/editor-runtime/editorProtocol'
 import type { EditorPresentation } from '../../shared/ui/editorPresentation.types'
 import {
-  VIEWPORT_ZOOM_STEP,
   fitContentScale,
   handleViewportKey,
 } from '../../shared/ui/viewport/viewportNavigation'
@@ -77,7 +77,7 @@ import { usePointerPan } from '../../shared/ui/viewport/usePointerPan'
 import { useProjectStore } from '../../features/workspace/store/projectStore'
 import OcText from '../base/OcText.vue'
 import OcOverlayToolbar from '../standard/OcOverlayToolbar.vue'
-import { createViewportToolbarItems } from '../standard/overlayToolbarItems'
+import { createViewportToolbarItems, handleViewportToolbar } from '../standard/overlayToolbarItems'
 
 type ImageSideKey = 'single' | 'before' | 'after'
 type ImageState = { width: number; height: number; failed: boolean }
@@ -180,12 +180,12 @@ function resolveImageStyle(side: ImageSideKey): CSSProperties {
     transform: `translate(${offsetX + panX.value}px, ${offsetY + panY.value}px) scale(${sideRenderedScale})`,
   }
 }
-const scaleLabel = computed(() => `${Math.round(renderedScale.value * 100)}%`)
 const pixelated = computed(() => viewState.value.pixelated ?? false)
 const pixelatedLabel = computed(() => t('projectConfig.icons.pixelated'))
 const toolbarItems = computed(() => [
-  ...createViewportToolbarItems(scaleLabel.value, {
+  ...createViewportToolbarItems(renderedScale.value, {
     zoomOut: t('cardDesigner.shortcuts.zoomOut'),
+    scale: t('app.menu.zoomLevel'),
     fit: t('cardDesigner.shortcuts.fitViewport'),
     zoomIn: t('cardDesigner.shortcuts.zoomIn'),
   }),
@@ -199,11 +199,9 @@ const toolbarItems = computed(() => [
   },
 ])
 
-function handleToolbarSelect({ key }: { key: string }): void {
-  if (key === 'viewport.zoom-out') zoomBy(1 / VIEWPORT_ZOOM_STEP)
-  else if (key === 'viewport.fit') resetView()
-  else if (key === 'viewport.zoom-in') zoomBy(VIEWPORT_ZOOM_STEP)
-  else if (key === 'toggle-pixelated') props.session.updateViewState('image-preview', { pixelated: !pixelated.value })
+function handleToolbarSelect(payload: { key: string, value?: string }): void {
+  if (handleViewportToolbar(payload, renderedScale.value, { zoomBy, reset: resetView })) return
+  if (payload.key === 'toggle-pixelated') props.session.updateViewState('image-preview', { pixelated: !pixelated.value })
 }
 
 function applyViewportTransform(value?: ViewportTransform): void {

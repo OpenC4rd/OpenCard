@@ -5,6 +5,8 @@ import {
   findProjectIcon,
   createProjectIconStyle,
   findProjectIconSeries,
+  localizeProjectIconCatalog,
+  localizeProjectIconSeries,
 } from './projectIconCatalog'
 
 const vectorSeries = {
@@ -56,5 +58,29 @@ describe('projectIconCatalog', () => {
     expect(createProjectIconStyle(plain!, () => ({ width: 32, height: 16 }))).toMatchObject({
       width: '2em', '--oc-project-icon-background-size': '100% 100%',
     })
+  })
+})
+
+describe('localized icon names', () => {
+  const series = [{ name: '{{dictionary:set}}', key: 'set', icons: [
+    { iconKey: 'fire', name: '{{dictionary:fire}}', source: 'fire.svg', tint: 'context' as const },
+  ] }]
+  const dictionary = { set: '元素', fire: '火' }
+
+  it('translates names for consumers and keeps the lazy source and lookups', () => {
+    let resolved = 0
+    const catalog = buildProjectIconCatalog(series, source => { resolved += 1; return `asset://${source}` })
+    const localized = localizeProjectIconCatalog(catalog, dictionary)
+    expect(resolved).toBe(0)
+    expect(findProjectIconSeries(localized, 'SET')?.name).toBe('元素')
+    const entry = findProjectIcon(localized, 'set', 'fire')!
+    expect(entry.name).toBe('火')
+    expect(entry.src).toBe('asset://fire.svg')
+    expect(localizeProjectIconSeries(series, dictionary)[0]).toMatchObject({ name: '元素', icons: [{ name: '火' }] })
+  })
+
+  it('returns the same catalog when no name references the dictionary', () => {
+    const catalog = buildProjectIconCatalog([vectorSeries], source => source)
+    expect(localizeProjectIconCatalog(catalog, dictionary)).toBe(catalog)
   })
 })

@@ -2,7 +2,7 @@
   <OcEmpty v-if="!profile" icon="mdiPrinter" tone="muted" fill>
     {{ t('projectExport.noProfiles') }}
   </OcEmpty>
-  <ProjectResourceWorkbench v-else :inspector-title="t('projectExport.inspectorTitle')"
+  <ProjectResourceWorkbench layout-key="export" v-else :inspector-title="t('projectExport.inspectorTitle')"
     :inspector-actions="inspectorActions" @action="handleInspectorAction">
     <OcEmpty v-if="message" icon="mdiPrinter" tone="muted" fill role="status">{{ message }}</OcEmpty>
     <div v-else class="export-page__stage" data-oc-tutorial="export.preview" :class="{ 'is-loading': preview.loading }" :aria-busy="preview.loading"
@@ -31,7 +31,7 @@
       <div class="export-page__properties">
         <div class="export-page__fields" data-oc-tutorial="export.properties">
           <PropertyEditor :inputs="inputs" :categories="categories" :capabilities="capabilities" sort-mode="category"
-            @update-property="updateProperty" />
+            disallow-raw-string-editor @update-property="updateProperty" />
         </div>
         <OcButton class="export-page__submit" data-oc-tutorial="export.submit" block size="lg" variant="solid" icon="mdiExport" :disabled="busy || Boolean(issue)" @click="emit('submit')">
           {{ t(busy ? 'projectExport.preparing' : 'projectExport.submit') }}
@@ -102,14 +102,14 @@ const inputs = computed<PropertyEditorInput[]>(() => props.profile
   : [])
 const inspectorActions = computed<OcActionDefinition[]>(() => props.editing ? [{
   key: ADVANCED_ACTION_KEY,
-  icon: 'mdiCogOutline',
+  icon: 'mdiTune',
   title: t('projectExport.advanced'),
   active: advanced.value,
   badge: !advanced.value && props.profile ? countHiddenExportChanges(props.profile) || undefined : undefined,
 }, {
-  key: CANCEL_ACTION_KEY, icon: 'mdiClose', title: t('projectExport.cancelEdit'), disabled: props.busy,
+  key: CANCEL_ACTION_KEY, icon: 'mdiClose', iconTone: 'danger', title: t('projectExport.cancelEdit'), disabled: props.busy,
 }, {
-  key: SAVE_ACTION_KEY, icon: 'mdiContentSaveOutline', title: t('projectExport.saveProfile'), disabled: props.busy,
+  key: SAVE_ACTION_KEY, icon: 'mdiCheck', iconTone: 'success', title: t('projectExport.saveProfile'), disabled: props.busy,
 }] : [{
   key: EDIT_ACTION_KEY, icon: 'mdiPencilOutline', title: t('projectExport.editProfile'), disabled: props.busy,
 }])

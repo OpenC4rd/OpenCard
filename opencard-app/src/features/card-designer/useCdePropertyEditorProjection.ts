@@ -9,6 +9,7 @@ import {
   type CardDocument,
   type CardFaceKey,
 } from '../../entities/card/model'
+import { findInheritedSource, resolveInstanceLayers } from '../../entities/card/instance'
 import { getPropertyValueKind } from '../../entities/card/schema'
 import type { ParentLookup } from '../../entities/card/tree'
 import type { PropertyEditorInput } from '../../shared/ui/property-editor/propertyEditor.types'
@@ -17,6 +18,9 @@ import type {
   ReferenceCompletionScope,
 } from '../editor-runtime/services/referenceCompletion'
 import type { CardPropertyEditorInput } from '../card-properties/cardPropertyFieldDefinitions'
+import type { DisplayName } from '../workspace/model/projectDictionary'
+import type { OcActionDefinition } from '../../shared/ui/action/action.types'
+import { OPEN_INHERITED_CARD_ACTION_PREFIX } from './cdeInstanceInheritance'
 import {
   createCdeCardReferenceScope,
   createCdeDictionaryReferenceScope,
@@ -35,6 +39,7 @@ type UseCdePropertyEditorProjectionOptions = {
   rawPropertyInputs: Readonly<Ref<readonly CardPropertyEditorInput[]>>
   projectContext: Readonly<Ref<CdePropertyProjectContext>>
   blueprintCardId: string
+  displayName: DisplayName
   translate: (messageKey: string, parameters?: Record<string, unknown>) => string
   hasMessage: (messageKey: string) => boolean
 }
@@ -101,6 +106,26 @@ export function useCdePropertyEditorProjection(options: UseCdePropertyEditorProj
       ? createAncestorScopes(selectedBlock.id, options)
       : []
 
+    const editableDefinitionKeys = selectedBlock && options.selectedCardId.value === options.blueprintCardId
+      ? new Set(Object.keys(selectedBlock.additionalFieldDefinition ?? {}))
+      : new Set<string>()
+    const editDefinitionAction: OcActionDefinition = {
+      key: 'edit-field-definition',
+      icon: 'mdiPencilOutline',
+      title: options.translate('propertyEditor.customFields.edit'),
+    }
+
+    const layers = selectedCard ? resolveInstanceLayers(document, selectedCard) : []
+    const inheritedActions = (blockId: string, fieldKey: string): OcActionDefinition[] | undefined => {
+      const isOwn = Object.prototype.hasOwnProperty.call(selectedCard?.data[blockId] ?? {}, fieldKey)
+      const source = isOwn ? undefined : findInheritedSource(layers, blockId, fieldKey)
+      return source ? [{
+        key: `${OPEN_INHERITED_CARD_ACTION_PREFIX}${source.id}`,
+        icon: 'mdiArrowUp',
+        title: options.translate('cardDesigner.inheritance.from', { name: options.displayName(source.name || source.id).text }),
+      }] : undefined
+    }
+
     return options.rawPropertyInputs.value.map(input => ({
       ...input,
       fields: Object.fromEntries(Object.entries(input.fields).map(([fieldKey, definition]) => {
@@ -118,12 +143,17 @@ export function useCdePropertyEditorProjection(options: UseCdePropertyEditorProj
           getAncestor: depth => ancestorScopes[depth - 1],
           targetKind: getPropertyValueKind(definition),
         } : undefined
-        return [fieldKey, enrichCardPropertyFieldDefinition({
-          definition,
-          record: input.record,
-          referenceContext,
-          resourceEnvironment: projectContext.resourceEnvironment,
-        })]
+        return [fieldKey, {
+          ...enrichCardPropertyFieldDefinition({
+            definition,
+            record: input.record,
+            referenceContext,
+            resourceEnvironment: projectContext.resourceEnvironment,
+          }),
+          ...(input.key === selectedBlock?.id
+            ? { actions: editableDefinitionKeys.has(fieldKey) ? [editDefinitionAction] : inheritedActions(input.key, fieldKey) }
+            : {}),
+        }]
       })),
     }))
   })
@@ -157,11 +187,12 @@ function createAncestorScopes(
 function cardScope(
   label: string,
   record: Readonly<Record<string, unknown>>,
-  options: Pick<UseCdePropertyEditorProjectionOptions, 'translate' | 'hasMessage'>,
+  options: Pick<UseCdePropertyEditorProjectionOptions, 'translate' | 'hasMessage' | 'projectContext'>,
 ): ReferenceCompletionScope {
   return createCdeCardReferenceScope({
     label,
     record,
+    dictionary: options.projectContext.value.dictionary,
     translate: options.translate,
     hasMessage: options.hasMessage,
   })

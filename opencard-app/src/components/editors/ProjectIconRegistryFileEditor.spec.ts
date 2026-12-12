@@ -4,15 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ProjectIconRegistryFileEditor from './ProjectIconRegistryFileEditor.vue'
 import ProjectIconRegistryWorkbench from './ProjectIconRegistryWorkbench.vue'
 import ProjectIconRegistrationDialog from './ProjectIconRegistrationDialog.vue'
-import OcButton from '../base/OcButton.vue'
+import { fileSystemService } from '../../features/workspace/services/fileSystemService'
 
 const mocks = vi.hoisted(() => ({
+  notifyError: vi.fn(),
   stageProjectAssetFiles: vi.fn(),
   historyResource: { undo: vi.fn(), redo: vi.fn(), release: vi.fn() },
 }))
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('./MonacoEditor.vue', () => ({ default: { template: '<div class="monaco-stub" />' } }))
+vi.mock('../../features/notifications/titlebarNotices', () => ({
+  notifyError: mocks.notifyError, notifyAppError: vi.fn(), notifySuccess: vi.fn(),
+}))
 vi.mock('../../features/workspace/services/projectAssetFileHistory', () => ({
   stageProjectAssetFiles: mocks.stageProjectAssetFiles,
 }))
@@ -36,15 +40,11 @@ function lastRegistry(wrapper: ReturnType<typeof mountEditor>) {
   return JSON.parse(updates as string)
 }
 
-function confirmRemoval(wrapper: ReturnType<typeof mountEditor>) {
-  return wrapper.findAllComponents(OcButton)
-    .find(candidate => candidate.text() === 'projectConfig.icons.removeSeriesConfirm')!
-}
-
 describe('ProjectIconRegistryFileEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.stageProjectAssetFiles.mockResolvedValue(mocks.historyResource)
+    vi.spyOn(fileSystemService, 'fileExists').mockResolvedValue(true)
   })
 
   it('owns icon-series edits', async () => {
@@ -68,7 +68,7 @@ describe('ProjectIconRegistryFileEditor', () => {
     })
   })
 
-  it('confirms set removal and binds only the unshared files to the history entry', async () => {
+  it('removes a set at once and binds only the unshared files to the history entry', async () => {
     const wrapper = mountEditor({
       iconSeries: [
         {
@@ -89,10 +89,6 @@ describe('ProjectIconRegistryFileEditor', () => {
     })
 
     wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('remove-series', 'shared')
-    await wrapper.vm.$nextTick()
-    // The set is still there until the user confirms.
-    expect(wrapper.props('session').state.isDirty).toBe(false)
-    await confirmRemoval(wrapper).trigger('click')
     await flushPromises()
 
     // `keep.svg` is still referenced by the remaining set, so only the unshared file is staged.
@@ -102,17 +98,14 @@ describe('ProjectIconRegistryFileEditor', () => {
     expect(lastRegistry(wrapper).iconSeries.map((entry: { key: string }) => entry.key)).toEqual(['status'])
   })
 
-  it('keeps every file and skips staging when the user clears the cleanup option', async () => {
+  it('still removes a set whose files are already gone', async () => {
+    vi.mocked(fileSystemService.fileExists).mockResolvedValue(false)
     const wrapper = mountEditor({
       iconSeries: [
         { name: 'Status icons', key: 'status', icons: [{ iconKey: 'warn', name: 'Warn', source: '.opencard/icons/status/warn.svg', tint: 'context' }] },
       ],
     })
     wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('remove-series', 'status')
-    await wrapper.vm.$nextTick()
-
-    await wrapper.findComponent({ name: 'OcCheckbox' }).vm.$emit('update:checked', false)
-    await confirmRemoval(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.stageProjectAssetFiles).not.toHaveBeenCalled()
@@ -126,16 +119,14 @@ describe('ProjectIconRegistryFileEditor', () => {
       ],
     })
     wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('remove-series', 'status')
-    await wrapper.vm.$nextTick()
 
     // A source outside the managed icon folder is never staged or deleted.
-    await confirmRemoval(wrapper).trigger('click')
     await flushPromises()
     expect(mocks.stageProjectAssetFiles).not.toHaveBeenCalled()
   })
 
   it('reports a failed cleanup and keeps the set instead of dropping it', async () => {
-    // A file can be locked or removed by another program between opening and confirming; the set must
+    // A file can be locked or removed by another program at any time; the set must
     // survive that, or the registry would lose icons whose files are still on disk.
     mocks.stageProjectAssetFiles.mockRejectedValue(new Error('file is locked'))
     const wrapper = mountEditor({
@@ -146,12 +137,10 @@ describe('ProjectIconRegistryFileEditor', () => {
     wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('remove-series', 'status')
     await wrapper.vm.$nextTick()
 
-    await confirmRemoval(wrapper).trigger('click')
     await flushPromises()
 
     expect(wrapper.props('session').state.isDirty).toBe(false)
-    // The dialog stays open with the reason, and the set is still listed.
-    expect(wrapper.text()).toContain('projectConfig.icons.cleanupFailed')
+    expect(mocks.notifyError).toHaveBeenCalledWith('app.notifications.assetRemovalFailed')
   })
 
   it('reports duplicate keys and blocks save', async () => {

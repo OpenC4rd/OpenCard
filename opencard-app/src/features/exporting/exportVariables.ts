@@ -2,6 +2,7 @@
 import type { CardDocument, CardFaceKey, CardInstanceRecord } from '../../entities/card/model'
 import { escapeMarkupText } from '../card-rendering/markup/cardMarkupSerializer'
 import type { ExportPaper, ExportProfile, ExportRule } from '../workspace/model/projectExportProfile'
+import { resolveDictionaryText } from '../workspace/model/projectDictionary'
 
 export const EXPORT_VARIABLE_KEYS = ['project:name', 'project:version', 'project:author', 'profile:name', 'date', 'time'] as const
 /** 只有图片的单个文件名能用：这些值每个文件都不同。`document:`、`card:` 也接受其他字段，这里列的是补全候选。 */
@@ -86,19 +87,20 @@ function scalarFields(scope: string, source: object): [string, string][] {
     .map(([key, value]) => [`${scope}:${key}`, String(value)])
 }
 
-/** `card:` 与卡片绑定同义：实例上有就用实例的，否则回到文档。 */
+/** `card:` 与卡片绑定同义：实例上有就用实例的，否则回到文档。牌名可能引用字典，按当前语言翻译。 */
 export function createExportFileVariables(
   document: CardDocument,
   instance: CardInstanceRecord | null,
   sourcePath: string,
   faceKey: CardFaceKey | null,
+  dictionary: Readonly<Record<string, string>> | null = null,
 ): VariableValues {
   return Object.fromEntries([
     // 文档没有名字时用文件名。
     ['card:name', sourcePath.split(/[\\/]/).pop() ?? sourcePath],
     ...scalarFields('document', document),
     ...scalarFields('card', document),
-    ...scalarFields('card', instance ?? {}),
+    ...scalarFields('card', instance ? { ...instance, name: resolveDictionaryText(instance.name, dictionary).text } : {}),
     ['document:file', sourcePath.split(/[\\/]/).pop() ?? sourcePath],
     ...(faceKey ? [['face:key', faceKey]] : []),
   ])

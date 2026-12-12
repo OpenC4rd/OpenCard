@@ -86,7 +86,7 @@ it('starts the guide on the first creation-page visit after state is ready and d
     expect(tutorial.session.value).toBeNull()
     settings.isReady.value = true
     await flushPromises()
-    expect(tutorial.session.value?.step.id).toBe('template')
+    expect(tutorial.session.value?.step.id).toBe('overview')
     expect(settings.settings.value.tutorials.seen).toEqual(['welcome'])
     tutorial.exit()
     isCreateProject.value = false
@@ -116,11 +116,11 @@ it('hands the final overview step over to the creation guide on entering the cre
     await flushPromises()
 
     expect(tutorial.session.value?.tutorialId).toBe('welcome')
-    expect(tutorial.session.value?.step.id).toBe('template')
+    expect(tutorial.session.value?.step.id).toBe('overview')
   } finally { wrapper.unmount() }
 })
 
-it('keeps the edited form state across a remount and submits the selected entry', async () => {
+it('keeps the edited form state across a remount and creates the project', async () => {
   const visible = ref(true)
   const onCreated = vi.fn(async () => true)
   let model!: ReturnType<typeof createProjectForm>
@@ -136,11 +136,6 @@ it('keeps the edited form state across a remount and submits the selected entry'
     await wrapper.get('input').setValue('bad/name')
     expect(wrapper.get('input').attributes('aria-invalid')).toBe('true')
     await wrapper.get('input').setValue('demo')
-    const entry = wrapper.get('[role="combobox"]')
-    await entry.trigger('keydown', { key: 'ArrowDown' })
-    await entry.trigger('keydown', { key: 'End' })
-    await entry.trigger('keydown', { key: 'Enter' })
-    expect(model.selectedEntry.value).toBe('other.ocdocument')
     await model.chooseParentDirectory()
     expect(appState.updateProjects).toHaveBeenCalledWith({ lastParentPath: '/projects' })
     visible.value = false
@@ -151,7 +146,7 @@ it('keeps the edited form state across a remount and submits the selected entry'
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(store.createProject).toHaveBeenCalledWith({
-      template, parentPath: '/projects', projectName: 'demo', entry: 'other.ocdocument',
+      template, parentPath: '/projects', projectName: 'demo',
     })
     expect(onCreated).toHaveBeenCalledWith({ path: '/projects/demo', entry: '/projects/demo/other.ocdocument' })
     model.reset()
@@ -208,6 +203,6 @@ it('does not let an in-flight creation finish a restarted welcome guide', async 
     activate(true)
     await pending
 
-    expect(tutorial.session.value?.step.id).toBe('template')
+    expect(tutorial.session.value?.step.id).toBe('overview')
   } finally { wrapper.unmount() }
 })

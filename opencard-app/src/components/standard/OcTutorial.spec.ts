@@ -11,8 +11,8 @@ import OcFloatingLayer from './OcFloatingLayer.vue'
 
 it('finishes a completed tour without any target elements', async () => {
   const tutorial = createTutorialStore(tutorials)
-  tutorial.start('versionControl')
-  for (const id of ['sidebar', 'graph', 'changes', 'commit']) tutorial.completeStep('versionControl', id)
+  tutorial.start('blueprint')
+  for (const { id } of tutorials.blueprint.steps.slice(0, -1)) tutorial.completeStep('blueprint', id)
   const wrapper = mount(defineComponent({ setup: () => () => h(OcTutorial, {
     session: tutorial.session.value,
     onComplete: value => tutorial.completeStep(value.tutorialId, value.stepId, value.run),

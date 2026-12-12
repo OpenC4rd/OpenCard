@@ -43,7 +43,7 @@
         <section v-if="advancedOpen" class="additional-field-dialog__advanced"
           :aria-label="t('propertyEditor.customFields.advanced')">
           <PropertyEditor v-if="Object.keys(definitionFields).length" :inputs="definitionInputs"
-            :categories="definitionCategories" sort-mode="category" delete-mode
+            :categories="definitionCategories" sort-mode="category" delete-mode disallow-raw-string-editor
             @update-property="updateDefinitionProperty" @add-property="addDefinitionProperty"
             @delete-property="deleteDefinitionProperty" />
           <p v-else class="additional-field-dialog__empty">
@@ -66,8 +66,8 @@
 
     <template #footer>
       <OcButton v-if="isEditing && canRemove" class="additional-field-dialog__remove" type="button" variant="ghost"
-        @click="requestRemove">
-        {{ removePending ? t('propertyEditor.customFields.confirmRemove') : t('propertyEditor.customFields.remove') }}
+        @click="emit('remove')">
+        {{ t('propertyEditor.customFields.remove') }}
       </OcButton>
       <OcButton type="button" @click="emit('close')">
         {{ t('propertyEditor.customFields.cancel') }}
@@ -119,7 +119,6 @@ const { t } = useI18n()
 const advancedOpen = ref(false)
 const definitionRecord = ref<Record<string, unknown>>({})
 const previewValue = ref<unknown>('')
-const removePending = ref(false)
 const isEditing = computed(() => props.mode === 'edit')
 const canRemove = computed(() => isPropertyRemovable(props.initialDefinition ?? {}))
 const dialogTitle = computed(() => isEditing.value
@@ -180,10 +179,7 @@ const previewDefinition = computed<PropertyEditorFieldDefinition>(() => ({
 }) as PropertyEditorFieldDefinition)
 
 watch(() => props.open, open => {
-  if (!open) {
-    removePending.value = false
-    return
-  }
+  if (!open) return
   advancedOpen.value = false
   definitionRecord.value = isEditing.value ? readDefinitionConstraints(props.initialDefinition) : {}
   resetPreviewValue()
@@ -233,14 +229,6 @@ function readDefinitionConstraints(
   return Object.fromEntries(keys
     .filter(key => source[key] !== undefined)
     .map(key => [key, typeof source[key] === 'number' ? String(source[key]) : source[key]]))
-}
-
-function requestRemove(): void {
-  if (!removePending.value) {
-    removePending.value = true
-    return
-  }
-  emit('remove')
 }
 
 function parseNumber(value: unknown): number | undefined {

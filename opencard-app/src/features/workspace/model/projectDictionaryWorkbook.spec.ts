@@ -16,6 +16,7 @@ describe('project dictionary workbook', () => {
     const sheet = workbook.getWorksheet('Dictionary')!
 
     expect(sheet.getRow(1).hidden).toBe(true)
+    expect(String(sheet.getCell('A1').value)).toContain('hidden identity row')
     expect(sheet.getCell('B1').value).toBe('$base')
     expect(sheet.getCell('C1').value).toBe('en_US')
     expect(sheet.getCell('C3').value).toBe('English')

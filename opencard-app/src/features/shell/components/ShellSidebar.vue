@@ -5,7 +5,8 @@ import OcResizeTrack from '../../../components/standard/OcResizeTrack.vue';
 import OcIcon from '../../../components/base/OcIcon.vue';
 import OcText from '../../../components/base/OcText.vue';
 import OcActionBar from '../../../components/standard/OcActionBar.vue';
-import type { OcActionDefinition } from '../../../shared/ui/action/action.types';
+import type { OcActionBarItem, OcActionDefinition } from '../../../shared/ui/action/action.types';
+import { useFilterAction } from '../../../shared/ui/action/useFilterAction';
 import type { ShellList, ShellListGroup } from '../shell.types';
 import type { ProjectWorkspaceSidebarState } from '../../app-state/model/appState';
 import ShellSidebarContent from './ShellSidebarContent.vue';
@@ -23,6 +24,7 @@ const props = defineProps<{
   resizeToggleAnimating?: boolean;
   resizeLabel?: string;
   listResizeLabel?: string;
+  filterLabel?: string;
   tutorialTargets?: readonly string[];
 }>();
 
@@ -58,6 +60,27 @@ const actionDefinitionsByList = computed(() => new Map(activeLists.value.map(lis
   })),
 ])));
 
+const listFilters = new Map<string, ReturnType<typeof useFilterAction>>();
+function filterOf(list: ShellList) {
+  const filter = listFilters.get(list.key) ?? useFilterAction(() => props.filterLabel ?? '');
+  listFilters.set(list.key, filter);
+  return filter;
+}
+
+function listHeaderItems(list: ShellList): OcActionBarItem[] {
+  return [...(list.filterable ? [filterOf(list).item] : []), ...(actionDefinitionsByList.value.get(list.key) ?? [])];
+}
+
+function selectListAction(list: ShellList, key: string): void {
+  if (!filterOf(list).select(key)) void list.onAction?.(key);
+  else if (isListCollapsed(list.key)) toggleListCollapsed(list.key);
+}
+
+function changeListFilter(list: ShellList, value: string): void {
+  filterOf(list).change(value);
+  if (value.trim()) list.content?.onFilter?.();
+}
+
 function ensureListState(lists: ShellList[]): void {
   const persisted = props.persistedLayout;
   const next = { ...collapsedLists.value };
@@ -85,15 +108,27 @@ function toggleListCollapsed(key: string): void {
   collapsedLists.value[key] = !collapsedLists.value[key];
   emitLayoutChange();
 }
+/** 双击标题栏：只留这一个展开。 */
+function expandOnly(key: string): void {
+  for (const list of activeLists.value) collapsedLists.value[list.key] = list.key !== key;
+  emitLayoutChange();
+}
 function isListCollapsed(key: string): boolean {
   const target = activeLists.value.find(list => list.key === key)?.tutorialKey;
   return !(target && props.tutorialTargets?.includes(target)) && collapsedLists.value[key] === true;
 }
 
+/** 展开列表的权重总和。 */
+const expandedWeight = computed(() => activeLists.value
+  .filter(list => !isListCollapsed(list.key))
+  .reduce((total, list) => total + (listWeights.value[list.key] ?? 1), 0));
+
+/** 占比按展开的列表折算：flex-grow 总和不到 1 时，浏览器只分掉那么多空间，剩下的会空着。 */
 function listSectionStyle(list: ShellList): { flexGrow: string; flexShrink: string; flexBasis: string } {
+  const share = expandedWeight.value > 0 ? (listWeights.value[list.key] ?? 1) / expandedWeight.value : 1;
   return isListCollapsed(list.key)
     ? { flexGrow: '0', flexShrink: '0', flexBasis: 'var(--oc-size-md)' }
-    : { flexGrow: String(listWeights.value[list.key] ?? 1), flexShrink: '1', flexBasis: 'var(--oc-sidebar-tree-min-height)' };
+    : { flexGrow: String(share), flexShrink: '1', flexBasis: 'var(--oc-sidebar-tree-min-height)' };
 }
 function findNextExpandedList(index: number): ShellList | null { return activeLists.value.slice(index + 1).find(list => !isListCollapsed(list.key)) ?? null; }
 function canResizeAfter(index: number): boolean { return !isListCollapsed(activeLists.value[index]?.key ?? '') && findNextExpandedList(index) !== null; }
@@ -157,11 +192,19 @@ function finishResize(): void {
         </div>
         <div class="shell-sidebar-body" :class="{ 'is-resizing-list': resizingListPair }">
           <section v-for="(list, index) in activeLists" :key="list.key" :data-oc-tutorial="list.tutorialKey" class="shell-sidebar-list" :class="{ collapsed: isListCollapsed(list.key) }" :style="listSectionStyle(list)">
-            <div class="shell-sidebar-list-head">
-              <button v-if="!collapsed" class="shell-sidebar-list-toggle" type="button" :data-tooltip="isListCollapsed(list.key) ? expandListTooltip || null : collapseListTooltip || null" @click.stop="toggleListCollapsed(list.key)"><OcText class="shell-sidebar-list-title" :truncate="true">{{ list.title }}</OcText><OcIcon class="shell-sidebar-list-chevron" name="mdiChevronDown" size="sm" :class="{ collapsed: isListCollapsed(list.key) }" /></button>
-              <OcActionBar :items="actionDefinitionsByList.get(list.key) ?? []" @select="list.onAction?.($event.key)" />
+            <div class="shell-sidebar-list-head" @dblclick="expandOnly(list.key)">
+              <button v-if="!collapsed" class="shell-sidebar-list-toggle" type="button"
+                :data-tooltip="isListCollapsed(list.key) ? expandListTooltip || null : collapseListTooltip || null"
+                @click.stop="toggleListCollapsed(list.key)">
+                <OcText class="shell-sidebar-list-title" :truncate="true">{{ list.title }}</OcText>
+                <OcIcon class="shell-sidebar-list-chevron" name="mdiChevronDown" size="sm"
+                  :class="{ collapsed: isListCollapsed(list.key) }" />
+              </button>
+              <OcActionBar :items="listHeaderItems(list)" @select="selectListAction(list, $event.key)"
+                @change="changeListFilter(list, $event.value)" @blur="filterOf(list).blur" @dblclick.stop />
             </div>
-            <div class="shell-sidebar-list-content-wrap" :class="{ collapsed: isListCollapsed(list.key) }"><div class="shell-sidebar-list-content"><slot name="list-content" :list="list"><ShellSidebarContent :list="list" /></slot></div></div>
+            <div class="shell-sidebar-list-content-wrap" :class="{ collapsed: isListCollapsed(list.key) }"><div class="shell-sidebar-list-content"><slot name="list-content" :list="list"><ShellSidebarContent
+              :list="list" :filter="filterOf(list).query" @clear-filter="filterOf(list).clear" /></slot></div></div>
             <OcResizeHandle v-if="canResizeAfter(index)" class="shell-sidebar-list-resizer" appearance="invisible"
               :value="listWeights[list.key] ?? 1" :minimum="0" :maximum="listPairWeight(index)"
               :units-per-pixel="listResizeScale" :step="listPairWeight(index) / 20"

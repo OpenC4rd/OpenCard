@@ -1,5 +1,5 @@
 /**
- * 架构守卫：依赖方向、纯层边界、文件体积、循环依赖。
+ * 架构守卫：依赖方向、纯层边界、文件体积（代码行数与行宽）、循环依赖。
  * 存量问题记录在 scripts/architecture-baseline.json，只允许减少，不允许新增。
  *
  *   node scripts/lint-architecture.mjs --check            # CI / verify 使用
@@ -12,6 +12,8 @@ const root = process.cwd()
 const srcRoot = join(root, 'src')
 const baselinePath = join(root, 'scripts', 'architecture-baseline.json')
 const MAX_LINES = 600
+// 把几行挤成一行能骗过行数，所以同时限制行宽：超宽行和行数一样只许变少。
+const MAX_WIDTH = 140
 
 // ---- 规则（按需修改这里）-------------------------------------------------
 const CR = 'src/features/card-rendering/'
@@ -125,14 +127,34 @@ const DEFINITION_FILES = new Set([
   'src/entities/card/schemaDefaults.ts',
   'src/features/card-rendering/renderFieldContracts.ts',
 ])
-const sizes = Object.fromEntries(files.map((f) => [rel(f), readFileSync(f, 'utf8').split('\n').length]).filter(([f]) => !isCopy(f) && !DEFINITION_FILES.has(f)))
+// 只数代码行：空行和注释不算，写注释不该被惩罚。注释按行首判断（//、/* … */、<!-- … -->）。
+function codeLines(text) {
+  const lines = []
+  let closing = null
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (closing) { if (trimmed.includes(closing)) closing = null; continue }
+    if (!trimmed || trimmed.startsWith('//')) continue
+    const open = trimmed.startsWith('/*') ? '*/' : trimmed.startsWith('<!--') ? '-->' : null
+    if (open) { if (!trimmed.slice(2).includes(open)) closing = open; continue }
+    lines.push(line)
+  }
+  return lines
+}
+const measured = files.map((f) => [rel(f), codeLines(readFileSync(f, 'utf8'))]).filter(([f]) => !isCopy(f) && !DEFINITION_FILES.has(f))
+const sizes = Object.fromEntries(measured.map(([f, lines]) => [f, lines.length]))
 const oversize = Object.fromEntries(Object.entries(sizes).filter(([, n]) => n > MAX_LINES))
+const wideLines = Object.fromEntries(measured
+  .map(([f, lines]) => [f, lines.filter((line) => [...line].length > MAX_WIDTH).length])
+  .filter(([, n]) => n > 0))
 
 // ---- 对照基线 -----------------------------------------------------------
 const baseline = existsSync(baselinePath)
   ? JSON.parse(readFileSync(baselinePath, 'utf8'))
-  : { violations: [], cycleMembers: [], maxLines: {} }
-const current = { violations: [...new Set(violations)].sort(), cycleMembers: [...new Set(cycleMembers)].sort(), maxLines: oversize }
+  : { violations: [], cycleMembers: [], maxLines: {}, wideLines: {} }
+const current = { violations: [...new Set(violations)].sort(), cycleMembers: [...new Set(cycleMembers)].sort(), maxLines: oversize, wideLines }
+// 旧基线没有行宽记录：第一次写入时把现有超宽行记为存量。
+const widthBaseline = baseline.wideLines ?? wideLines
 
 if (process.argv.includes('--update-baseline')) {
   const first = !existsSync(baselinePath)
@@ -141,10 +163,11 @@ if (process.argv.includes('--update-baseline')) {
     for (const v of current.violations) if (!baseline.violations.includes(v)) grew.push(v)
     for (const v of current.cycleMembers) if (!baseline.cycleMembers.includes(v)) grew.push(v)
     for (const [f, n] of Object.entries(current.maxLines)) if (n > (baseline.maxLines[f] ?? MAX_LINES)) grew.push(`${f} ${n} lines`)
+    for (const [f, n] of Object.entries(current.wideLines)) if (n > (widthBaseline[f] ?? 0)) grew.push(`${f} ${n} wide lines`)
   }
   if (grew.length) { console.error('基线只能收紧，不能放宽。先修复这些新增项：\n  ' + grew.join('\n  ')); process.exit(1) }
   writeFileSync(baselinePath, JSON.stringify(current, null, 2) + '\n')
-  console.log(`基线已写入：${current.violations.length} 条边界违规，${current.cycleMembers.length} 个环成员，${Object.keys(current.maxLines).length} 个超长文件`)
+  console.log(`基线已写入：${current.violations.length} 条边界违规，${current.cycleMembers.length} 个环成员，${Object.keys(current.maxLines).length} 个超长文件，${Object.keys(current.wideLines).length} 个文件有超宽行`)
   process.exit(0)
 }
 
@@ -156,13 +179,18 @@ for (const v of current.violations) if (!baseline.violations.includes(v)) {
 for (const v of current.cycleMembers) if (!baseline.cycleMembers.includes(v)) errors.push(`[cycle] ${v.slice(6)} 参与了新的循环依赖`)
 for (const [f, n] of Object.entries(current.maxLines)) {
   const allowed = baseline.maxLines[f] ?? MAX_LINES
-  if (n > allowed) errors.push(`[size] ${f} 有 ${n} 行，上限 ${allowed}${baseline.maxLines[f] ? '（存量文件不许继续变长）' : `（新文件上限 ${MAX_LINES}）`}，请拆分`)
+  if (n > allowed) errors.push(`[size] ${f} 有 ${n} 行代码，上限 ${allowed}${baseline.maxLines[f] ? '（存量文件不许继续变长）' : `（新文件上限 ${MAX_LINES}）`}，请拆分`)
+}
+for (const [f, n] of Object.entries(current.wideLines)) {
+  const allowed = widthBaseline[f] ?? 0
+  if (n > allowed) errors.push(`[width] ${f} 有 ${n} 行超过 ${MAX_WIDTH} 字符，上限 ${allowed}，请换行或拆分，不要把多句挤在一行`)
 }
 
 const fixed = [
   ...baseline.violations.filter((v) => !current.violations.includes(v)),
   ...baseline.cycleMembers.filter((v) => !current.cycleMembers.includes(v)),
   ...Object.keys(baseline.maxLines).filter((f) => (sizes[f] ?? 0) < baseline.maxLines[f]),
+  ...Object.keys(widthBaseline).filter((f) => (wideLines[f] ?? 0) < widthBaseline[f]),
 ]
 
 if (errors.length) {

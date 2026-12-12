@@ -188,7 +188,7 @@ export const APP_ERROR_CATALOG = {
   'OC-E5006': {
     area: '渲染与导出',
     meaning: { 'zh-CN': '无法批量导出卡牌图片', 'en-US': 'Could not batch-export card images' },
-    solution: '检查所有实例数据与资源是否有效，并确认导出目录可写且磁盘空间充足。',
+    solution: '检查所有卡牌数据与资源是否有效，并确认导出目录可写且磁盘空间充足。',
   },
   'OC-E5007': {
     area: '渲染与导出',

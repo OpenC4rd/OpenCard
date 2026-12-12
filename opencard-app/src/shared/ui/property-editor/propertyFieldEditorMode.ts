@@ -22,7 +22,7 @@ type ResolvePropertyFieldEditorOptions = {
   definition: PropertyEditorFieldDefinition
   value: unknown
   bindingInterpreter?: PropertyEditorBindingInterpreter
-  allowRawStringEditor?: boolean
+  disallowRawStringEditor?: boolean
 }
 
 type PropertyFieldEditorModeLabels = {
@@ -32,10 +32,9 @@ type PropertyFieldEditorModeLabels = {
 
 function supportsRawStringEditor(
   definition: PropertyEditorFieldDefinition,
-  allowRawStringEditor: boolean,
+  disallowRawStringEditor: boolean,
 ): boolean {
-  const enabled = definition.allowRawStringEditor ?? allowRawStringEditor
-  return enabled
+  return !(definition.disallowRawStringEditor ?? disallowRawStringEditor)
     && !definition.isReadonly
     && !isArrayPropertyFieldType(definition.fieldType)
     && definition.fieldType !== 'object'
@@ -45,7 +44,7 @@ export function usePropertyFieldEditorModes() {
   const preferences = reactive(new Map<string, PropertyFieldEditorId>())
 
   function resolve(options: ResolvePropertyFieldEditorOptions): PropertyFieldEditorState {
-    if (!supportsRawStringEditor(options.definition, options.allowRawStringEditor ?? true)) {
+    if (!supportsRawStringEditor(options.definition, options.disallowRawStringEditor ?? false)) {
       return { editorId: 'field', switchTarget: null }
     }
 

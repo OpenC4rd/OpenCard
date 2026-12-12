@@ -77,7 +77,7 @@ describe('CustomBlockSourcePropertyField', () => {
     document.body.innerHTML = ''
   })
 
-  it('selects a registered custom block from project or package scopes', async () => {
+  it('finds a registered package block by its Key and emits its reference', async () => {
     const wrapper = mount(CustomBlockSourcePropertyField, {
       attachTo: document.body,
       props: {
@@ -88,11 +88,15 @@ describe('CustomBlockSourcePropertyField', () => {
     })
 
     try {
-      await wrapper.get('.custom-block-source-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
+      await flushPromises()
+      const filter = document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!
+      filter.value = 'frames/gold'
+      filter.dispatchEvent(new Event('input', { bubbles: true }))
       await flushPromises()
 
       const pkgBlock = document.body.querySelector<HTMLElement>(
-        '[data-oc-tree-key="block-entry::alice/ui@1.0.0#block:frames/gold"] [role="treeitem"]',
+        '[data-oc-tree-key="entry::alice/ui@1.0.0#block:frames/gold"] [role="treeitem"]',
       )
       expect(pkgBlock).not.toBeNull()
       pkgBlock!.click()
@@ -104,7 +108,7 @@ describe('CustomBlockSourcePropertyField', () => {
     }
   })
 
-  it('opens on the file tab when the current value is a .ocblock file path and filters out non-.ocblock files', async () => {
+  it('lists only .ocblock files and emits the chosen path', async () => {
     const wrapper = mount(CustomBlockSourcePropertyField, {
       attachTo: document.body,
       props: {
@@ -115,7 +119,7 @@ describe('CustomBlockSourcePropertyField', () => {
     })
 
     try {
-      await wrapper.get('.custom-block-source-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
 
       expect(document.body.querySelector('[data-oc-tree-key="file::project::ignore.png"]')).toBeNull()

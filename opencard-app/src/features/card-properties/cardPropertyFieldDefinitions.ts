@@ -8,6 +8,7 @@ import {
   type EditorPropertyDefinition,
 } from '../../entities/card/schema'
 import type { BindingScopeKind } from '../editor-runtime/model/bindingExpression'
+import type { DisplayName } from '../workspace/model/projectDictionary'
 
 export type CardPropertyFieldDefinition = PropertyEditorFieldDefinition & {
   acceptsBinding?: false
@@ -24,6 +25,8 @@ type CardPropertyFieldDefinitionOptions = {
   override?: Readonly<Record<string, Partial<EditorPropertyDefinition>>>
   labels?: Readonly<Record<string, string>>
   customKeys?: ReadonlySet<string>
+  /** 自定义属性等作者写的名称可以引用字典，显示前翻译。 */
+  displayName?: DisplayName
 }
 
 export function resolveCardPropertyFields(
@@ -46,8 +49,9 @@ export function resolveCardPropertyFields(
   return Object.fromEntries(Object.entries(definitions).map(([fieldKey, definition], order) => {
     const displayKey = definition.displayFieldKey ?? fieldKey
     const messageKey = `propertyEditor.fields.${displayKey}`
-    const title = labels[fieldKey]
-      ?? (options.hasMessage(messageKey) ? options.translate(messageKey) : fieldKey)
+    const label = labels[fieldKey]
+    const title = label !== undefined ? options.displayName?.(label).text ?? label
+      : options.hasMessage(messageKey) ? options.translate(messageKey) : fieldKey
     return [fieldKey, {
       ...definition,
       defaultValue: createPropertyDefaultValue(definition),

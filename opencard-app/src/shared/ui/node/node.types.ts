@@ -41,6 +41,8 @@ export type OcNodeContextEntry = OcNodeAction | OcActionDivider
 /** Presentation of one node; its identity is the key it is stored under in `OcNodeCollection.items`. */
 export interface OcNode {
   label: string
+  /** 筛选时除了名称还匹配它（如图标的 Key）；不显示。 */
+  searchText?: string
   /** 标题尚未准备好时显示骨架，并保留节点的布局空间。 */
   loading?: boolean
   /** 标签使用的 CSS `font-family` 值。只决定标签用哪套字面绘制，不影响色调、省略与节点几何；省略时沿用界面字体。 */
@@ -55,6 +57,8 @@ export interface OcNode {
   disabled?: boolean
   disabledReason?: string
   renamable?: boolean
+  /** 重命名输入框的初始值；显示名与存储值不同时（如字典引用）传原始值。 */
+  renameValue?: string
   renameSelection?: OcNodeRenameSelection
   draggable?: boolean
   expandable?: boolean
@@ -99,20 +103,41 @@ export interface OcNodeRenameCommitEvent {
   name: string
 }
 
-export interface OcNodeMoveEvent {
-  key: OcNodeKey
+/** 拖放的落点；`targetKey === null` 是树的空白处。 */
+export interface OcNodeLanding {
   targetKey: OcNodeKey | null
   position: OcNodeDropPosition
 }
 
+/** `keys` 是整组被拖的节点：拖选中的一个等于拖全部选中的。 */
+export interface OcNodeMoveEvent extends OcNodeLanding {
+  keys: readonly OcNodeKey[]
+}
+
+/** 拖放规则对一个落点的解释。 */
+export interface OcNodeDropPlan {
+  /** 松手后会发生什么，显示在拖动的连线上。 */
+  label: string
+  /** 真正的落点和指针所指不同时给出（如文件只能进文件夹，不能排序）；高亮和 `move` 都以它为准。 */
+  landing?: OcNodeLanding
+}
+
+/** 不能放在这里，以及为什么。 */
+export interface OcNodeDropRefusal {
+  denied: string
+}
+
+/** 悬停时同步求值；`null` 是说不出具体理由的不能放。外部文件拖入时 `keys` 为空。 */
+export type OcNodeDropRule = (move: OcNodeMoveEvent) => OcNodeDropPlan | OcNodeDropRefusal | null
+
+/** 提示和执行出自同一次判断：能放时连同要做的事一起给出，说的和做的就不会两样。 */
+export type OcNodeDropResolution = (OcNodeDropPlan & { run: () => void }) | OcNodeDropRefusal | null
+
 /**
  * An external drop (files dragged in from outside the application) that landed on the tree.
- * `targetKey === null` means the empty area of the tree, and `payload` is opaque: the view reports
- * what the platform handed it and never inspects or interprets it.
+ * `payload` is opaque: the view reports what the platform handed it and never interprets it.
  */
-export interface OcNodeExternalDropEvent {
-  targetKey: OcNodeKey | null
-  position: OcNodeDropPosition
+export interface OcNodeExternalDropEvent extends OcNodeLanding {
   payload: readonly string[]
 }
 

@@ -75,7 +75,7 @@ function planImages(
   const entries: ExportPlanEntry[] = []
   for (const card of cards) {
     for (const faceKey of facesOf(rule)) {
-      const name = expandExportTemplate(rule.fileName, createExportFileVariables(card.document, card.instance, card.sourcePath, faceKey))
+      const name = expandExportTemplate(rule.fileName, createExportFileVariables(card.document, card.instance, card.sourcePath, faceKey, options.environment.dictionary ?? null))
       const token = findExportVariable(name)
       if (token) return { code: 'unknown-variable', path: token }
       const fileName = uniqueFileName(sanitizeSegment(name, 'card'), rule.format === 'jpeg' ? 'jpg' : 'png', used)
@@ -95,7 +95,7 @@ function planObjects(
   const entries: ExportPlanEntry[] = []
   const objects: ExportObjectFile[] = []
   for (const { document, instance, sourcePath, render } of cards) {
-    const variables = createExportFileVariables(document, instance, sourcePath, null)
+    const variables = createExportFileVariables(document, instance, sourcePath, null, options.environment.dictionary ?? null)
     const expanded = expandExportTemplate(rule.fileName, variables)
     const token = findExportVariable(expanded)
     if (token) return { code: 'unknown-variable', path: token }
@@ -117,6 +117,7 @@ function withImageWatermark(
   snapshot: ExportDocumentSnapshot,
   instance: CardInstanceRecord | null,
   profile: PrepareExportTaskOptions['profile'],
+  dictionary: Readonly<Record<string, string>> | null,
 ): CardDocument | ExportTaskValidationIssue {
   const { document, sourcePath } = snapshot
   if (profile.rule.kind === 'pdf' || !profile.watermark.enabled) return document
@@ -124,7 +125,7 @@ function withImageWatermark(
   const height = Number.parseFloat(document.height)
   const faces = { ...document.faces }
   for (const faceKey of facesOf(profile.rule)) {
-    const text = expandExportRichText(profile.watermark.text, createExportFileVariables(document, instance, sourcePath, faceKey))
+    const text = expandExportRichText(profile.watermark.text, createExportFileVariables(document, instance, sourcePath, faceKey, dictionary))
     const token = findExportVariable(text)
     if (token) return { code: 'unknown-variable', path: token }
     faces[faceKey] = {
@@ -208,7 +209,7 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
   for (const snapshot of snapshots) {
     try {
       for (const instance of projectionsFor(snapshot, profile)) {
-        const document = withImageWatermark(snapshot, instance, profile)
+        const document = withImageWatermark(snapshot, instance, profile, options.environment.dictionary ?? null)
         if ('code' in document) {
           planningIssues.push(document)
           break

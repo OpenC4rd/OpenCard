@@ -1,0 +1,312 @@
+{
+  "name": "四色数字牌",
+  "version": "1.0.0",
+  "width": "63",
+  "height": "88",
+  "id": "card-document-tutorial",
+  "type": "card-document",
+  "faces": {
+    "front": {
+      "type": "card-face",
+      "id": "card-face-tutorial-front",
+      "background": "#FFFFFF",
+      "children": [
+        {
+          "block": {
+            "id": "base",
+            "name": "{{dictionary:block.base}}",
+            "width": "88%",
+            "height": "92%",
+            "shape": "rectangle",
+            "fill": "#D72600",
+            "type": "shape-block"
+          },
+          "location": {
+            "id": "location-base",
+            "type": "simple-container-location",
+            "anchor": "cc",
+            "x": "0mm",
+            "y": "0mm"
+          }
+        },
+        {
+          "block": {
+            "id": "oval",
+            "name": "{{dictionary:block.oval}}",
+            "width": "62%",
+            "height": "78%",
+            "shape": "ellipse",
+            "fill": "#FFFFFF",
+            "rotation": "30",
+            "type": "shape-block"
+          },
+          "location": {
+            "id": "location-oval",
+            "type": "simple-container-location",
+            "anchor": "cc",
+            "x": "0mm",
+            "y": "0mm"
+          }
+        },
+        {
+          "block": {
+            "id": "number",
+            "name": "{{dictionary:block.number}}",
+            "width": "60%",
+            "height": "40%",
+            "fontSize": "34mm",
+            "fontWeight": "bold",
+            "color": "#D72600",
+            "textAlign": "center",
+            "verticalAlign": "center",
+            "lineHeight": "100%",
+            "type": "text-block",
+            "content": "0"
+          },
+          "location": {
+            "id": "location-number",
+            "type": "simple-container-location",
+            "anchor": "cc",
+            "x": "0mm",
+            "y": "0mm"
+          }
+        },
+        {
+          "block": {
+            "id": "corner-top",
+            "name": "{{dictionary:block.cornerTop}}",
+            "width": "18mm",
+            "height": "16mm",
+            "fontSize": "7mm",
+            "fontWeight": "bold",
+            "color": "#FFFFFF",
+            "textAlign": "center",
+            "verticalAlign": "center",
+            "lineHeight": "100%",
+            "type": "text-block",
+            "content": "0"
+          },
+          "location": {
+            "id": "location-corner-top",
+            "type": "simple-container-location",
+            "anchor": "lt",
+            "x": "8%",
+            "y": "5%"
+          }
+        },
+        {
+          "block": {
+            "id": "corner-bottom",
+            "name": "{{dictionary:block.cornerBottom}}",
+            "width": "18mm",
+            "height": "16mm",
+            "fontSize": "7mm",
+            "fontWeight": "bold",
+            "color": "#FFFFFF",
+            "textAlign": "center",
+            "verticalAlign": "center",
+            "lineHeight": "100%",
+            "type": "text-block",
+            "content": "0",
+            "rotation": "180"
+          },
+          "location": {
+            "id": "location-corner-bottom",
+            "type": "simple-container-location",
+            "anchor": "rb",
+            "x": "8%",
+            "y": "5%"
+          }
+        }
+      ]
+    },
+    "back": {
+      "type": "card-face",
+      "id": "card-face-tutorial-back",
+      "background": "#1A1A1A",
+      "children": [
+        {
+          "block": {
+            "id": "back-oval",
+            "name": "{{dictionary:block.backOval}}",
+            "width": "62%",
+            "height": "78%",
+            "shape": "ellipse",
+            "fill": "#D72600",
+            "rotation": "30",
+            "type": "shape-block"
+          },
+          "location": {
+            "id": "location-back-oval",
+            "type": "simple-container-location",
+            "anchor": "cc",
+            "x": "0mm",
+            "y": "0mm"
+          }
+        }
+      ]
+    }
+  },
+  "instances": [
+    {
+      "type": "card-instance",
+      "id": "red-3",
+      "name": "{{dictionary:color.red}} 3",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "3"
+        },
+        "corner-top": {
+          "content": "3"
+        },
+        "corner-bottom": {
+          "content": "3"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "red-7",
+      "name": "{{dictionary:color.red}} 7",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "7"
+        },
+        "corner-top": {
+          "content": "7"
+        },
+        "corner-bottom": {
+          "content": "7"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "yellow-1",
+      "name": "{{dictionary:color.yellow}} 1",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "1",
+          "color": "#ECD407"
+        },
+        "corner-top": {
+          "content": "1"
+        },
+        "corner-bottom": {
+          "content": "1"
+        },
+        "base": {
+          "fill": "#ECD407"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "yellow-5",
+      "name": "{{dictionary:color.yellow}} 5",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "5",
+          "color": "#ECD407"
+        },
+        "corner-top": {
+          "content": "5"
+        },
+        "corner-bottom": {
+          "content": "5"
+        },
+        "base": {
+          "fill": "#ECD407"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "green-2",
+      "name": "{{dictionary:color.green}} 2",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "2",
+          "color": "#379711"
+        },
+        "corner-top": {
+          "content": "2"
+        },
+        "corner-bottom": {
+          "content": "2"
+        },
+        "base": {
+          "fill": "#379711"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "green-8",
+      "name": "{{dictionary:color.green}} 8",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "8",
+          "color": "#379711"
+        },
+        "corner-top": {
+          "content": "8"
+        },
+        "corner-bottom": {
+          "content": "8"
+        },
+        "base": {
+          "fill": "#379711"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "blue-4",
+      "name": "{{dictionary:color.blue}} 4",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "4",
+          "color": "#0956BF"
+        },
+        "corner-top": {
+          "content": "4"
+        },
+        "corner-bottom": {
+          "content": "4"
+        },
+        "base": {
+          "fill": "#0956BF"
+        }
+      }
+    },
+    {
+      "type": "card-instance",
+      "id": "blue-9",
+      "name": "{{dictionary:color.blue}} 9",
+      "amount": "1",
+      "data": {
+        "number": {
+          "content": "9",
+          "color": "#0956BF"
+        },
+        "corner-top": {
+          "content": "9"
+        },
+        "corner-bottom": {
+          "content": "9"
+        },
+        "base": {
+          "fill": "#0956BF"
+        }
+      }
+    }
+  ]
+}

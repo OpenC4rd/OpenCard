@@ -1,5 +1,6 @@
 <template>
-  <ProjectResourceWorkbench full-bleed :leading-title="t('customBlockRegistry.panelTitle')" :leading-actions="leadingCardActions"
+  <ProjectResourceWorkbench layout-key="custom-blocks" full-bleed
+    :leading-title="t('customBlockRegistry.panelTitle')" :leading-actions="leadingCardActions"
     :inspector-title="t('cardDesigner.panels.properties')" @action="handleCardAction">
     <template #leading>
       <OcTree v-if="collections.length" fill role="listbox" selection-mode="single" scroll-to-selection
@@ -23,13 +24,13 @@
 
     <template v-if="preview && selectedEntry" #append>
       <OcActionBar overflow="none" :aria-label="t('customBlockRegistry.previewControls')" :items="toolbarItems"
-        @select="handleToolbarSelect" />
+        @select="handleToolbarSelect" @change="handleToolbarSelect" />
     </template>
 
     <template v-if="selectedEntry" #inspector>
       <div class="custom-block-registry-workbench__properties">
         <PropertyEditor :inputs="propertyInputs" :categories="categories" :capabilities="propertyCapabilities"
-          sort-mode="category" @update-property="updateProperty" />
+          sort-mode="category" disallow-raw-string-editor @update-property="updateProperty" />
       </div>
     </template>
   </ProjectResourceWorkbench>
@@ -45,7 +46,7 @@ import type { OcNode, OcNodeAction, OcNodeActionEvent, OcNodeCollection, OcNodeE
 import OcEmpty from '../base/OcEmpty.vue'
 import OcActionBar from '../standard/OcActionBar.vue'
 import OcTree from '../standard/OcTree.vue'
-import { createViewportToolbarItems } from '../standard/overlayToolbarItems'
+import { createViewportToolbarItems, handleViewportToolbar } from '../standard/overlayToolbarItems'
 import ProjectResourceWorkbench from './ProjectResourceWorkbench.vue'
 import type { CustomBlockCollection, CustomBlockRegistryEntry } from '../../features/workspace/model/customBlockRegistry'
 import { createCardFace, getBlockProperty, type CardDocument } from '../../entities/card/model'
@@ -58,7 +59,6 @@ import { createResourcePropertyCapabilities } from '../../features/workspace/ser
 
 /** 与卡牌视口的 100% 同一基准：1mm = 96/25.4px。 */
 const VIEWPORT_BASE_SCALE = 96 / 25.4
-const ZOOM_STEP = 1.25
 /** 文档尺寸按毫米数值解析；带单位的字符串读不出来，会静默退回默认的竖版卡面。 */
 const PREVIEW_FACE_WIDTH_MM = '127'
 const PREVIEW_FACE_HEIGHT_MM = '85'
@@ -89,9 +89,10 @@ const previewScale = ref(VIEWPORT_BASE_SCALE)
 const selectedCollection = computed(() => props.collections.find(item => item.key === selectedCollectionKey.value) ?? null)
 const selectedEntry = computed(() => selectedCollection.value?.blocks.find(item => item.key === selectedBlockKey.value) ?? null)
 const toolbarItems = computed(() => createViewportToolbarItems(
-  `${Math.round(previewScale.value / VIEWPORT_BASE_SCALE * 100)}%`,
+  previewScale.value / VIEWPORT_BASE_SCALE,
   {
     zoomOut: t('cardDesigner.shortcuts.zoomOut'),
+    scale: t('app.menu.zoomLevel'),
     fit: t('cardDesigner.shortcuts.fitViewport'),
     zoomIn: t('cardDesigner.shortcuts.zoomIn'),
   },
@@ -245,10 +246,11 @@ function handleAction(event: OcNodeActionEvent): void {
   else if (event.actionKey === 'remove') emit('remove-collection', target.collectionKey)
   else if (event.actionKey === 'remove-block' && target.blockKey !== null) emit('remove-block', target.collectionKey, target.blockKey)
 }
-function handleToolbarSelect({ key }: { key: string }): void {
-  if (key === 'viewport.zoom-out') previewViewport.value?.zoomBy(1 / ZOOM_STEP)
-  else if (key === 'viewport.fit') previewViewport.value?.fitView()
-  else if (key === 'viewport.zoom-in') previewViewport.value?.zoomBy(ZOOM_STEP)
+function handleToolbarSelect(payload: { key: string, value?: string }): void {
+  handleViewportToolbar(payload, previewScale.value / VIEWPORT_BASE_SCALE, {
+    zoomBy: factor => previewViewport.value?.zoomBy(factor),
+    reset: () => previewViewport.value?.fitView(),
+  })
 }
 function updateProperty(mutation: PropertyEditorMutation): void {
   const collection = selectedCollection.value

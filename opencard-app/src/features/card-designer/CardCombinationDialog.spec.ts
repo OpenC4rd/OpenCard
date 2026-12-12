@@ -9,7 +9,7 @@ describe('CardCombinationDialog', () => {
   it('toggles cards by clicking, adds a range with Shift, and creates typed names', async () => {
     const instances = ['red', 'blue', '1', '2', '3'].map(id => ({ type: 'card-instance' as const, id, name: id, amount: '1', data: {} }))
     const wrapper = mount(CardCombinationDialog, {
-      props: { initialCards: [], instances },
+      props: { initialCards: [], instances, displayName: text => ({ text, missing: [] }) },
       global: { stubs: { Teleport: true }, mocks: { $t: (key: string) => key } },
     })
     const rows = (column: number) => wrapper.findAll('[role="listbox"]')[column]!.findAll('[role="option"]')

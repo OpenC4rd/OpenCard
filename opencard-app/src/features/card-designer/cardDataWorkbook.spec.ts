@@ -92,6 +92,9 @@ describe('card data workbook', () => {
     expect(worksheet.getCell('H3').protection.locked).toBe(false)
     expect(readSheetProtection(worksheet)?.sheet).toBe(true)
     expect(workbook.getWorksheet('_OpenCard')!.state).toBe('veryHidden')
+    // Hidden guidance for agents: blank id means a new instance, an id means editing it.
+    expect(String(worksheet.getCell('A2').value)).toContain('leave its row 1 id empty')
+    expect(String(worksheet.getCell('A2').value)).toContain('=$F<row>')
   })
 
   it('merges identity cells of a multi-field Block without changing what imports', async () => {

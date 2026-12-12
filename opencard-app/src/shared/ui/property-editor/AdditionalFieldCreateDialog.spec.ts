@@ -56,7 +56,7 @@ describe('AdditionalFieldCreateDialog', () => {
     expect(wrapper.emitted('submit')).toEqual([[{ fieldType: 'string' }]])
   })
 
-  it('seeds constraints from the definition being edited and requires a second click to remove', async () => {
+  it('seeds constraints from the definition being edited and removes on the first click', async () => {
     const wrapper = mountDialog({
       mode: 'edit',
       title: 'Points',
@@ -67,8 +67,6 @@ describe('AdditionalFieldCreateDialog', () => {
     expect(wrapper.emitted('submit')).toEqual([[{ fieldType: 'number', title: 'Points', min: 3, step: 2 }]])
 
     const remove = wrapper.get('.additional-field-dialog__remove')
-    await remove.trigger('click')
-    expect(wrapper.emitted('remove')).toBeUndefined()
     await remove.trigger('click')
     expect(wrapper.emitted('remove')).toEqual([[]])
   })

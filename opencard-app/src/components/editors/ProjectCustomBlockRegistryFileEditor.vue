@@ -35,6 +35,7 @@ import ProjectRegistryEditorShell from './ProjectRegistryEditorShell.vue'
 import ProjectRegistryRepairEditor from './ProjectRegistryRepairEditor.vue'
 import ProjectCustomBlockRegistryWorkbench from './ProjectCustomBlockRegistryWorkbench.vue'
 import ProjectCustomBlockCollectionSettingsDialog from './ProjectCustomBlockCollectionSettingsDialog.vue'
+import { useProjectAssetRemoval } from './useProjectAssetRemoval'
 import { notifyAppError } from '../../features/notifications/titlebarNotices'
 
 const props = defineProps<EditorProps>()
@@ -52,6 +53,12 @@ const projectDirectory = computed(() => {
   return path.endsWith(`/${PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME}`)
     ? path.slice(0, -PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME.length - 1)
     : path
+})
+const assetRemoval = useProjectAssetRemoval({
+  projectRoot: () => projectDirectory.value,
+  managedDirectory: `${PROJECT_INTERNAL_DIRECTORY_NAME}/blocks`,
+  label: 'custom-block',
+  failureMessage: message => t('app.notifications.assetRemovalFailed', { message }),
 })
 const settingsCollection = computed(() => document.value?.collections?.find(collection => collection.key === settingsCollectionKey.value) ?? null)
 const issueSnapshot = computed<EditorIssueSnapshot>(() => {
@@ -176,34 +183,31 @@ async function saveCollectionSettings(request: { name: string; key: string; sour
   settingsCollectionKey.value = null
 }
 
+/** 移除后剩下的集合由 `remaining` 给出；只有它们都不再引用的文件才跟着移走。 */
+async function removeEntries(
+  remaining: () => NonNullable<CustomBlockRegistryDocument['collections']>,
+): Promise<void> {
+  const sourcesOf = (collections: CustomBlockRegistryDocument['collections'] = []) => (
+    collections.flatMap(collection => collection.blocks.map(entry => entry.source))
+  )
+  await assetRemoval.remove({
+    removedSources: sourcesOf(document.value?.collections),
+    remainingSources: sourcesOf(remaining()),
+    commit: history => {
+      commit({ collections: remaining() }, history)
+      return true
+    },
+  })
+}
+
 async function removeCollection(key: string): Promise<void> {
-  const removed = document.value?.collections?.find(collection => collection.key === key)
-  if (!removed) return
-  const remainingSources = new Set((document.value?.collections ?? [])
-    .filter(collection => collection.key !== key)
-    .flatMap(collection => collection.blocks.map(entry => entry.source.toLocaleLowerCase())))
-  commit({ collections: (document.value?.collections ?? []).filter(collection => collection.key !== key) })
-  for (const entry of removed.blocks) {
-    if (remainingSources.has(entry.source.toLocaleLowerCase())) continue
-    if (!entry.source.toLocaleLowerCase().startsWith(`${PROJECT_INTERNAL_DIRECTORY_NAME}/blocks/`)) continue
-    const path = `${projectDirectory.value}/${entry.source}`
-    if (await fileSystemService.fileExists(path)) await fileSystemService.deleteFile(path)
-  }
+  await removeEntries(() => (document.value?.collections ?? []).filter(collection => collection.key !== key))
 }
 
 async function removeBlock(collectionKey: string, key: string): Promise<void> {
-  const removed = document.value?.collections?.find(collection => collection.key === collectionKey)?.blocks.find(entry => entry.key === key)
-  if (!removed) return
-  const remainingSources = new Set((document.value?.collections ?? [])
-    .flatMap(collection => collection.blocks.filter(entry => entry.key !== key || collection.key !== collectionKey).map(entry => entry.source.toLocaleLowerCase())))
-  commit({ collections: (document.value?.collections ?? []).map(collection => collection.key === collectionKey
+  await removeEntries(() => (document.value?.collections ?? []).map(collection => collection.key === collectionKey
     ? { ...collection, blocks: collection.blocks.filter(entry => entry.key !== key) }
-    : collection) })
-  if (!remainingSources.has(removed.source.toLocaleLowerCase())
-    && removed.source.toLocaleLowerCase().startsWith(`${PROJECT_INTERNAL_DIRECTORY_NAME}/blocks/`)) {
-    const path = `${projectDirectory.value}/${removed.source}`
-    if (await fileSystemService.fileExists(path)) await fileSystemService.deleteFile(path)
-  }
+    : collection))
 }
 
 function updateRawSource(value: string, history?: ContentHistoryOperationMeta): void {

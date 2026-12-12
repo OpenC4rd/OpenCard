@@ -49,6 +49,7 @@
         :resize-toggle-animating="sidebarResizeToggleAnimating"
         :resize-label="t('app.shell.resizeSidebar')"
         :list-resize-label="t('app.shell.resizeSidebarLists')"
+        :filter-label="t('app.menu.filter')"
         @resize-start="handleSidebarResizeStart"
         @resize="handleSidebarResize"
         @resize-end="handleSidebarResizeEnd"
@@ -138,6 +139,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import OcResizeTrack from '../../components/standard/OcResizeTrack.vue'
 import { useI18n } from 'vue-i18n'
 import { appLocaleLanguageTag } from '../../i18n/appLocale'
+import { dragHintsVisible } from '../../components/standard/useTreeDrag'
 import { notifyError, setTitleBarNoticeHistoryLimit } from '../notifications/titlebarNotices'
 import { useAppSettingsStore } from '../settings/store/appSettingsStore'
 import { useProjectStore } from '../workspace/store/projectStore'
@@ -194,6 +196,7 @@ const titleBarBrandLabel = computed(() => {
   return tasks.length === 1 ? tasks[0]!.title : t('app.shell.activeTasks', { count: tasks.length })
 })
 watch(() => settingsStore.settings.value.shell.titleBarNoticeHistoryLimit, setTitleBarNoticeHistoryLimit, { immediate: true })
+watch(() => settingsStore.settings.value.shell.dragHints, value => { dragHintsVisible.value = value }, { immediate: true })
 watch(locale, value => { document.documentElement.lang = appLocaleLanguageTag(value) }, { immediate: true })
 const pageStackRef = ref<HTMLElement | null>(null)
 const { isExpanded: isBottomPanelExpanded, height: bottomPanelHeight, previewHeight: bottomPanelPreviewHeight,

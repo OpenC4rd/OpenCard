@@ -31,8 +31,23 @@ export interface OcActionDivider {
 
 export type OcActionMenuEntry = OcActionDefinition | OcActionDivider
 
-/** 操作条的一项：操作、分隔线，或一段只读文字（如缩放比例）。 */
-export type OcActionBarItem = OcActionMenuEntry | string
+/** 操作条里的文本框。只有操作条支持，菜单和行尾命令仍然只有按钮。 */
+export interface OcActionInput {
+  type: 'input'
+  key: string
+  value: string
+  /** 无可见标签，读屏与悬停提示用它。 */
+  title: string
+  placeholder?: string
+  /** 宽度，单位是字符数。 */
+  width: number
+  /** 边输入边生效（筛选）；默认回车或失焦才提交，Esc 还原。 */
+  live?: boolean
+  autofocus?: boolean
+}
+
+/** 操作条的一项：操作、分隔线、文本框，或一段只读文字。 */
+export type OcActionBarItem = OcActionMenuEntry | OcActionInput | string
 
 export function actionChildren(action: OcActionDefinition): readonly OcActionMenuEntry[] {
   return typeof action.children === 'function' ? action.children() : action.children ?? []
@@ -40,6 +55,11 @@ export function actionChildren(action: OcActionDefinition): readonly OcActionMen
 
 export function hasActionChildren(action: OcActionDefinition): boolean {
   return typeof action.children === 'function' || Boolean(action.children?.length)
+}
+
+export interface OcActionChangePayload {
+  key: string
+  value: string
 }
 
 export interface OcActionSelectPayload {

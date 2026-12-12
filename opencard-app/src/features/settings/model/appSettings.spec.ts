@@ -42,7 +42,7 @@ describe('appSettings', () => {
     expect(settings.appearance)
       .toMatchObject({ theme: 'light', locale: 'zh-CN', glassIntensity: 100, phaseImageSpeed: 400 })
     // 侧栏宽度不再是设置项：旧数据里的这几项读进来就丢掉。
-    expect(settings.shell).toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: true, tipsIntervalMinutes: 5 })
+    expect(settings.shell).toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: true, tipsIntervalMinutes: 5, dragHints: true })
   })
 
   it('normalizes the committer identity and drops illegal signature characters', () => {
@@ -80,9 +80,9 @@ describe('appSettings', () => {
   it('normalizes the tip switch and clamps the tip interval', () => {
     const shellOf = (shell: unknown) => normalizeAppSettings({ version: APP_SETTINGS_VERSION, shell }).shell
 
-    expect(shellOf({})).toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: true, tipsIntervalMinutes: 5 })
-    expect(shellOf({ tipsEnabled: false, tipsIntervalMinutes: 30 }))
-      .toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: false, tipsIntervalMinutes: 30 })
+    expect(shellOf({})).toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: true, tipsIntervalMinutes: 5, dragHints: true })
+    expect(shellOf({ tipsEnabled: false, tipsIntervalMinutes: 30, dragHints: false }))
+      .toEqual({ titleBarNoticeHistoryLimit: 128, tipsEnabled: false, tipsIntervalMinutes: 30, dragHints: false })
     // 间隔只在 1 分钟到 2 小时之间有意义；其余输入取默认值和边界。
     expect(shellOf({ tipsIntervalMinutes: 0 }).tipsIntervalMinutes).toBe(1)
     expect(shellOf({ tipsIntervalMinutes: 999 }).tipsIntervalMinutes).toBe(120)

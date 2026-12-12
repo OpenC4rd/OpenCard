@@ -6,17 +6,27 @@ import type {
   OcNodeAction,
   OcNodeActionEvent,
   OcNodeCollection,
+  OcNodeDropRefusal,
+  OcNodeDropResolution,
   OcNodeExpansionEvent,
   OcNodeExpansionSyncEvent,
   OcNodeMoveEvent,
   OcNodeRenameCommitEvent,
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
-import { canInherit, countDependents, inheritFrom, stopInheriting } from './cdeInstanceInheritance'
+import {
+  canInherit,
+  countDependents,
+  inheritFrom,
+  OPEN_INHERITED_CARD_ACTION_PREFIX,
+  stopInheriting,
+} from './cdeInstanceInheritance'
 import {
   combinedName, createCard, createCardId, listCombinations, type CombinationCard, type CombinationRequest,
 } from './cdeCardCombination'
 import { cdeNodeAction } from './cdeNodeAction'
+import { cdeNodeName } from './cdeDisplayName'
+import type { DisplayName } from '../workspace/model/projectDictionary'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 
 type InstanceActionSet = {
@@ -29,7 +39,7 @@ type InstanceActionSet = {
 
 function createInstanceActions(translate: (messageKey: string) => string): InstanceActionSet {
   const rename = cdeNodeAction('rename', 'mdiPencilOutline', translate('cardDesigner.treeActions.rename'), { shortcut: 'block.rename' })
-  const duplicate = cdeNodeAction('duplicate-instance', 'mdiContentCopy', translate('cardDesigner.dataTable.duplicateInstance'), { shortcut: 'instance.duplicate' })
+  const duplicate = cdeNodeAction('duplicate-instance', 'mdiNumeric2BoxMultipleOutline', translate('cardDesigner.dataTable.duplicateInstance'), { shortcut: 'instance.duplicate' })
   const remove = cdeNodeAction('delete-instance', 'mdiTrashCanOutline', translate('cardDesigner.dataTable.deleteInstance'), { shortcut: 'instance.delete' })
   return {
     rename,
@@ -44,12 +54,13 @@ function createInstanceActions(translate: (messageKey: string) => string): Insta
 const INHERIT_ACTION_PREFIX = 'inherit-from:'
 
 type UseCdeInstanceOpsOptions = {
+  displayName?: DisplayName
   cardDoc: Ref<CardDocument | null>
   documentRevision: Readonly<Ref<number>>
   blueprintCardId: string
   selectedCardId: Ref<string | null>
   selectedCardKeys: Ref<string[]>
-  translate: (messageKey: string) => string
+  translate: (messageKey: string, parameters?: Record<string, unknown>) => string
   refreshDocumentState: (structural?: boolean) => void
   markDocumentChanged: (mode?: CdeDocumentChangeMode, target?: string, structural?: boolean) => void
 }
@@ -96,7 +107,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
       children: () => (options.cardDoc.value?.instances ?? [])
         .filter(candidate => options.cardDoc.value && canInherit(options.cardDoc.value, instance, candidate))
         .map(candidate => cdeNodeAction(`${INHERIT_ACTION_PREFIX}${candidate.id}`, 'mdiViewDashboardEditOutline',
-          candidate.name?.trim() || candidate.id)),
+          cdeNodeName(candidate.name?.trim() || candidate.id, options.displayName).label)),
     })
   }
 
@@ -114,7 +125,9 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
 
   const instanceTreeData = computed<OcNodeCollection>(() => {
     options.documentRevision.value
+    // 卡牌都挂在母版下面，树形直接表达「卡牌基于母版」。
     const rootKeys = [options.blueprintCardId]
+    const cardKeys: string[] = []
     const items = new Map<string, OcNode>()
     const actions = createInstanceActions(options.translate)
 
@@ -128,10 +141,10 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
       const key = instance.id?.trim() || `instance-${index + 1}`
       const excluded = instance.excludeFromExport === 'true'
       const exportAction = excluded ? actions.includeInExport : actions.excludeFromExport
-      rootKeys.push(key)
+      cardKeys.push(key)
       items.set(key, {
         ...(excluded ? { tone: 'muted' as const } : {}),
-        label: instance.name?.trim() || key,
+        ...cdeNodeName(instance.name?.trim() || key, options.displayName),
         visual: { type: 'icon', icon: 'mdiViewDashboardEditOutline', ...(excluded ? { iconTone: 'muted' as const } : {}) },
         renamable: true,
         draggable: true,
@@ -148,10 +161,10 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
       })
     }
 
-    const children = new Map<string, string[]>()
+    const children = new Map([[options.blueprintCardId, cardKeys]])
     for (const [key, { instance, parent }] of inheritanceRows.value) {
       items.set(key, {
-        label: parent.name?.trim() || parent.id,
+        ...cdeNodeName(parent.name?.trim() || parent.id, options.displayName),
         visual: { type: 'icon', icon: 'mdiArrowUp' },
         draggable: true,
         tail: [cdeNodeAction('stop-inheriting', 'mdiClose', options.translate('cardDesigner.inheritance.remove'))],
@@ -161,7 +174,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     return { rootKeys, items, children }
   })
 
-  const instanceTreeExpandedKeys = ref<string[]>([])
+  const instanceTreeExpandedKeys = ref<string[]>([options.blueprintCardId])
   function handleInstanceExpansion(event: OcNodeExpansionEvent): void {
     const keys = instanceTreeExpandedKeys.value.filter(key => key !== event.key)
     instanceTreeExpandedKeys.value = event.expanded ? [...keys, event.key] : keys
@@ -177,6 +190,12 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
       ? selectedKeys
       : keys.includes(options.blueprintCardId) ? [options.blueprintCardId] : []
     options.selectedCardId.value = options.selectedCardKeys.value[0] ?? null
+  }
+
+  function openInheritedCard(actionKey: string): void {
+    if (actionKey.startsWith(OPEN_INHERITED_CARD_ACTION_PREFIX)) {
+      selectInstance([actionKey.slice(OPEN_INHERITED_CARD_ACTION_PREFIX.length)])
+    }
   }
 
   function handleInstanceSelection(event: OcNodeSelectionEvent): void {
@@ -228,37 +247,92 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     renameInstance(event.key, event.name)
   }
 
-  function handleInstanceMove(event: OcNodeMoveEvent): void {
-    const { key, targetKey, position } = event
-    const dragged = inheritanceRows.value.get(key)
+  function denyDrop(reason: string, parameters?: Record<string, unknown>): OcNodeDropRefusal {
+    return { denied: options.translate(`cardDesigner.dropDenied.${reason}`, parameters) }
+  }
+
+  /** 拖到那里会发生什么；提示和执行共用这一份。 */
+  function resolveInstanceDrop({ keys, targetKey, position }: OcNodeMoveEvent): OcNodeDropResolution {
+    const document = options.cardDoc.value
+    if (!document) return null
+    const hint = (key: string, parameters?: Record<string, unknown>) => options.translate(`cardDesigner.dropHints.${key}`, parameters)
+    const nameOf = (card: CardInstanceRecord) => cdeNodeName(card.name?.trim() || card.id, options.displayName).label
+    const dragged = inheritanceRows.value.get(keys[0] ?? '')
     const target = inheritanceRows.value.get(targetKey ?? '')
     if (dragged) {
       // 继承项只在自己那张牌里排序。
-      if (target?.instance === dragged.instance) moveInheritance(dragged.instance, dragged.parent.id, target.parent.id, position)
-      return
+      if (target?.instance !== dragged.instance) return denyDrop('inheritanceOnly')
+      const order = dragged.instance.extends ?? []
+      const downwards = order.indexOf(dragged.parent.id) < order.indexOf(target.parent.id)
+      const side = position !== 'inside' ? position : downwards ? 'after' : 'before'
+      const next = order.filter(id => id !== dragged.parent.id)
+      next.splice(next.indexOf(target.parent.id) + Number(side === 'after'), 0, dragged.parent.id)
+      if (target.parent === dragged.parent || next.every((id, index) => id === order[index])) return denyDrop('here')
+      return {
+        label: hint(side, { name: nameOf(target.parent) }),
+        landing: { targetKey, position: side },
+        run: () => {
+          dragged.instance.extends = next
+          commitInstances()
+        },
+      }
     }
+    const cards = document.instances.filter(instance => keys.includes(instance.id))
     // 拖到一张牌上、或拖进它的继承项之间，是让那张牌继承拖着的牌。
     const heir = target?.instance ?? (position === 'inside'
-      ? options.cardDoc.value?.instances.find(instance => instance.id === targetKey)
+      ? document.instances.find(instance => instance.id === targetKey)
       : undefined)
-    if (!heir) return moveInstance(key, targetKey, position)
-    const index = target && (heir.extends ?? []).indexOf(target.parent.id) + Number(position !== 'before')
-    addInheritance([heir], targetInstances(key).map(card => card.id), index)
+    if (heir) {
+      if (cards.includes(heir)) return denyDrop('inheritSelf')
+      const parents = cards.filter(card => canInherit(document, heir, card))
+      if (parents.length === 0) {
+        const card = cards[0]
+        if (!card) return null
+        return denyDrop(heir.extends?.includes(card.id) ? 'inherited' : 'cycle', { heir: nameOf(heir), name: nameOf(card) })
+      }
+      const index = target && (heir.extends ?? []).indexOf(target.parent.id) + Number(position !== 'before')
+      return {
+        label: parents.length === 1
+          ? hint('inherit', { heir: nameOf(heir), name: nameOf(parents[0]!) })
+          : hint('inheritMany', { heir: nameOf(heir), count: parents.length }),
+        ...(target && position === 'inside' ? { landing: { targetKey, position: 'after' as const } } : {}),
+        run: () => addInheritance([heir], parents.map(card => card.id), index),
+      }
+    }
+    return resolveInstanceReorder(document, cards, targetKey, position)
   }
 
-  function moveInheritance(
-    instance: CardInstanceRecord,
-    parentId: string,
-    targetId: string,
+  /** 卡牌只能在母版下面排序：拖到母版里面或紧贴母版之后都放到第一张，不能拖到母版之前。 */
+  function resolveInstanceReorder(
+    document: CardDocument,
+    cards: readonly CardInstanceRecord[],
+    targetKey: string | null,
     position: OcNodeMoveEvent['position'],
-  ): void {
-    if (parentId === targetId) return
-    const order = instance.extends ?? []
-    const after = position === 'after' || (position === 'inside' && order.indexOf(parentId) < order.indexOf(targetId))
-    const next = order.filter(id => id !== parentId)
-    next.splice(next.indexOf(targetId) + Number(after), 0, parentId)
-    instance.extends = next
-    commitInstances()
+  ): OcNodeDropResolution {
+    const rest = document.instances.filter(instance => !cards.includes(instance))
+    const target = rest.find(instance => instance.id === targetKey)
+    const onBlueprint = targetKey === options.blueprintCardId
+    if (onBlueprint && position === 'before') return denyDrop('blueprint')
+    if (!onBlueprint && targetKey !== null && !target) return denyDrop('here')
+    const index = onBlueprint ? 0 : target ? rest.indexOf(target) + Number(position === 'after') : rest.length
+    const next = [...rest.slice(0, index), ...cards, ...rest.slice(index)]
+    if (next.every((instance, order) => instance === document.instances[order])) return denyDrop('here')
+    const name = target && cdeNodeName(target.name?.trim() || target.id, options.displayName).label
+    return {
+      label: options.translate(`cardDesigner.dropHints.${onBlueprint ? 'toStart' : target ? position : 'toEnd'}`, { name }),
+      run: () => {
+        document.instances = next
+        options.refreshDocumentState(true)
+        options.selectedCardKeys.value = cards.map(card => card.id)
+        options.selectedCardId.value = options.selectedCardKeys.value[0] ?? null
+        options.markDocumentChanged('action', 'instances', true)
+      },
+    }
+  }
+
+  function handleInstanceMove(event: OcNodeMoveEvent): void {
+    const plan = resolveInstanceDrop(event)
+    if (plan && 'run' in plan) plan.run()
   }
 
   function renameInstance(instanceId: string, name: string): void {
@@ -272,42 +346,10 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     options.markDocumentChanged('action', 'instances', true)
   }
 
-  function moveInstance(
-    draggedKey: string,
-    targetKey: string | null,
-    position: 'before' | 'inside' | 'after',
-  ): void {
-    if (!options.cardDoc.value?.instances || draggedKey === options.blueprintCardId) return
-    if (targetKey === draggedKey || position === 'inside' && targetKey !== null) return
-    if (targetKey === options.blueprintCardId && position !== 'after') return
-    if (targetKey !== null && targetKey !== options.blueprintCardId && position === 'inside') return
-
-    const instances = [...options.cardDoc.value.instances]
-    const sourceIndex = instances.findIndex((instance) => instance.id === draggedKey)
-    if (sourceIndex < 0) return
-    const [draggedInstance] = instances.splice(sourceIndex, 1)
-    let insertionIndex = instances.length
-
-    if (targetKey === options.blueprintCardId) {
-      insertionIndex = 0
-    } else if (targetKey !== null) {
-      const targetIndex = instances.findIndex((instance) => instance.id === targetKey)
-      if (targetIndex < 0) return
-      insertionIndex = position === 'before' ? targetIndex : targetIndex + 1
-    }
-
-    instances.splice(insertionIndex, 0, draggedInstance)
-    options.cardDoc.value.instances = instances
-    options.refreshDocumentState(true)
-    options.selectedCardKeys.value = [draggedKey]
-    options.selectedCardId.value = draggedKey
-    options.markDocumentChanged('action', 'instances', true)
-  }
-
   function createInstance(parents: readonly CardInstanceRecord[] = []): void {
     if (!options.cardDoc.value) return
     const nextIndex = (options.cardDoc.value.instances?.length ?? 0) + 1
-    const nextInstance = createCard(parents.length > 1 ? combinedName(parents) : `新实例 ${nextIndex}`, parents)
+    const nextInstance = createCard(parents.length > 1 ? combinedName(parents) : `新卡牌 ${nextIndex}`, parents)
     options.cardDoc.value.instances = [...(options.cardDoc.value.instances ?? []), nextInstance]
     includeNewInstanceInDataTableExport(options.cardDoc.value, nextInstance.id)
     options.selectedCardId.value = nextInstance.id
@@ -340,8 +382,10 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     selectInstance(combined.map(instance => instance.id))
   }
 
+  /** 给的是母版时，从母版新建一张。 */
   function duplicateInstance(instanceId: string): void {
-    if (!options.cardDoc.value?.instances || instanceId === options.blueprintCardId) return
+    if (instanceId === options.blueprintCardId) return createInstance()
+    if (!options.cardDoc.value?.instances) return
     const sourceIds = options.selectedCardKeys.value.length > 1
       ? options.selectedCardKeys.value
       : [instanceId]
@@ -414,6 +458,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
   return {
     selectedCard,
     dependentCount,
+    openInheritedCard,
     instanceTreeData,
     instanceTreeExpandedKeys,
     handleInstanceExpansion,
@@ -422,6 +467,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     handleInstanceAction,
     handleInstanceRenameCommit,
     handleInstanceMove,
+    resolveInstanceDrop,
     createInstance,
     combinationCards,
     createCombinations,

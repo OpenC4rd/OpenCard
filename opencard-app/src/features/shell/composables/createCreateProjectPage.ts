@@ -35,6 +35,9 @@ export function createCreateProjectPage(lifecycle: ReturnType<typeof useAppProje
     await feature.installAttachedResourcePackages()
     return true
   }
+  // 新建项目引导要求选中「新手教程」模板才进入下一步。
+  watch(() => feature.selectedTemplateKey.value === 'builtin:tutorial' && tutorial.session.value?.step.id === 'template',
+    chosen => { if (chosen) tutorial.completeStep('welcome', 'template') }, { immediate: true })
   const form = createProjectForm({
     selectedKey: feature.selectedTemplateKey, externalBusy: lifecycle.isActivating, onCreated: created,
     onBusy: busy => { feature.isCreateProjectOperationBusy.value = busy },
@@ -42,9 +45,11 @@ export function createCreateProjectPage(lifecycle: ReturnType<typeof useAppProje
   const model = { ...form, async createProject(): Promise<boolean> {
     if (!form.canCreate.value) return false
     const run = tutorial.session.value?.run
+    tutorial.completeStep('welcome', 'overview', run)
     tutorial.completeStep('welcome', 'template', run)
     tutorial.completeStep('welcome', 'packages', run)
-    tutorial.completeStep('welcome', 'details', run)
+    tutorial.completeStep('welcome', 'name', run)
+    tutorial.completeStep('welcome', 'location', run)
     const created = await form.createProject()
     if (created && run !== undefined && tutorial.completeStep('welcome', 'create-project', run)) {
       notifySuccess(t('tutorial.createProject.completed'))

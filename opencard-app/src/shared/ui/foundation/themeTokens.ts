@@ -194,7 +194,7 @@ export const OC_THEME_TOKEN_KEYS = [
   '--oc-welcome-cover-tile-emphasis-scale',
   '--oc-welcome-cover-wall-duration',
   '--oc-z-shell-floating-control',
-  '--oc-z-shell-resize-preview',
+  '--oc-z-drag-preview',
   '--oc-z-popover',
   '--oc-z-file-drop',
   '--oc-z-tooltip',

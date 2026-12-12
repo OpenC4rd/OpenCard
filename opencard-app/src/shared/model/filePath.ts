@@ -20,6 +20,8 @@ export type FilePathScope = {
   key: string
   label: string
   prefix: string
+  /** 放导出成品的目录（相对作用域根），选素材时可以不列。 */
+  outputDirectory?: string
   readDirectory: FilePathDirectoryProvider
 }
 

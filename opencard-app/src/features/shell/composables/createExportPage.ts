@@ -69,14 +69,14 @@ export function createExportPage(options: ExportPageOptions) {
 
   const treeData = computed<OcNodeCollection>(() => {
     const actions: readonly OcNodeAction[] = [
-      { key: DUPLICATE_ACTION_KEY, title: t('projectExport.duplicateProfile'), icon: 'mdiContentCopy' },
+      { key: DUPLICATE_ACTION_KEY, title: t('projectExport.duplicateProfile'), icon: 'mdiNumeric2BoxMultipleOutline' },
       { key: REVEAL_ACTION_KEY, title: t('projectExport.revealProfile'), icon: 'mdiFolderOpenOutline' },
       { key: DELETE_ACTION_KEY, title: t('projectExport.deleteProfile'), icon: 'mdiTrashCanOutline', iconTone: 'danger' },
     ]
     const profiles = space.profiles.value
     return {
-      rootKeys: profiles.map(profile => profile.name),
-      items: new Map(profiles.map((profile): [string, OcNode] => [profile.name, {
+      rootKeys: profiles.map(profile => profile.id),
+      items: new Map(profiles.map((profile): [string, OcNode] => [profile.id, {
         label: profile.name || t('projectExport.newProfile'),
         tail: space.busy.value ? [] : [...actions],
         visual: { type: 'icon', icon: RULE_ICONS[profile.rule.kind] },
@@ -128,7 +128,7 @@ export function createExportPage(options: ExportPageOptions) {
         content: {
           type: 'tree',
           data: treeData.value,
-          selectedKeys: space.activeProfile.value ? [space.activeProfile.value.name] : [],
+          selectedKeys: space.activeProfile.value ? [space.activeProfile.value.id] : [],
           role: 'tree',
           selectionMode: 'single',
           onSelectionChange: (event: OcNodeSelectionEvent) => {

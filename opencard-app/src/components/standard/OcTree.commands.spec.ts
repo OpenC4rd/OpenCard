@@ -1,12 +1,15 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { config, flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OcNode, OcNodeCollection } from '../../shared/ui/node/node.types'
+import type { OcNode, OcNodeCollection, OcNodeDropRule } from '../../shared/ui/node/node.types'
 import { readThemePixels } from '../../shared/ui/foundation/themeTokenPixels'
 import OcTree from './OcTree.vue'
+import { dragHintsVisible } from './useTreeDrag'
 import OverlayGroupRoot from '../ui/OverlayGroupRoot.vue'
 import { disposeGroup, overlayGroups } from '../../composables/overlayGroups'
 import { registerUnhandledExternalDrop } from '../../shared/ui/drop/externalFileDrop'
+
+config.global.mocks.$t = (key: string) => key
 
 const platform = vi.hoisted(() => ({
   dragDropHandler: null as ((event: { payload: unknown }) => void) | null,
@@ -25,6 +28,14 @@ vi.mock('@tauri-apps/api/window', () => ({
 
 function emitPlatformDragDrop(payload: unknown): void {
   platform.dragDropHandler?.({ payload })
+}
+
+/** 从行上按下、拖到 `to`，做完 `during` 再松手。 */
+async function drag(row: Element, [clientX, clientY]: [number, number], during?: () => unknown): Promise<void> {
+  row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 110 }))
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY }))
+  await during?.()
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX, clientY }))
 }
 
 function menuLabels(): string[] {
@@ -158,7 +169,7 @@ describe('OcTree commands', () => {
             label: 'Root',
             tail: [
               'Metadata',
-              { key: 'duplicate', title: 'Duplicate', icon: 'mdiContentCopy' },
+              { key: 'duplicate', title: 'Duplicate', icon: 'mdiNumeric2BoxMultipleOutline' },
               { key: 'delete', title: 'Delete', icon: 'mdiTrashCanOutline', disabled: true, disabledReason: 'Protected' },
             ],
           }]],
@@ -373,19 +384,111 @@ describe('OcTree commands', () => {
       toJSON: () => ({}),
     })
 
-    await draggedRow.trigger('mousedown', { button: 0, clientX: 10, clientY: 110 })
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 12, clientY: 111 }))
-    window.dispatchEvent(new MouseEvent('mouseup'))
+    await drag(draggedRow.element, [12, 111])
     expect(wrapper.emitted('move')).toBeUndefined()
 
-    await draggedRow.trigger('mousedown', { button: 0, clientX: 10, clientY: 110 })
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, clientY: 105 }))
-    await wrapper.vm.$nextTick()
-    window.dispatchEvent(new MouseEvent('mouseup'))
+    // 中途失焦或按 Esc 都不算放下，Esc 也不传给外面。
+    await drag(draggedRow.element, [20, 105], () => window.dispatchEvent(new Event('blur')))
+    const outerEscape = vi.fn()
+    document.addEventListener('keydown', outerEscape)
+    await drag(draggedRow.element, [20, 105], () =>
+      draggedRow.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    document.removeEventListener('keydown', outerEscape)
+    expect(outerEscape).not.toHaveBeenCalled()
+    expect(wrapper.emitted('move')).toBeUndefined()
 
+    await drag(draggedRow.element, [20, 105])
     expect(wrapper.emitted('move')).toEqual([[
-      { key: 'dragged', targetKey: 'target', position: 'before' },
+      { keys: ['dragged', 'other'], targetKey: 'target', position: 'before' },
     ]])
+    wrapper.unmount()
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  it('ignores the rows of another tree', async () => {
+    const data = createData({ roots: ['shared'], items: [['shared', { label: 'Shared', draggable: true }]] })
+    const source = mount(OcTree, { attachTo: document.body, props: { data } })
+    const other = mount(OcTree, { attachTo: document.body, props: { data } })
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true, value: () => other.get('[data-oc-tree-key="shared"]').element,
+    })
+    await drag(source.get('.oc-tree__row').element, [40, 40])
+    expect(source.emitted('move')).toBeUndefined()
+    source.unmount()
+    other.unmount()
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  it('keeps the line for a moment after release, drawing it back to where the drag began when nothing was dropped', async () => {
+    document.documentElement.style.setProperty('--oc-duration-layout', '60ms')
+    const wrapper = mount(OcTree, {
+      attachTo: document.body,
+      props: { data: createData({ items: [['root', { label: 'Root', draggable: true }]] }), dropRule: () => null },
+    })
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.body })
+    await drag(wrapper.get('.oc-tree__row').element, [300, 110])
+    await wrapper.vm.$nextTick()
+    const head = () => document.body.querySelector('.oc-tree-drag__head')?.getAttribute('transform')
+    const released = Number(head()!.match(/translate\(([\d.]+)/)![1])
+    expect(document.body.querySelector('.oc-tree-drag.is-closing')).not.toBeNull()
+    await vi.waitFor(() => expect(Number(head()!.match(/translate\(([\d.]+)/)![1])).toBeLessThan(released), { interval: 5 })
+    await vi.waitFor(() => expect(head()).toBeUndefined())
+    wrapper.unmount()
+    document.documentElement.style.removeProperty('--oc-duration-layout')
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  it('says what a drop will do, lands where the rule puts it and refuses what it refuses', async () => {
+    const dropRule = vi.fn<OcNodeDropRule>(({ targetKey }) => targetKey === 'file'
+      ? { label: 'Into folder', landing: { targetKey: 'folder', position: 'inside' } }
+      : { denied: 'Not a folder' })
+    const wrapper = mount(OcTree, {
+      attachTo: document.body,
+      props: {
+        dropRule,
+        data: createData({
+          roots: ['dragged', 'folder', 'file'],
+          items: [
+            ['dragged', { label: 'Dragged', draggable: true }], ['folder', { label: 'Folder' }], ['file', { label: 'File' }],
+          ],
+        }),
+      },
+    })
+    const node = (key: string) => wrapper.get(`[data-oc-tree-key="${key}"]`)
+    const ghost = () => document.body.querySelector('.oc-tree-drag')
+    const label = () => document.body.querySelector('.oc-tree-drag__label')?.textContent?.trim()
+    let hovered: string | null = 'file'
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => hovered ? node(hovered).element : document.body })
+
+    await drag(node('dragged').get('.oc-tree__row').element, [40, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('Into folder')
+      expect(node('folder').classes()).toContain('is-drop-inside')
+      expect(node('file').classes()).not.toContain('is-drop-inside')
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 41, clientY: 41 }))
+      expect(dropRule).toHaveBeenCalledTimes(1)
+    })
+    expect(wrapper.emitted('move')).toEqual([[{ keys: ['dragged'], targetKey: 'folder', position: 'inside' }]])
+    await wrapper.vm.$nextTick()
+    expect(ghost()).toBeNull()
+
+    hovered = 'folder'
+    await drag(node('dragged').get('.oc-tree__row').element, [40, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(ghost()?.classList).toContain('is-denied')
+      expect(label()).toBe('Not a folder')
+      dragHintsVisible.value = false
+      await wrapper.vm.$nextTick()
+      expect(label()).toBeUndefined()
+      dragHintsVisible.value = true
+    })
+    // 拖出自己的树，规则没机会说理由，用默认的那句。
+    hovered = null
+    await drag(node('dragged').get('.oc-tree__row').element, [40, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('app.menu.dropDenied')
+    })
+    expect(wrapper.emitted('move')).toHaveLength(1)
     wrapper.unmount()
     Reflect.deleteProperty(document, 'elementFromPoint')
   })

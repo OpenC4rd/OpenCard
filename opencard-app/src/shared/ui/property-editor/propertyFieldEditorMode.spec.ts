@@ -79,19 +79,19 @@ describe('property field editor modes', () => {
     const modes = usePropertyFieldEditorModes()
     const field = { title: 'Value', fieldType: 'string' as const }
 
-    expect(modes.resolve({ identity: 'off', definition: field, value: 'x', allowRawStringEditor: false }).switchTarget)
+    expect(modes.resolve({ identity: 'off', definition: field, value: 'x', disallowRawStringEditor: true }).switchTarget)
       .toBeNull()
     expect(modes.resolve({
       identity: 'on',
-      definition: { ...field, allowRawStringEditor: true },
+      definition: { ...field, disallowRawStringEditor: false },
       value: 'x',
-      allowRawStringEditor: false,
+      disallowRawStringEditor: true,
     }).switchTarget).toBe('raw-string')
     expect(modes.resolve({
       identity: 'field-off',
-      definition: { ...field, allowRawStringEditor: false },
+      definition: { ...field, disallowRawStringEditor: true },
       value: 'x',
-      allowRawStringEditor: true,
+      disallowRawStringEditor: false,
     }).switchTarget).toBeNull()
   })
 

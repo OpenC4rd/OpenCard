@@ -62,6 +62,7 @@ it.each([false, true])('starts separate tutorials for a repository initially ini
     navigation.selectSpace('collaboration')
     if (!initialized) {
       await vi.waitFor(() => expect(tutorial.session.value?.tutorialId).toBe('initializeVersionControl'))
+      expect(tutorial.completeStep('initializeVersionControl', 'overview')).toBe(true)
       await wrapper.get('[data-oc-tutorial="collaboration.initialize"]').trigger('click')
       await vi.waitFor(() => expect(git.initializeRepository).toHaveBeenCalledTimes(1))
       expect(tutorial.session.value?.step.id).toBe('initialize')
@@ -69,7 +70,7 @@ it.each([false, true])('starts separate tutorials for a repository initially ini
       git.inspectRepository.mockResolvedValue(ok({ initialized: true }))
       await wrapper.get('[data-oc-tutorial="collaboration.initialize"]').trigger('click')
     }
-    await vi.waitFor(() => expect(tutorial.session.value?.step.id).toBe('sidebar'))
+    await vi.waitFor(() => expect(tutorial.session.value?.step.id).toBe('overview'))
     expect(tutorial.session.value?.tutorialId).toBe('versionControl')
     expect(settings.settings.value.tutorials.seen.includes('initializeVersionControl')).toBe(!initialized)
     projectPath.value = 'D:/Cards/other'

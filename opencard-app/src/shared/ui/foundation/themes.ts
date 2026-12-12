@@ -91,7 +91,7 @@ export const OC_SHARED_THEME_TOKENS = {
   '--oc-welcome-cover-tile-emphasis-scale': '1.18',
   '--oc-welcome-cover-wall-duration': '240s',
   '--oc-z-shell-floating-control': '10',
-  '--oc-z-shell-resize-preview': '20',
+  '--oc-z-drag-preview': '20',
   '--oc-z-popover': '100',
   '--oc-z-file-drop': '200',
   '--oc-z-tooltip': '2000',

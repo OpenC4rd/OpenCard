@@ -1,7 +1,8 @@
 import { effectScope, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createExportProfile, type ExportProfile } from '../../workspace/model/projectExportProfile'
-import { useExportSpace, type ExportSpaceOptions } from './useExportSpace'
+import { fileSystemService } from '../../workspace/services/fileSystemService'
+import { createProjectExportStorage, useExportSpace, type ExportSpaceOptions } from './useExportSpace'
 
 vi.mock('../../notifications/titlebarNotices', () => ({ notifyAppError: vi.fn() }))
 
@@ -49,7 +50,7 @@ describe('useExportSpace', () => {
     await space.save()
     expect(space.editing.value).toBe(false)
     expect(options.saveProfile).toHaveBeenCalledTimes(1)
-    expect(options.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'A' }), 'First')
+    expect(options.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ id: profile.id, name: 'A' }))
   })
 
   it('restores the profile on cancel and when switching away', async () => {
@@ -66,18 +67,35 @@ describe('useExportSpace', () => {
 
     space.beginEdit()
     space.update({ ...first, name: 'Draft' })
-    space.select(second.name)
-    expect(space.profiles.value.find(profile => profile.name === first.name)?.name).toBe('First')
+    space.select(second.id)
+    // 换走之后才到的修改不算数。
+    space.update({ ...first, name: 'Late' })
+    expect(space.profiles.value.find(profile => profile.id === first.id)?.name).toBe('First')
     expect(options.saveProfile).not.toHaveBeenCalled()
   })
 
-  it('refuses to save an empty, illegal or duplicate profile name', async () => {
+  it('keeps profiles apart while a name passes through another one', async () => {
+    const first = createExportProfile('A')
+    const second = createExportProfile('AB')
+    const { space, options } = createSpace([first, second])
+    await space.load()
+    space.select(second.id)
+    space.beginEdit()
+
+    for (const name of ['A', 'A/C: 打印']) space.update({ ...space.activeProfile.value!, name })
+    await space.save()
+
+    expect(space.profiles.value).toEqual([first, { ...second, name: 'A/C: 打印' }])
+    expect(options.saveProfile).toHaveBeenCalledWith({ ...second, name: 'A/C: 打印' })
+  })
+
+  it('refuses to save an empty profile name', async () => {
     const first = createExportProfile('First')
     const { space, options } = createSpace([first, createExportProfile('Second')])
     await space.load()
     space.beginEdit()
 
-    for (const name of ['', 'a/b', 'Second']) {
+    for (const name of ['', '  ']) {
       space.update({ ...first, name })
       await space.save()
       expect(space.issues.value).toEqual([{ code: 'invalid-profile-name' }])
@@ -121,14 +139,15 @@ describe('useExportSpace', () => {
     expect(space.editing.value).toBe(false)
     expect(options.saveProfile).toHaveBeenCalledWith(created)
 
-    space.duplicate(created.name)
+    space.duplicate(created.id)
     const copy = space.activeProfile.value!
     expect(copy).toMatchObject({ name: 'New 2' })
+    expect(copy.id).not.toBe(created.id)
     expect(options.saveProfile).toHaveBeenLastCalledWith(copy)
 
-    space.remove(copy.name)
-    expect(options.deleteProfile).toHaveBeenCalledWith(copy.name)
-    expect(space.activeProfile.value?.name).toBe(created.name)
+    space.remove(copy.id)
+    expect(options.deleteProfile).toHaveBeenCalledWith(copy.id)
+    expect(space.activeProfile.value?.id).toBe(created.id)
   })
 
   it('exports the draft without saving it', async () => {
@@ -154,5 +173,28 @@ describe('useExportSpace', () => {
     expect(await space.submit()).toBe(false)
     expect(space.issues.value).toEqual([{ code: 'paper-too-small' }])
     expect(options.run).not.toHaveBeenCalled()
+  })
+})
+
+describe('createProjectExportStorage', () => {
+  it('keeps the file when a profile is renamed and falls back to the file name for the profile name', async () => {
+    const files = new Map([['/p/.opencard/exports/uno.json', JSON.stringify({ documents: ['a.ocdocument'] })]])
+    vi.spyOn(fileSystemService, 'fileExists').mockResolvedValue(true)
+    vi.spyOn(fileSystemService, 'createDirectory').mockResolvedValue(undefined)
+    vi.spyOn(fileSystemService, 'readFile').mockImplementation(async path => files.get(path)!)
+    vi.spyOn(fileSystemService, 'writeFile').mockImplementation(async (path, content) => { files.set(path, content) })
+    vi.spyOn(fileSystemService, 'readDirectory').mockImplementation(async () => [...files.keys()]
+      .map(path => ({ name: path.split('/').pop()!, isFile: true, isDirectory: false, isSymlink: false })))
+    const storage = createProjectExportStorage({
+      resolveProjectInternalPath: (path: string) => `/p/.opencard/${path}`,
+    } as unknown as Parameters<typeof createProjectExportStorage>[0])
+
+    const [profile] = await storage.listProfiles()
+    expect(profile).toMatchObject({ id: 'uno', name: 'uno' })
+    await storage.saveProfile({ ...profile!, name: 'Uno' })
+
+    expect([...files.keys()]).toEqual(['/p/.opencard/exports/uno.json'])
+    expect(await storage.listProfiles()).toEqual([{ ...profile, name: 'Uno' }])
+    vi.restoreAllMocks()
   })
 })

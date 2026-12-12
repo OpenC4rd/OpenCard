@@ -332,6 +332,11 @@ const stateClasses = computed(() => ({
   min-width: 0;
 }
 
+/* 禁用时文字仍可悬停：被省略的全文要看得到。 */
+.oc-button:disabled .oc-button__label {
+  pointer-events: auto;
+}
+
 /* Label */
 .oc-button__label {
   min-width: 0;
