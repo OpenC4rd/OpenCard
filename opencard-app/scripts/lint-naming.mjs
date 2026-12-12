@@ -48,6 +48,7 @@ function walk(path) {
     const fullPath = join(path, entry)
     const stat = statSync(fullPath)
     if (stat.isDirectory()) {
+      if (entry.endsWith('.icon')) continue // Icon Composer 图标包，目录名由工具决定
       inspectDirectory(fullPath)
       walk(fullPath)
     } else {
