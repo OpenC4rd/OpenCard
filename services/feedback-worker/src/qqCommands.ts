@@ -19,14 +19,15 @@ export const QQ_TIPS = [
 
 const HELP = [
   '可用指令：',
-  '/feature：提交功能请求',
-  '/bug：反馈 bug',
+  '/feature：提交功能请求（仅私聊）',
+  '/bug：反馈 bug（仅私聊）',
   '/download：获取下载链接',
   '/tip：随机一条使用小贴士',
   '/help：查看本说明',
   '不带指令直接发文字，也会作为建议提交。',
 ].join('\n')
 
+const GROUP_NOT_ALLOWED = '功能请求和 bug 反馈请私聊我提交，群里不支持。'
 const DOWNLOAD = '下载 OpenCard：https://github.com/OpenC4rd/OpenCard/releases/latest'
 const ASK_FEATURE = '好的，直接回复你的想法吧（5 分钟内有效）。'
 const ASK_BUG = '请描述遇到的问题（5 分钟内有效）。'
@@ -45,7 +46,11 @@ function submitFeature(content: string): QqAction {
 }
 
 /** Pure decision for one cleaned message and the sender's unexpired pending state. */
-export function decideQqAction(content: string, pending: QqPending | null, random = Math.random): QqAction {
+export function decideQqAction(
+  content: string,
+  pending: QqPending | null,
+  { source = 'c2c', random = Math.random }: { source?: 'group' | 'c2c'; random?: () => number } = {},
+): QqAction {
   if (content.startsWith('/')) {
     const match = /^\/(\S+)\s*([\s\S]*)$/.exec(content)
     const name = match?.[1]?.toLowerCase()
@@ -53,6 +58,7 @@ export function decideQqAction(content: string, pending: QqPending | null, rando
     if (name === 'help') return { reply: HELP }
     if (name === 'download') return { reply: DOWNLOAD }
     if (name === 'tip') return { reply: QQ_TIPS[Math.floor(random() * QQ_TIPS.length)]! }
+    if ((name === 'feature' || name === 'bug') && source === 'group') return { reply: GROUP_NOT_ALLOWED }
     if (name === 'feature') {
       return text ? submitFeature(text) : { reply: ASK_FEATURE, pending: { kind: 'feature', draft: '' } }
     }
