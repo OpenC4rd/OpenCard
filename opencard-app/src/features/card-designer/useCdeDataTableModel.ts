@@ -11,11 +11,14 @@ import { findInheritedSource, isInstanceBlockFieldOverridable, resolveInstanceLa
 import type { CardPropertyFieldDefinition } from '../card-properties/cardPropertyFieldDefinitions'
 import { resolveCardPropertyFields } from '../card-properties/cardPropertyFieldDefinitions'
 import { isPropertyRemovable } from '../../shared/ui/property-editor/propertyRemovability'
+import { plainDisplayName, type DisplayName } from '../workspace/model/projectDictionary'
 
 export type CdeDataTableColumn = {
   key: string
   kind: 'blueprint' | 'instance'
   title: string
+  /** 重命名从原始名称开始，标题是翻译后的显示名。 */
+  renameValue?: string
   exported: boolean
 }
 
@@ -79,6 +82,7 @@ type UseCdeDataTableModelOptions = {
   faceTitle: (faceKey: CardFaceKey) => string
   translate: (messageKey: string) => string
   hasMessage: (messageKey: string) => boolean
+  displayName?: DisplayName
 }
 
 function hasOwn(record: object, fieldKey: string): boolean {
@@ -95,7 +99,8 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
       ...instances.map(instance => ({
         key: instance.id,
         kind: 'instance' as const,
-        title: instance.name?.trim() || instance.id,
+        title: (options.displayName ?? plainDisplayName)(instance.name?.trim() || instance.id).text,
+        renameValue: instance.name?.trim() || instance.id,
         exported: selected.has(instance.id),
       })),
     ]
@@ -151,7 +156,7 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
     function visit(block: CardBlock, depth: number): void {
       rows.push({
         key: block.id,
-        title: getBlockProperty<string>(block, 'name')?.trim() || block.id,
+        title: (options.displayName ?? plainDisplayName)(getBlockProperty<string>(block, 'name')?.trim() || block.id).text,
         type: block.type,
         depth,
         fields: projectFieldCatalog(document, block),
@@ -177,6 +182,7 @@ export function useCdeDataTableModel(options: UseCdeDataTableModelOptions) {
     }
 
     const definitions = resolveCardPropertyFields(definitionRecord, {
+      displayName: options.displayName,
       translate: options.translate,
       hasMessage: options.hasMessage,
     })

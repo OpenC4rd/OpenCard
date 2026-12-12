@@ -17,6 +17,7 @@ import type {
   RenderReadyCardFace,
 } from '../card-rendering/render.types'
 import { getEditorResourceRelativePath } from '../editor-runtime/services/editorResource'
+import { plainDisplayName, type DisplayName } from '../workspace/model/projectDictionary'
 
 type ViewportCardInfoItem = {
   key: string
@@ -37,6 +38,7 @@ type UseCdeViewportCardInfoOptions = {
   fileName: Readonly<Ref<string | undefined>>
   blueprintCardId: string
   translate: (messageKey: string, parameters?: Record<string, unknown>) => string
+  displayName?: DisplayName
 }
 
 export function useCdeViewportCardInfo(options: UseCdeViewportCardInfoOptions) {
@@ -82,7 +84,7 @@ export function useCdeViewportCardInfo(options: UseCdeViewportCardInfoOptions) {
       items.push({
         key: 'instance',
         value: options.translate('cardDesigner.info.instancePosition', {
-          name: options.selectedCard.value.name || options.selectedCard.value.id,
+          name: (options.displayName ?? plainDisplayName)(options.selectedCard.value.name || options.selectedCard.value.id).text,
           index: instanceIndex,
           total: document?.instances.length ?? 0,
         }),

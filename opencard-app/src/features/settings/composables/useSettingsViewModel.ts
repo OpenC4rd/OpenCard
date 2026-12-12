@@ -143,6 +143,10 @@ export function useSettingsViewModel(
               suffix: options.translate('settings.values.messages', ' messages'),
             }, settings.shell.titleBarNoticeHistoryLimit,
             options.translate('settings.descriptions.titleBarNoticeHistoryLimit', 'How many the title bar keeps.')),
+            fieldItem('shell.dragHints', {
+              title: options.translate('settings.fields.dragHints', 'Drag hints'), fieldType: 'boolean',
+            }, settings.shell.dragHints,
+            options.translate('settings.descriptions.dragHints', 'Says what dropping will do, or why it is not allowed.')),
           ], {
             icon: 'mdiRulerSquare',
             actions: [

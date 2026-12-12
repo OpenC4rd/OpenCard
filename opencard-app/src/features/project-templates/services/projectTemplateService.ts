@@ -382,11 +382,7 @@ export class ProjectTemplateService {
       request.parentPath,
       `.${projectName}.opencard-create-${this.createId()}`,
     )
-    const templateEntries = resolveTemplateEntries(request.template)
-    const selectedEntry = normalizeRelativePath(request.entry ?? request.template.entry ?? '')
-    if (selectedEntry && !templateEntries.includes(selectedEntry)) {
-      throw new TemplateServiceError('entry-not-found', 'Selected template entry is not available')
-    }
+    const selectedEntry = normalizeRelativePath(request.template.entry ?? '')
 
     try {
       await this.fs.createDirectory(temporaryPath)

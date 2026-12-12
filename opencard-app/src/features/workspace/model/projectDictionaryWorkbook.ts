@@ -13,6 +13,20 @@ const BASE_COLUMN = 2
 
 type ExcelJsModule = typeof import('exceljs')
 
+/** Lives in the hidden first row: users never see it, agents reading the sheet do. Import ignores this cell. */
+const AGENT_GUIDE = [
+  'This is an OpenCard dictionary table that can be imported back into OpenCard.',
+  'Row 1 is a hidden identity row and must not be edited.',
+  'Column A holds the record keys, column B ($base) holds the base text, and every column to its right is one language.',
+  'To change an existing record, edit its cells directly.',
+  'A key is the identity of a record, so renaming a key adds a new record.',
+  'To add a record, start a new row below the last one, write a new key in column A, then fill in the texts.',
+  'A key may contain letters, digits, underscores, dots and hyphens, must not start with a digit, and must be unique ignoring case.',
+  'To add a language, add a new column at the far right and write the language key (for example en_US or zh-CN) in row 2.',
+  'A language cell that is empty, or contains =$B<row>, falls back to the base text.',
+  'No other formulas are supported. Importing never deletes records or languages.',
+].join('\n')
+
 type ProjectDictionaryWorkbookLabels = {
   key: string
   base: string
@@ -45,7 +59,7 @@ export async function exportProjectDictionaryWorkbook(
   worksheet.getColumn(1).width = 28
   worksheet.getColumn(BASE_COLUMN).width = 32
   worksheet.getRow(1).hidden = true
-  setCell(worksheet, 1, 1, 'recordKey')
+  setCell(worksheet, 1, 1, AGENT_GUIDE)
   setCell(worksheet, 1, BASE_COLUMN, '$base')
   setCell(worksheet, 2, 1, labels.key)
   setCell(worksheet, 2, BASE_COLUMN, labels.base)

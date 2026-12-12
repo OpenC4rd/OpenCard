@@ -1,7 +1,6 @@
 import { computed, readonly, shallowRef, shallowReactive, markRaw, type Ref } from 'vue'
 import { projectChangePaths, type ProjectFileChange } from '../model/projectFileChange'
 import { taskScheduler } from '../../../utils/taskScheduler'
-import { prepareProjectIconEntries } from './projectIndexWorker'
 import { affectsIconSets, loadProjectIconRegistry } from './projectIconUnits'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { fileSystemService } from './fileSystemService'
@@ -12,6 +11,7 @@ import { NetworkResourceManager } from '../../network-resources/store/networkRes
 import { isRemoteResourceAllowed } from '../../editor-runtime/services/editorResource'
 import { parseProjectMetadataText, toProjectInformation, PROJECT_PROFILE_FILE_NAME, type ProjectProfile } from '../model/projectMetadata'
 import { parseProjectDictionaryText, resolveProjectDictionary, PROJECT_DICTIONARY_FILE_NAME, type ProjectDictionary } from '../model/projectDictionary'
+import { interfaceLanguage } from '../../../shared/model/interfaceLanguage'
 import { resolveAppCachePath, APP_CACHE_SNAPSHOTS_DIRECTORY_NAME } from '../../../shared/storage/appStoragePaths'
 import { unpackResourcePackage, markResourcePackagesUsed } from './resourcePackageArchive'
 import { reportAppError } from '../../logging/appErrorCatalog'
@@ -26,8 +26,9 @@ import { convertFileSrc } from '@tauri-apps/api/core'
 import type { ProjectFontRegistry, ProjectFontRegistryDocument } from '../model/projectFontRegistry'
 import { buildProjectFontRegistry, parseProjectFontRegistryText } from '../model/projectFontRegistry'
 import type { ProjectIconRegistryDocument } from '../model/projectIconRegistry'
-import type { ProjectIconCatalog, ProjectIconCatalogEntry, ProjectIconDimensionReader, ProjectIconSeriesRuntime } from './projectIconCatalog'
-import { buildProjectIconCatalog, EMPTY_PROJECT_ICON_CATALOG } from './projectIconCatalog'
+import type { ProjectIconCatalog, ProjectIconDimensionReader } from './projectIconCatalog'
+import { EMPTY_PROJECT_ICON_CATALOG, localizeProjectIconCatalog } from './projectIconCatalog'
+import { buildScopeIconCatalog } from './projectScopeIconCatalog'
 import type { FileSystemService } from './fileSystemService'
 import { readResourcePackageArchive, type ResourcePackageArchive } from './resourcePackageArchive'
 import { resolveProjectCover } from './projectCoverService'
@@ -292,42 +293,6 @@ async function readCustomBlockSources(fs: EnvironmentFs, root: string, registry:
     } catch { /* Report unavailable sources at their reference. */ }
   })))
   return result
-}
-
-async function buildScopeIconCatalog(
-  root: string,
-  projectRoot: string,
-  icons: ProjectIconRegistryDocument,
-  assetSrc: (path: string) => string = convertFileSrc,
-  readDimensions?: ProjectIconDimensionReader,
-): Promise<ProjectIconCatalog> {
-  const series = icons.iconSeries ?? []
-  if (series.length === 0) return EMPTY_PROJECT_ICON_CATALOG
-  const resolve = (source: string) => {
-    const resolved = resolveResourcePath({ scopeRootPath: root, projectRootPath: projectRoot, reference: source })
-    return resolved.ok ? assetSrc(resolved.value) : ''
-  }
-  if (series.reduce((count, item) => count + item.icons.length, 0) <= 256) {
-    return markRaw(buildProjectIconCatalog(series, resolve, readDimensions))
-  }
-  function* rows() {
-    for (const item of series) for (const icon of item.icons) yield { ...icon, seriesKey: item.key }
-  }
-  const prepared = await prepareProjectIconEntries(rows())
-  const entries: ProjectIconCatalogEntry[] = []
-  const runtimeSeries: ProjectIconSeriesRuntime[] = []
-  const seriesByKey = new Map<string, ProjectIconSeriesRuntime>()
-  const entriesByIdentity = new Map<string, ProjectIconCatalogEntry>()
-  await taskScheduler.forEach(series, item => {
-    const value = { name: item.name, key: item.key }
-    runtimeSeries.push(value); seriesByKey.set(item.key.toLowerCase(), value)
-  })
-  await taskScheduler.forEach(prepared, row => {
-    const { identity, ...icon } = row
-    const entry: ProjectIconCatalogEntry = { ...icon, get src() { return resolve(icon.source) }, ...(readDimensions ? { readDimensions } : {}) }
-    entries.push(entry); entriesByIdentity.set(identity!, entry)
-  })
-  return markRaw({ series: runtimeSeries, entries, seriesByKey, entriesByIdentity })
 }
 
 export async function loadProjectResourceEnvironment(options: {
@@ -672,13 +637,14 @@ export async function createResourceEnvironment(folder: string, options: {
       if (!pendingResources.size && !changed.size) break
     }
   }
+  const dictionary = computed(() => state.value.dictionary ? resolveProjectDictionary(state.value.dictionary, interfaceLanguage.value).values : null)
   const renderEnvironment = computed<CardRenderEnvironment>(() => ({
     project: state.value.profile ? toProjectInformation(state.value.profile) : null,
-    dictionary: state.value.dictionary ? resolveProjectDictionary(state.value.dictionary).values : null,
+    dictionary: dictionary.value,
     remoteResourcePolicy: state.value.profile?.remoteResources,
     resolveRemoteResource: url => { if (closed) return null; resources ??= network.forProject(options.cacheIdentity ?? root, url => isRemoteResourceAllowed(url, state.value.profile?.remoteResources)); const cached = resources.get(url); return cached ? convertFileSrc(cached.path) : null },
     remoteResourceStatus: url => closed ? 'blocked' : resources?.status(url) ?? 'pending',
-    projectIconCatalog: state.value.iconCatalog,
+    projectIconCatalog: localizeProjectIconCatalog(state.value.iconCatalog, dictionary.value),
     resolveIconDimensions: entry => closed ? undefined : dimensions.read(entry),
     resolveFontFamily: text => resolveProjectEnvironmentFontFamily(text, state.value),
     projectResourceEnvironment: state.value,

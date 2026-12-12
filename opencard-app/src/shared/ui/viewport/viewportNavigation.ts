@@ -93,6 +93,8 @@ export interface ViewportKeyActions {
 
 /** 预览画布的按键：+/- 缩放、0 复位、方向键平移。认得的键会被消费并返回 true。 */
 export function handleViewportKey(event: KeyboardEvent, actions: ViewportKeyActions): boolean {
+  // 工具条里的文本框也在画布内：在那里打字不该缩放或平移。
+  if (event.target instanceof HTMLInputElement) return false
   const step = VIEWPORT_KEYBOARD_PAN_STEP
   if (event.key === '+' || event.key === '=') actions.zoomBy(VIEWPORT_ZOOM_STEP)
   else if (event.key === '-') actions.zoomBy(1 / VIEWPORT_ZOOM_STEP)

@@ -5,34 +5,13 @@
       :default-open-path="iconDirectory" :import-busy="importBusy"
       :project-icon-catalog="projectStore.projectIconCatalog.value"
       @update:series="updateIconSeries" @key-conflicts="updateKeyConflicts"
-      @remove-series="openSeriesRemovalDialog"
+      @remove-series="removeSeries"
       :leading-actions="collectionActions" @leading-action="onCollectionAction"
       @add-icons="openAddIconsDialog" />
 
     <ProjectRegistryRepairEditor v-else :model-value="editorState.draftContent ?? ''" :theme-id="themeId"
       :theme-overrides="themeOverrides" :heading="t('iconRegistry.invalid')" :description="t('iconRegistry.repairDescription')"
       @update:model-value="updateRawSource" @save="save" />
-
-    <OcDialog :open="Boolean(pendingRemovalSeries)" :title="t('projectConfig.icons.removeSeriesTitle')"
-      size="sm" close-on-backdrop :dismissible="!cleanupBusy" @request-close="closeSeriesRemovalDialog">
-      <OcText>{{ t('projectConfig.icons.removeSeriesDescription', { name: pendingRemovalSeries?.name ?? '' }) }}</OcText>
-      <OcCheckbox v-if="orphanedRemovalSources.length" v-model:checked="cleanupOrphanedFiles">
-        {{ t('projectConfig.icons.cleanupOrphanedFiles', { count: orphanedRemovalSources.length }) }}
-      </OcCheckbox>
-      <OcText v-if="sharedRemovalSourceCount" tone="muted" size="sm">
-        {{ t('projectConfig.icons.sharedFilesPreserved', { count: sharedRemovalSourceCount }) }}
-      </OcText>
-      <OcText tone="muted" size="sm">{{ t('projectConfig.icons.removeSeriesUndoHint') }}</OcText>
-      <OcText v-if="cleanupError" tone="danger" size="sm" role="alert">{{ cleanupError }}</OcText>
-      <template #footer>
-        <OcButton :disabled="cleanupBusy" @click="closeSeriesRemovalDialog">
-          {{ t('projectConfig.icons.cancel') }}
-        </OcButton>
-        <OcButton variant="solid" :disabled="cleanupBusy" @click="confirmSeriesRemoval">
-          {{ t('projectConfig.icons.removeSeriesConfirm') }}
-        </OcButton>
-      </template>
-    </OcDialog>
 
     <ProjectIconRegistrationDialog :open="registrationDialogOpen" :series="document?.iconSeries"
       :target-series="registrationTargetSeries" :default-open-path="iconDirectory"
@@ -73,12 +52,6 @@ import {
 import { PROJECT_INTERNAL_DIRECTORY_NAME } from '../../features/workspace/model/projectStructure'
 import { useProjectStore } from '../../features/workspace/store/projectStore'
 import { fileSystemService } from '../../features/workspace/services/fileSystemService'
-import { stageProjectAssetFiles } from '../../features/workspace/services/projectAssetFileHistory'
-import { resolveResourcePath } from '../../features/workspace/model/scopedResourcePath'
-import OcButton from '../base/OcButton.vue'
-import OcCheckbox from '../base/OcCheckbox.vue'
-import OcText from '../base/OcText.vue'
-import OcDialog from '../standard/OcDialog.vue'
 import { toKeySlug } from '../../shared/model/keySlug'
 import { inspectProjectIconFile, PIXEL_ART_SHORT_SIDE } from '../../features/workspace/services/projectIconFileFacts'
 import { mapWithConcurrency } from '../../shared/async/mapWithConcurrency'
@@ -89,6 +62,7 @@ import ProjectIconRegistrationDialog, {
 import ProjectIconRegistryWorkbench from './ProjectIconRegistryWorkbench.vue'
 import ProjectRegistryEditorShell from './ProjectRegistryEditorShell.vue'
 import ProjectRegistryRepairEditor from './ProjectRegistryRepairEditor.vue'
+import { useProjectAssetRemoval } from './useProjectAssetRemoval'
 
 const props = defineProps<EditorProps>()
 const editorState = computed(() => props.session.state)
@@ -100,10 +74,6 @@ const document = ref<ProjectIconRegistryDocument | null>(null)
 const registrationDialogOpen = ref(false)
 /** 打开注册对话框时选定的追加目标；为空表示这次是新建图标集。 */
 const registrationTargetSeries = ref<ProjectIconSeries | undefined>(undefined)
-const pendingRemovalSeriesKey = ref<string>()
-const cleanupOrphanedFiles = ref(true)
-const cleanupBusy = ref(false)
-const cleanupError = ref('')
 const keyConflicts = ref<readonly ProjectIconKeyConflict[]>([])
 const workbenchRef = ref<InstanceType<typeof ProjectIconRegistryWorkbench> | null>(null)
 const { tasks, setTask, removeTask } = useShellProgressTasks()
@@ -132,28 +102,12 @@ const projectDirectory = computed(() => {
     : normalized
 })
 const iconDirectory = computed(() => `${projectDirectory.value}/${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_ICON_DIRECTORY}`)
-const pendingRemovalSeries = computed(() => document.value?.iconSeries?.find(series => (
-  series.key === pendingRemovalSeriesKey.value
-)) ?? null)
-/**
- * Files the removal would orphan: they live in the managed icon folder and no remaining set refers to
- * them. A file another set still points at is never touched, so a hand-written shared reference is safe.
- */
-const orphanedRemovalSources = computed(() => {
-  const series = pendingRemovalSeries.value
-  if (!series) return []
-  const remainingSources = new Set((document.value?.iconSeries ?? [])
-    .filter(candidate => candidate.key !== series.key)
-    .flatMap(candidate => projectIconSources(candidate).map(source => source.toLocaleLowerCase())))
-  const managedPrefix = `${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_ICON_DIRECTORY}/`.toLocaleLowerCase()
-  return [...new Set(projectIconSources(series))]
-    .filter(source => source.toLocaleLowerCase().startsWith(managedPrefix))
-    .filter(source => !remainingSources.has(source.toLocaleLowerCase()))
+const assetRemoval = useProjectAssetRemoval({
+  projectRoot: () => projectDirectory.value,
+  managedDirectory: `${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_ICON_DIRECTORY}`,
+  label: 'icon',
+  failureMessage: message => t('app.notifications.assetRemovalFailed', { message }),
 })
-const sharedRemovalSourceCount = computed(() => (
-  new Set(pendingRemovalSeries.value ? projectIconSources(pendingRemovalSeries.value) : []).size
-  - orphanedRemovalSources.value.length
-))
 const issueSnapshot = computed<EditorIssueSnapshot>(() => ({
   scopeKey: 'project-icon-registry',
   scopeOrder: ['project-icon-registry'],
@@ -214,8 +168,8 @@ function commit(next: ProjectIconRegistryDocument, history?: ContentHistoryOpera
 function updateIconSeries(
   iconSeries: ProjectIconSeries[],
   history?: ContentHistoryOperationMeta,
-): void {
-  commit(iconSeries.length > 0 ? { iconSeries } : {}, history)
+): boolean {
+  return commit(iconSeries.length > 0 ? { iconSeries } : {}, history)
 }
 
 let mounted = true
@@ -305,59 +259,15 @@ async function runIconImportTask<T>(options: {
   }
 }
 
-function openSeriesRemovalDialog(seriesKey: string): void {
-  if (!document.value?.iconSeries?.some(series => series.key === seriesKey)) return
-  pendingRemovalSeriesKey.value = seriesKey
-  cleanupOrphanedFiles.value = true
-  cleanupError.value = ''
-}
-
-function closeSeriesRemovalDialog(): void {
-  if (cleanupBusy.value) return
-  pendingRemovalSeriesKey.value = undefined
-  cleanupError.value = ''
-}
-
-/**
- * Drops a set from the registry, optionally moving its now-unused files to app storage so the whole
- * removal can be undone from history. Files another set still references are always kept.
- */
-async function confirmSeriesRemoval(): Promise<void> {
-  const series = pendingRemovalSeries.value
-  if (!series || cleanupBusy.value || !document.value) return
-  cleanupBusy.value = true
-  cleanupError.value = ''
-  let stagedFiles: Awaited<ReturnType<typeof stageProjectAssetFiles>> | undefined
-  try {
-    if (cleanupOrphanedFiles.value && orphanedRemovalSources.value.length) {
-      const paths = orphanedRemovalSources.value.map(source => {
-        const resolved = resolveResourcePath({
-          scopeRootPath: projectDirectory.value,
-          projectRootPath: projectDirectory.value,
-          reference: source,
-        })
-        if (!resolved.ok) throw new Error(resolved.message)
-        return resolved.value
-      })
-      stagedFiles = await stageProjectAssetFiles(paths, undefined, undefined, 'icon')
-    }
-    const next = (document.value.iconSeries ?? []).filter(candidate => candidate.key !== series.key)
-    updateIconSeries(next, stagedFiles
-      ? { mode: 'immediate', label: 'remove-project-icon-set', structural: true, resource: stagedFiles }
-      : undefined)
-    await nextTick()
-    pendingRemovalSeriesKey.value = undefined
-  } catch (error) {
-    if (stagedFiles) {
-      await stagedFiles.undo().catch(() => undefined)
-      await Promise.resolve(stagedFiles.release()).catch(() => undefined)
-    }
-    cleanupError.value = t('projectConfig.icons.cleanupFailed', {
-      message: error instanceof Error ? error.message : String(error),
-    })
-  } finally {
-    cleanupBusy.value = false
-  }
+async function removeSeries(key: string): Promise<void> {
+  const remaining = () => (document.value?.iconSeries ?? []).filter(series => series.key !== key)
+  const series = document.value?.iconSeries?.find(candidate => candidate.key === key)
+  if (!series) return
+  await assetRemoval.remove({
+    removedSources: projectIconSources(series),
+    remainingSources: remaining().flatMap(projectIconSources),
+    commit: history => updateIconSeries(remaining(), history),
+  })
 }
 
 async function registerIconSet(request: ProjectIconRegistrationRequest): Promise<void> {

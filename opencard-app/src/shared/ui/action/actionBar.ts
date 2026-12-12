@@ -18,9 +18,14 @@ function isDivider(item: FoldInput | undefined): item is OcActionDivider {
   return typeof item === 'object' && item.type === 'divider'
 }
 
-/** 能被收进「更多」的项：普通操作。文字、徽标、分隔线与常显操作留在条上。 */
+/** 是按钮：不是文字、徽标、分隔线或文本框。 */
+export function isAction(item: FoldInput): item is OcActionDefinition {
+  return typeof item !== 'string' && (item.type === undefined || item.type === 'action')
+}
+
+/** 能被收进「更多」的项：普通操作。其余各项与常显操作留在条上。 */
 export function isFoldableAction(item: FoldInput): item is OcActionDefinition {
-  return typeof item !== 'string' && item.type !== 'divider' && item.type !== 'badge' && !item.alwaysVisible
+  return isAction(item) && !item.alwaysVisible
 }
 
 /** 固定预算下留多少：不超过预算全部留下；超过时留 budget - 1 个，把最后一格让给「更多」。 */

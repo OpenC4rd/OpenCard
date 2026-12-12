@@ -7,7 +7,7 @@
       :load-errors="projectStore.projectFontLoadErrors.value"
       :error="importError" @update:families="updateFamilies" @update:compositions="updateCompositions"
       @register-family="openRegistrationDialog" @configure-family="openRegistrationDialog"
-      @remove-family="openFamilyRemovalDialog" @add-composition="openCompositionDialog"
+      @remove-family="removeFamily" @add-composition="openCompositionDialog"
       @configure-composition="openCompositionDialog" />
 
     <ProjectRegistryRepairEditor v-else :model-value="editorState.draftContent ?? ''" :theme-id="themeId"
@@ -23,25 +23,6 @@
     <ProjectFontCompositionDialog :open="compositionDialogOpen" :families="document?.families ?? []"
       :compositions="document?.compositions ?? []" :original-key="compositionOriginalKey"
       @close="closeCompositionDialog" @submit="saveComposition" />
-    <OcDialog :open="Boolean(pendingRemovalFamily)" :title="t('projectConfig.fonts.removeFamilyTitle')"
-      size="sm" close-on-backdrop :dismissible="!cleanupBusy" @request-close="closeFamilyRemovalDialog">
-      <OcText>{{ t('projectConfig.fonts.removeFamilyDescription', { name: pendingRemovalFamily?.name ?? '' }) }}</OcText>
-      <OcCheckbox v-if="orphanedRemovalSources.length" v-model:checked="cleanupOrphanedFiles">
-        {{ t('projectConfig.fonts.cleanupOrphanedFiles', { count: orphanedRemovalSources.length }) }}
-      </OcCheckbox>
-      <OcText v-if="sharedRemovalSourceCount" tone="muted" size="sm">
-        {{ t('projectConfig.fonts.sharedFilesPreserved', { count: sharedRemovalSourceCount }) }}
-      </OcText>
-      <OcText v-if="cleanupError" tone="danger" size="sm" role="alert">{{ cleanupError }}</OcText>
-      <template #footer>
-        <OcButton :disabled="cleanupBusy" @click="closeFamilyRemovalDialog">
-          {{ t('projectConfig.fonts.cancel') }}
-        </OcButton>
-        <OcButton variant="solid" :disabled="cleanupBusy" @click="confirmFamilyRemoval">
-          {{ t('projectConfig.fonts.remove') }}
-        </OcButton>
-      </template>
-    </OcDialog>
   </ProjectRegistryEditorShell>
 </template>
 
@@ -69,8 +50,6 @@ import { DEFAULT_PROJECT_FONT_DIRECTORY } from '../../features/workspace/model/p
 import { PROJECT_INTERNAL_DIRECTORY_NAME } from '../../features/workspace/model/projectStructure'
 import { useProjectStore } from '../../features/workspace/store/projectStore'
 import { fileSystemService } from '../../features/workspace/services/fileSystemService'
-import { stageProjectAssetFiles } from '../../features/workspace/services/projectAssetFileHistory'
-import { resolveResourcePath } from '../../features/workspace/model/scopedResourcePath'
 import ProjectFontRegistrationDialog, {
   type ProjectFontFamilyRegistrationRequest,
   type ProjectFontSlotKey,
@@ -81,10 +60,7 @@ import ProjectFontCompositionDialog, {
 } from './ProjectFontCompositionDialog.vue'
 import ProjectRegistryEditorShell from './ProjectRegistryEditorShell.vue'
 import ProjectRegistryRepairEditor from './ProjectRegistryRepairEditor.vue'
-import OcButton from '../base/OcButton.vue'
-import OcCheckbox from '../base/OcCheckbox.vue'
-import OcText from '../base/OcText.vue'
-import OcDialog from '../standard/OcDialog.vue'
+import { useProjectAssetRemoval } from './useProjectAssetRemoval'
 
 const props = defineProps<EditorProps>()
 const editorState = computed(() => props.session.state)
@@ -100,30 +76,16 @@ const registrationOriginalKey = ref<string>()
 const compositionDialogOpen = ref(false)
 const compositionOriginalKey = ref<string>()
 const workbenchRef = ref<InstanceType<typeof ProjectFontRegistryEditor> | null>(null)
-const pendingRemovalKey = ref<string>()
-const cleanupOrphanedFiles = ref(true)
-const cleanupBusy = ref(false)
-const cleanupError = ref('')
 
 const themeId = computed(() => props.themeId ?? 'dark')
 const themeOverrides = computed(() => props.themeOverrides ?? {})
 const fontRegistry = computed(() => buildProjectFontRegistry(document.value ?? {}))
-const pendingRemovalFamily = computed(() => document.value?.families?.find(family => (
-  family.key === pendingRemovalKey.value
-)) ?? null)
-const orphanedRemovalSources = computed(() => {
-  const family = pendingRemovalFamily.value
-  if (!family) return []
-  const remainingSources = new Set((document.value?.families ?? [])
-    .filter(candidate => candidate.key !== family.key)
-    .flatMap(candidate => projectFontSources(candidate).map(source => source.toLocaleLowerCase())))
-  return [...new Set(projectFontSources(family))]
-    .filter(source => source.toLocaleLowerCase().startsWith(`${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_FONT_DIRECTORY}/`))
-    .filter(source => !remainingSources.has(source.toLocaleLowerCase()))
+const assetRemoval = useProjectAssetRemoval({
+  projectRoot: () => projectDirectory.value,
+  managedDirectory: `${PROJECT_INTERNAL_DIRECTORY_NAME}/${DEFAULT_PROJECT_FONT_DIRECTORY}`,
+  label: 'font',
+  failureMessage: message => t('app.notifications.assetRemovalFailed', { message }),
 })
-const sharedRemovalSourceCount = computed(() => (
-  new Set(pendingRemovalFamily.value ? projectFontSources(pendingRemovalFamily.value) : []).size - orphanedRemovalSources.value.length
-))
 const projectDirectory = computed(() => {
   const source = projectStore.projectPath.value || filePath.value
   const normalized = source.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -190,8 +152,8 @@ function commit(next: ProjectFontRegistryDocument, history?: ContentHistoryOpera
   }
 }
 
-function updateFamilies(families: readonly ProjectFont[]): void {
-  commit({ ...(families.length ? { families } : {}), ...(document.value?.compositions?.length ? { compositions: document.value.compositions } : {}) })
+function updateFamilies(families: readonly ProjectFont[], history?: ContentHistoryOperationMeta): boolean {
+  return commit({ ...(families.length ? { families } : {}), ...(document.value?.compositions?.length ? { compositions: document.value.compositions } : {}) }, history)
 }
 
 function updateCompositions(compositions: readonly ProjectFontComposition[]): void {
@@ -307,63 +269,17 @@ function getManagedFontSource(path: string): string | null {
     : null
 }
 
-function openFamilyRemovalDialog(key: string): void {
+async function removeFamily(key: string): Promise<void> {
+  const remaining = () => (document.value?.families ?? []).filter(family => family.key !== key)
   const family = document.value?.families?.find(candidate => candidate.key === key)
   if (!family || document.value?.compositions?.some(composition => (
     composition.members.some(member => member.fontKey.toLocaleLowerCase() === key.toLocaleLowerCase())
   ))) return
-  pendingRemovalKey.value = key
-  cleanupOrphanedFiles.value = true
-  cleanupError.value = ''
-}
-
-function closeFamilyRemovalDialog(): void {
-  if (cleanupBusy.value) return
-  pendingRemovalKey.value = undefined
-  cleanupError.value = ''
-}
-
-async function confirmFamilyRemoval(): Promise<void> {
-  const family = pendingRemovalFamily.value
-  if (!family || cleanupBusy.value || !document.value) return
-  cleanupBusy.value = true
-  cleanupError.value = ''
-  let stagedFiles: Awaited<ReturnType<typeof stageProjectAssetFiles>> | undefined
-  try {
-    if (cleanupOrphanedFiles.value && orphanedRemovalSources.value.length) {
-      const paths = orphanedRemovalSources.value.map(source => {
-        const resolved = resolveResourcePath({
-          scopeRootPath: projectDirectory.value,
-          projectRootPath: projectDirectory.value,
-          reference: source,
-        })
-        if (!resolved.ok) throw new Error(resolved.message)
-        return resolved.value
-      })
-      stagedFiles = await stageProjectAssetFiles(paths, undefined, undefined, 'font')
-    }
-    const nextFamilies = (document.value.families ?? []).filter(candidate => candidate.key !== family.key)
-    const committed = commit({
-      ...(nextFamilies.length ? { families: nextFamilies } : {}),
-      ...(document.value.compositions?.length ? { compositions: document.value.compositions } : {}),
-    }, stagedFiles ? { mode: 'immediate', label: 'remove-project-font', structural: true, resource: stagedFiles } : undefined)
-    if (!committed) {
-      await stagedFiles?.undo()
-      await stagedFiles?.release()
-      return
-    }
-    pendingRemovalKey.value = undefined
-  } catch (error) {
-    if (stagedFiles) {
-      await stagedFiles.undo().catch(() => undefined)
-      await Promise.resolve(stagedFiles.release()).catch(() => undefined)
-    }
-    cleanupError.value = t('projectConfig.fonts.cleanupFailed', {
-      message: error instanceof Error ? error.message : String(error),
-    })
-  } finally {
-    cleanupBusy.value = false
-  }
+  await assetRemoval.remove({
+    removedSources: projectFontSources(family),
+    remainingSources: remaining().flatMap(projectFontSources),
+    commit: history => updateFamilies(remaining(), history),
+  })
 }
 
 function saveComposition(request: ProjectFontCompositionRequest): void {

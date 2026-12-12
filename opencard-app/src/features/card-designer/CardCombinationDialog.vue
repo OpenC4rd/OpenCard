@@ -46,16 +46,19 @@ import OcDialog from '../../components/standard/OcDialog.vue'
 import OcTree from '../../components/standard/OcTree.vue'
 import type { CardInstanceRecord } from '../../entities/card/model'
 import type { OcNodeCollection } from '../../shared/ui/node/node.types'
+import type { DisplayName } from '../workspace/model/projectDictionary'
 import CardCombinationColumn from './CardCombinationColumn.vue'
 import {
   combinedName, countCombinations, createCardId, listCombinations, MAX_COMBINATIONS, type CombinationCard,
   type CombinationRequest,
 } from './cdeCardCombination'
+import { cdeNodeName } from './cdeDisplayName'
 
 const props = defineProps<{
   /** 打开时第一列里的卡牌；null 是关闭。 */
   initialCards: readonly CombinationCard[] | null
   instances: readonly CardInstanceRecord[]
+  displayName: DisplayName
 }>()
 const emit = defineEmits<{ close: [], submit: [request: CombinationRequest] }>()
 const { t } = useI18n()
@@ -78,11 +81,14 @@ const allCards = computed(() => {
     ...props.instances.filter(instance => !inherits(instance)),
     ...drafts.value,
     ...props.instances.filter(inherits),
-  ].map(({ id, name }) => ({ id, name: name?.trim() || id }))
+  ].map(({ id, name }) => {
+    const raw = name?.trim() || id
+    return { id, name: raw, label: cdeNodeName(raw, props.displayName).label }
+  })
 })
-const knownNames = computed(() => new Set(allCards.value.map(card => card.name)))
+const knownNames = computed(() => new Set(allCards.value.flatMap(card => [card.name, card.label])))
 const cardColumns = computed(() => columns.value
-  .map(column => allCards.value.filter(card => column.selected.includes(card.id))))
+  .map(column => allCards.value.filter(card => column.selected.includes(card.id)).map(({ id, name }) => ({ id, name }))))
 const count = computed(() => countCombinations(cardColumns.value))
 const combinations = computed(() => count.value === 0 || count.value > MAX_COMBINATIONS
   ? [] : listCombinations(props.instances, cardColumns.value))
@@ -90,7 +96,7 @@ const createdCount = computed(() => combinations.value.filter(combination => !co
 const resultTree = computed<OcNodeCollection>(() => ({
   rootKeys: combinations.value.map((_, index) => String(index)),
   items: new Map(combinations.value.map(({ cards, exists }, index) => [String(index), {
-    label: combinedName(cards),
+    ...cdeNodeName(combinedName(cards), props.displayName),
     visual: { type: 'icon', icon: 'mdiViewDashboardEditOutline' },
     ...(exists ? { tone: 'muted' as const, tail: t('cardDesigner.combination.exists') } : {}),
   }])),
@@ -112,7 +118,7 @@ function availableCards(column: Column) {
 
 function addNames(column: Column, names: readonly string[]): void {
   drafts.value.push(...names.filter(name => !knownNames.value.has(name)).map(name => ({ id: createCardId(), name })))
-  const added = availableCards(column).filter(card => names.includes(card.name))
+  const added = availableCards(column).filter(card => names.includes(card.name) || names.includes(card.label))
   column.selected = [...new Set([...column.selected, ...added.map(card => card.id)])]
 }
 

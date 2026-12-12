@@ -84,7 +84,7 @@ describe('ImageSourcePropertyField', () => {
     document.body.innerHTML = ''
   })
 
-  it('filters to image files in the file tab and emits the chosen image path', async () => {
+  it('lists icons and image files in one tree and emits the chosen image path', async () => {
     const wrapper = mount(ImageSourcePropertyField, {
       attachTo: document.body,
       props: {
@@ -95,10 +95,11 @@ describe('ImageSourcePropertyField', () => {
     })
 
     try {
-      await wrapper.get('.image-source-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
 
-      expect(document.body.querySelector('[data-oc-tree-key="file::project::notes.txt"]')).toBeNull()
+      const labels = [...document.body.querySelectorAll('.oc-tree__label')].map(label => label.textContent?.trim())
+      expect(labels).toEqual(['项目图标', 'Mana Symbols', 'Alice Pack', 'Current Project', 'hero.png'])
       const item = document.body.querySelector<HTMLElement>(
         '[data-oc-tree-key="file::project::hero.png"] [role="treeitem"]',
       )
@@ -112,7 +113,7 @@ describe('ImageSourcePropertyField', () => {
     }
   })
 
-  it('opens on the icon tab when the current value is an icon reference and emits a package icon reference', async () => {
+  it('finds a package icon by its Key and emits its reference', async () => {
     const wrapper = mount(ImageSourcePropertyField, {
       attachTo: document.body,
       props: {
@@ -123,11 +124,15 @@ describe('ImageSourcePropertyField', () => {
     })
 
     try {
-      await wrapper.get('.image-source-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
+      await flushPromises()
+      const filter = document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!
+      filter.value = 'badges/rare'
+      filter.dispatchEvent(new Event('input', { bubbles: true }))
       await flushPromises()
 
       const pkgIcon = document.body.querySelector<HTMLElement>(
-        '[data-oc-tree-key="icon-entry::alice/pack@1.0.0#icon:badges/rare"] [role="treeitem"]',
+        '[data-oc-tree-key="entry::alice/pack@1.0.0#icon:badges/rare"] [role="treeitem"]',
       )
       expect(pkgIcon).not.toBeNull()
       pkgIcon!.click()

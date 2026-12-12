@@ -16,6 +16,7 @@ import enUS from '../locales/en-US'
 import zhCN from '../locales/zh-CN'
 import { APP_LOCALE_DIRECTORY_NAME, resolveAppStoragePath } from '../shared/storage/appStoragePaths'
 import { isRecord } from '../shared/model/record'
+import { interfaceLanguage } from '../shared/model/interfaceLanguage'
 import {
   BUILTIN_APP_LOCALES,
   appLocaleLanguageTag,
@@ -77,6 +78,7 @@ interface AppComposer {
 }
 
 const composer = i18n.global as unknown as AppComposer
+interfaceLanguage.value = composer.locale.value
 
 /** 设置页语言下拉的候选：内置两种 + 用户语言文件。`system` 由设置页自己前置。 */
 export const appLocaleOptions = computed<readonly AppLocaleOption[]>(() => [
@@ -102,6 +104,7 @@ function resolveAppLocale(preference: AppLocale): AppLocaleResolution {
 export function setAppLocale(preference: AppLocale): AppLocaleResolution {
   const resolution = resolveAppLocale(preference)
   composer.locale.value = resolution.locale
+  interfaceLanguage.value = resolution.locale
   return resolution
 }
 

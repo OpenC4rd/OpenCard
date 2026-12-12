@@ -167,6 +167,7 @@ export function useCdeDataTableCellProjection(options: UseCdeDataTableCellProjec
     return createCdeCardReferenceScope({
       label,
       record,
+      dictionary: options.projectContext.value.dictionary,
       translate: options.translate,
       hasMessage: options.hasMessage,
     })

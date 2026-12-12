@@ -63,10 +63,9 @@ describe('ShellBottomPanel', () => {
 
     await filter.setValue('invalid binding')
 
-    const data = wrapper.findComponent(OcTree).props('data') as OcNodeCollection
-    expect(data.rootKeys).toEqual(['session:a'])
-    expect(data.children.get('session:a')).toEqual(['issue:a'])
-    expect(data.children.get('session:b')).toBeUndefined()
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-oc-tree-key]').map(row => row.attributes('data-oc-tree-key'))).toEqual(['session:a', 'issue:a'])
   })
 
   it('navigates with the activated issue key without interpreting grouping nodes', () => {

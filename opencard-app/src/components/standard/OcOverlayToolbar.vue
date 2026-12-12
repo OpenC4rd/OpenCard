@@ -2,14 +2,14 @@
 <template>
   <OcCard class="oc-overlay-toolbar" variant="glass">
     <OcActionBar :items="items" :orientation="orientation" overflow="none" :aria-label="label"
-      @select="emit('select', $event)" />
+      @select="emit('select', $event)" @change="emit('change', $event)" />
   </OcCard>
 </template>
 
 <script setup lang="ts">
 import OcActionBar from './OcActionBar.vue'
 import OcCard from './OcCard.vue'
-import type { OcActionBarItem, OcActionSelectPayload } from '../../shared/ui/action/action.types'
+import type { OcActionBarItem, OcActionChangePayload, OcActionSelectPayload } from '../../shared/ui/action/action.types'
 
 withDefaults(defineProps<{
   items: readonly OcActionBarItem[]
@@ -22,6 +22,7 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{
   select: [payload: OcActionSelectPayload]
+  change: [payload: OcActionChangePayload]
 }>()
 </script>
 

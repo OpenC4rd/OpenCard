@@ -24,7 +24,7 @@ const actionItems = computed(() => props.header?.actions.map(action => ({ action
 <template>
   <section class="page-frame" :aria-busy="props.header?.titleLoading || undefined">
     <header v-if="props.header" class="page-header">
-      <div class="page-heading">
+      <div class="page-heading" data-oc-tutorial="shell.page-heading">
         <OcIcon v-if="props.header.icon" :name="props.header.icon" :tone="props.header.iconTone" size="md" />
         <h1 class="page-title">
           <OcSkeleton v-if="props.header.titleLoading" width="md" height="md" />

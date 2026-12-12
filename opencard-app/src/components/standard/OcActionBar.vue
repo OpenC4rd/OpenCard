@@ -6,7 +6,8 @@
     overflow 给数字时是固定预算，不测量：列表行这种数量多的地方用。
     条是父 flex 行里可收缩的一项（min-width: 0），父容器给多少空间就按多少折叠。
   - menubar：每一项都是一个菜单入口，点击开关、开着时悬停切换，同一时刻只有一个菜单。
-  - 方向键在按钮之间移动焦点。
+  - 方向键在按钮之间移动焦点；在文本框里归光标，用 Tab 离开。
+  - 文本框（type: 'input'）不折叠，用 change 回报 key 和值。
 -->
 <template>
   <div
@@ -28,6 +29,8 @@
       </span>
       <span v-else-if="item.type === 'divider'" class="oc-action-bar__divider" role="separator"
         :data-index="items.indexOf(item)" />
+      <OcActionInput v-else-if="item.type === 'input'" :data-index="items.indexOf(item)" :item="item" :size="size"
+        @change="emit('change', { key: item.key, value: $event })" @blur="emit('blur', { key: item.key })" />
       <OcMenubarButton
         v-else-if="menubar"
         :data-index="items.indexOf(item)"
@@ -95,11 +98,13 @@ import {
   type ActionButtonSize,
   type ActionButtonVariant,
   type OcActionBarItem,
+  type OcActionChangePayload,
   type OcActionDefinition,
   type OcActionSelectPayload,
 } from '../../shared/ui/action/action.types'
-import { actionContains, budgetKeep, foldActionBar, isFoldableAction } from '../../shared/ui/action/actionBar'
+import { actionContains, budgetKeep, foldActionBar, isAction, isFoldableAction } from '../../shared/ui/action/actionBar'
 import { useMenubar } from '../../shared/ui/action/useMenubar'
+import OcActionInput from './OcActionInput.vue'
 import OcActionButton from './OcActionButton.vue'
 import OcActionMenu from './OcActionMenu.vue'
 import OcMenubarButton from './OcMenubarButton.vue'
@@ -127,6 +132,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   select: [payload: OcActionSelectPayload]
+  change: [payload: OcActionChangePayload]
+  blur: [payload: { key: string }]
 }>()
 
 const translate = getCurrentInstance()?.appContext.config.globalProperties.$t as
@@ -153,10 +160,6 @@ const menus = useMenubar(() => rootRef.value, () => [
     ? folded.value.overflow.find(entry => actionContains(entry, key))?.key
     : menu.key,
 }))
-
-function isAction(item: OcActionBarItem): item is OcActionDefinition {
-  return typeof item !== 'string' && item.type !== 'divider'
-}
 
 function itemKey(item: OcActionBarItem): string {
   return typeof item === 'string' ? `text:${props.items.indexOf(item)}` : item.key

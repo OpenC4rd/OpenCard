@@ -60,8 +60,9 @@
           @input="issueFilter = ($event.target as HTMLInputElement).value" />
         <div class="shell-bottom-panel__issues-scroll">
           <OcTree
-            v-if="filteredIssueTreeData.rootKeys.length > 0"
-            :data="filteredIssueTreeData"
+            v-if="issueTreeData.rootKeys.length > 0"
+            :data="issueTreeData"
+            :filter="issueFilter"
             :expanded-keys="expandedIssueKeys"
             activation-mode="double-click"
             selection-mode="none"
@@ -202,20 +203,6 @@ const toggleRef = ref<HTMLButtonElement | null>(null)
 const isToggleHovered = ref(false)
 const contentRef = ref<HTMLElement | null>(null)
 const issueFilter = ref('')
-const filteredIssueTreeData = computed<OcNodeCollection>(() => {
-  const query = issueFilter.value.trim().toLocaleLowerCase()
-  if (!query) return props.issueTreeData
-  const items = new Map(props.issueTreeData.items)
-  const children = new Map<string, readonly string[]>()
-  const matches = (key: string): boolean => {
-    const item = items.get(key)
-    const matchingChildren = (props.issueTreeData.children.get(key) ?? []).filter(matches)
-    if (matchingChildren.length) children.set(key, matchingChildren)
-    return Boolean(item?.label.toLocaleLowerCase().includes(query) || matchingChildren.length)
-  }
-  const rootKeys = props.issueTreeData.rootKeys.filter(matches)
-  return { rootKeys, items, children }
-})
 const outputScrollRef = ref<HTMLElement | null>(null)
 const enabledSeverities = ref<ReadonlySet<AppOutputSeverity>>(new Set(APP_OUTPUT_SEVERITIES))
 const shouldFollowOutput = ref(true)

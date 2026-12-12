@@ -440,12 +440,6 @@ function recordCommands(): OcActionMenuEntry[] {
       icon: 'mdiTrashCanOutline',
       iconTone: 'danger',
       title: t('dictionaryEditor.actions.deleteRecords', { count: 1 }),
-      children: [{
-        key: 'confirm-delete',
-        icon: 'mdiTrashCanOutline',
-        iconTone: 'danger',
-        title: t('dictionaryEditor.actions.confirmDeleteRecords', { count: 1 }),
-      }],
     },
   ]
 }
@@ -453,7 +447,7 @@ function recordCommands(): OcActionMenuEntry[] {
 function handleRecordAction(recordKey: string, actionKey: string): void {
   if (actionKey === 'copy') void copyDictionaryKey(recordKey, 'record')
   else if (actionKey === 'rename') beginRecordRename(recordKey)
-  else if (actionKey === 'confirm-delete' && dictionary.value) {
+  else if (actionKey === 'delete' && dictionary.value) {
     commit(deleteDictionaryRecords(dictionary.value, [recordKey]))
   }
 }
@@ -469,12 +463,6 @@ function languageCommands(): OcActionMenuEntry[] {
       icon: 'mdiTrashCanOutline',
       iconTone: 'danger',
       title: t('dictionaryEditor.actions.deleteLanguages', { count: 1 }),
-      children: [{
-        key: 'confirm-delete',
-        icon: 'mdiTrashCanOutline',
-        iconTone: 'danger',
-        title: t('dictionaryEditor.actions.confirmDeleteLanguages', { count: 1 }),
-      }],
     },
   ]
 }
@@ -483,7 +471,7 @@ function handleLanguageAction(language: string, actionKey: string): void {
   if (actionKey === 'copy') void copyDictionaryKey(language, 'language')
   else if (actionKey === 'set-active') setActiveLanguage(language)
   else if (actionKey === 'rename') beginLanguageRename(language)
-  else if (actionKey === 'confirm-delete' && dictionary.value) {
+  else if (actionKey === 'delete' && dictionary.value) {
     commit(deleteDictionaryLanguages(dictionary.value, [language]))
   }
 }

@@ -26,6 +26,7 @@ import type {
   OcNodeActionEvent,
   OcNodeCollection,
   OcNodeContextEntry,
+  OcNodeDropResolution,
   OcNodeMoveEvent,
   OcNodeRenameCommitEvent,
   OcNodeSelectionEvent,
@@ -35,6 +36,7 @@ import { createBlockActions, createLayerEntries, getAddedBlockType } from './cde
 import { moveBlockLayer } from './cdeBlockLayers'
 export { createBlockAddActions } from './cdeBlockActions'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
+import { cdeNodeName, type DisplayName } from './cdeDisplayName'
 
 type CardLocation = SimpleContainerLocationInfo | FlowContainerLocationInfo
 
@@ -45,13 +47,14 @@ type IndexedBlock = {
 }
 
 type UseCdeTreeOpsOptions = {
+  displayName?: DisplayName
   activeFace: Readonly<Ref<CardFace | null>>
   cardDoc?: Readonly<Ref<CardDocument | null>>
   documentRevision: Readonly<Ref<number>>
   parentLookup: Ref<ParentLookup>
   selectedBlockKeys: Ref<string[]>
   getDefaultBlockName: (type: CardBlock['type']) => string
-  translate: (messageKey: string) => string
+  translate: (messageKey: string, parameters?: Record<string, unknown>) => string
   refreshDocumentState: (structural?: boolean) => void
   markDocumentChanged: (mode?: CdeDocumentChangeMode, target?: string, structural?: boolean) => void
   exportCustomBlock?: (block: CardBlock) => void
@@ -100,7 +103,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         ? [block.source, visibilityAction, ...commands]
         : [visibilityAction, ...commands]
       items.set(block.id, {
-        label: getBlockProperty<string>(block, 'name')?.trim() || block.id,
+        ...cdeNodeName(getBlockProperty<string>(block, 'name')?.trim() || block.id, options.displayName),
         visual: {
           type: 'icon',
           icon: packaged ? 'mdiPackageVariantClosed' : presentation.icon,
@@ -220,13 +223,8 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
   }
 
   function handleBlockMove(event: OcNodeMoveEvent): void {
-    moveBlocks(
-      options.selectedBlockKeys.value.includes(event.key)
-        ? options.selectedBlockKeys.value
-        : [event.key],
-      event.targetKey,
-      event.position,
-    )
+    const plan = resolveBlockDrop(event)
+    if (plan && 'run' in plan) plan.run()
   }
 
   function handleRootAction(actionKey: string): void {
@@ -306,20 +304,22 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     options.markDocumentChanged('action', 'structure-tree', true)
   }
 
-  function moveBlocks(
-    requestedKeys: readonly string[],
-    targetKey: string | null,
-    position: 'before' | 'inside' | 'after',
-  ): void {
-    const selectedKeys = normalizeVisibleSelectionKeys(requestedKeys, blockIndex.value)
+  /** 拖到那里会发生什么；提示和执行共用这一份。 */
+  function resolveBlockDrop({ keys, targetKey, position }: OcNodeMoveEvent): OcNodeDropResolution {
+    const selectedKeys = normalizeVisibleSelectionKeys(keys, blockIndex.value)
     const movedKeys = resolveTopLevelSelectionKeys(selectedKeys)
-    const targetEntry = targetKey ? blockIndex.value.get(targetKey) : null
-    if (movedKeys.length === 0 || (targetKey && !targetEntry)) return
-    if (targetKey && movedKeys.some(key => targetKey === key || isDescendantOf(targetKey, key))) return
+    const target = targetKey ? blockIndex.value.get(targetKey)?.block : null
+    if (movedKeys.length === 0 || target === undefined) return null
+    const name = blockTreeData.value.items.get(targetKey ?? '')?.label
+    const deny = (reason: string) => ({ denied: options.translate(`cardDesigner.dropDenied.${reason}`, { name }) })
+    if (targetKey && movedKeys.includes(targetKey)) return deny('here')
+    if (targetKey && movedKeys.some(key => isDescendantOf(targetKey, key))) return deny('self')
+    if (target && position === 'inside' && !isBlockContainer(target)) return deny('notContainer')
+    if (target && position === 'inside' && isBlockPackaged(target)) return deny('packaged')
 
-    const targetContainer = resolveTargetContainer(targetEntry?.block ?? null, position)
-    let insertionIndex = resolveInsertionIndex(targetEntry?.block ?? null, targetContainer, position)
-    if (!targetContainer || insertionIndex === null || isBlockPackaged(targetContainer)) return
+    const container = resolveTargetContainer(target, position)
+    let insertionIndex = resolveInsertionIndex(target, container, position)
+    if (!container || insertionIndex === null || isBlockPackaged(container)) return null
 
     const entries = movedKeys.flatMap((key) => {
       const indexed = blockIndex.value.get(key)
@@ -329,29 +329,38 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         ? [{ key, ...indexed, sourceContainer, sourceIndex }]
         : []
     })
-    if (entries.length !== movedKeys.length) return
+    if (entries.length !== movedKeys.length) return null
 
     insertionIndex -= entries.filter(entry => (
-      entry.sourceContainer === targetContainer && entry.sourceIndex < insertionIndex!
+      entry.sourceContainer === container && entry.sourceIndex < insertionIndex!
     )).length
+    // 已经就在那个位置上，挪了等于没挪。
+    if (entries.every((entry, offset) => (
+      entry.sourceContainer === container && entry.sourceIndex === insertionIndex! + offset
+    ))) return deny('here')
 
-    for (const entry of entries) {
-      removeBlockFromContainer(entry.sourceContainer, entry.key, options.parentLookup.value)
+    return {
+      label: options.translate(`cardDesigner.dropHints.${target ? position : 'toFace'}`, { name }),
+      run: () => {
+        for (const entry of entries) {
+          removeBlockFromContainer(entry.sourceContainer, entry.key, options.parentLookup.value)
+        }
+        entries.forEach((entry, offset) => {
+          const nextIndex = insertionIndex! + offset
+          addBlockToContainer(
+            container,
+            entry.block,
+            options.parentLookup.value,
+            createDropLocation(entry.location, container, nextIndex),
+            nextIndex,
+          )
+        })
+
+        options.refreshDocumentState(true)
+        selectKeys(selectedKeys)
+        options.markDocumentChanged('action', 'structure-tree', true)
+      },
     }
-    entries.forEach((entry, offset) => {
-      const nextIndex = insertionIndex! + offset
-      addBlockToContainer(
-        targetContainer,
-        entry.block,
-        options.parentLookup.value,
-        createDropLocation(entry.location, targetContainer, nextIndex),
-        nextIndex,
-      )
-    })
-
-    options.refreshDocumentState(true)
-    selectKeys(selectedKeys)
-    options.markDocumentChanged('action', 'structure-tree', true)
   }
 
   function resolveTopLevelSelectionKeys(keys: readonly string[]): string[] {
@@ -614,6 +623,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     handleBlockAction,
     handleBlockRenameCommit,
     handleBlockMove,
+    resolveBlockDrop,
     selectBlockKeys: selectKeys,
     handleRootAction,
     handleViewportBlockClick,

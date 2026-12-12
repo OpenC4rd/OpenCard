@@ -13,7 +13,7 @@
     <ProjectIconView v-else class="project-icon-preview__icon" :entry="entry" mode="preview" :style="iconStyle" />
     <OcOverlayToolbar class="project-icon-preview__controls"
       :label="t('projectConfig.icons.previewControls')" :items="toolbarItems"
-      @select="handleToolbarSelect" @pointerdown.stop @dblclick.stop />
+      @select="handleToolbarSelect" @change="handleToolbarSelect" @pointerdown.stop @dblclick.stop />
   </div>
 </template>
 
@@ -25,10 +25,10 @@ import type { ProjectIconCatalogEntry } from '../../features/workspace/services/
 import ProjectIconView from '../../features/workspace/components/ProjectIconView.vue'
 import { iconSize } from '../../shared/model/iconGeometry'
 import { readProjectIconSize } from '../../features/workspace/services/projectIconDimensionResolver'
-import { VIEWPORT_ZOOM_STEP, handleViewportKey, wheelZoomFactor } from '../../shared/ui/viewport/viewportNavigation'
+import { handleViewportKey, wheelZoomFactor } from '../../shared/ui/viewport/viewportNavigation'
 import { usePointerPan } from '../../shared/ui/viewport/usePointerPan'
 import OcOverlayToolbar from '../standard/OcOverlayToolbar.vue'
-import { createViewportToolbarItems } from '../standard/overlayToolbarItems'
+import { createViewportToolbarItems, handleViewportToolbar } from '../standard/overlayToolbarItems'
 
 const MIN_SCALE = 0.1
 const MAX_SCALE = 16
@@ -115,13 +115,13 @@ const iconStyle = computed<CSSProperties>(() => ({
     : `${Math.max(naturalSize.value.width, naturalSize.value.height) * renderedScale.value}px`,
   transform: `translate(${panX.value}px, ${panY.value}px)`,
 }))
-const scaleLabel = computed(() => renderedScale.value === null ? '…' : `${Math.round(renderedScale.value * 100)}%`)
 
 onMounted(resetView)
 // A file's size arrives after it is opened: fit then, once, if nothing has been fitted yet.
 watch(naturalSize, () => { if (fitBase.value === null) resetView() })
-const toolbarItems = computed(() => createViewportToolbarItems(scaleLabel.value, {
+const toolbarItems = computed(() => createViewportToolbarItems(renderedScale.value, {
   zoomOut: t('cardDesigner.shortcuts.zoomOut'),
+  scale: t('app.menu.zoomLevel'),
   fit: t('cardDesigner.shortcuts.fitViewport'),
   zoomIn: t('cardDesigner.shortcuts.zoomIn'),
 }))
@@ -132,10 +132,8 @@ const toolbarItems = computed(() => createViewportToolbarItems(scaleLabel.value,
  */
 watch(() => `${props.entry.seriesKey}\u0000${props.entry.iconKey}`, resetView)
 
-function handleToolbarSelect({ key }: { key: string }): void {
-  if (key === 'viewport.zoom-out') zoomBy(1 / VIEWPORT_ZOOM_STEP)
-  else if (key === 'viewport.fit') resetView()
-  else if (key === 'viewport.zoom-in') zoomBy(VIEWPORT_ZOOM_STEP)
+function handleToolbarSelect(payload: { key: string, value?: string }): void {
+  handleViewportToolbar(payload, renderedScale.value, { zoomBy, reset: resetView })
 }
 
 /** 以画布中心缩放：图标始终居中长大，平移量不动。比例相对“适应画布”，回到 1 就是适应。 */

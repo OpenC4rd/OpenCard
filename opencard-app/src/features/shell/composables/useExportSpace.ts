@@ -4,7 +4,7 @@
  */
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import type { ExportPlan, ExportPreparationResult, ExportTaskValidationIssue } from '../../exporting/exportTask'
-import { createExportProfile, isValidExportProfileName, parseExportProfiles, serializeExportProfile, type ExportProfile } from '../../workspace/model/projectExportProfile'
+import { createExportProfile, createExportProfileId, parseExportProfiles, serializeExportProfile, type ExportProfile } from '../../workspace/model/projectExportProfile'
 import { PROJECT_EXPORT_DIRECTORY } from '../../workspace/model/projectStructure'
 import type { useProjectStore } from '../../workspace/store/projectStore'
 import { fileSystemService } from '../../workspace/services/fileSystemService'
@@ -13,10 +13,10 @@ import { taskScheduler } from '../../../utils/taskScheduler'
 
 const PROFILE_FILE_EXTENSION = '.json'
 
-/** 每条配置是 `.opencard/exports/<配置名>.json`，文件名就是配置名，改名就是换文件。 */
+/** 每条配置是 `.opencard/exports/<id>.json`；配置名写在文件里，改名不换文件。 */
 export function createProjectExportStorage(store: ReturnType<typeof useProjectStore>) {
   const directory = () => store.resolveProjectInternalPath(PROJECT_EXPORT_DIRECTORY)
-  const profilePath = (name: string) => `${directory()}/${name}${PROFILE_FILE_EXTENSION}`
+  const profilePath = (id: string) => `${directory()}/${id}${PROFILE_FILE_EXTENSION}`
   return {
     listDocuments: async (signal: AbortSignal): Promise<string[]> => {
       const paths: string[] = []
@@ -30,27 +30,25 @@ export function createProjectExportStorage(store: ReturnType<typeof useProjectSt
       const entries = await fileSystemService.readDirectory(directory())
       const files = entries.filter(entry => entry.isFile && entry.name.endsWith(PROFILE_FILE_EXTENSION))
       const profiles = await Promise.all(files.map(async (entry) => {
-        const name = entry.name.slice(0, -PROFILE_FILE_EXTENSION.length)
+        const id = entry.name.slice(0, -PROFILE_FILE_EXTENSION.length)
         try {
-          const source = JSON.parse(await fileSystemService.readFile(profilePath(name))) as Record<string, unknown>
-          return parseExportProfiles([{ ...source, name }])
+          const source = JSON.parse(await fileSystemService.readFile(profilePath(id))) as Record<string, unknown>
+          return parseExportProfiles([{ ...source, id }])
         } catch {
           return []
         }
       }))
       return profiles.flat().sort((left, right) => left.name.localeCompare(right.name))
     },
-    /** `previousName` 是改名前的配置名；名字变了就删掉旧文件。 */
-    saveProfile: async (profile: ExportProfile, previousName?: string): Promise<void> => {
+    saveProfile: async (profile: ExportProfile): Promise<void> => {
       await fileSystemService.createDirectory(directory())
-      await fileSystemService.writeFile(profilePath(profile.name), serializeExportProfile(profile))
-      if (previousName && previousName !== profile.name) await fileSystemService.deleteFile(profilePath(previousName))
+      await fileSystemService.writeFile(profilePath(profile.id), serializeExportProfile(profile))
     },
-    deleteProfile: (name: string): Promise<void> => fileSystemService.deleteFile(profilePath(name)),
+    deleteProfile: (id: string): Promise<void> => fileSystemService.deleteFile(profilePath(id)),
     /** 项目内的路径改写成相对路径；项目外返回 null。 */
     toProjectPath: (path: string): string | null => store.getRelativeProjectPathIfInside(path),
     /** 在文件管理器里定位配置文件。 */
-    revealProfile: (name: string): Promise<void> => fileSystemService.revealInFileManager(profilePath(name)),
+    revealProfile: (id: string): Promise<void> => fileSystemService.revealInFileManager(profilePath(id)),
   }
 }
 
@@ -65,14 +63,13 @@ export type ExportSpaceOptions = Omit<ProjectExportStorage, 'revealProfile'> & {
 
 export function useExportSpace(options: ExportSpaceOptions) {
   const profiles = ref<ExportProfile[]>([])
-  /** 当前配置的配置名；编辑中改名时跟着草稿走。 */
-  const activeName = ref<string | null>(null)
-  /** 每次换到另一条配置就加一；编辑中改名不算。 */
+  const activeId = ref<string | null>(null)
+  /** 每次换到另一条配置就加一。 */
   const switched = ref(0)
   const documents = ref<readonly string[]>([])
   const preparing = ref(false)
   const issues = ref<readonly ExportTaskValidationIssue[]>([])
-  const activeProfile = computed(() => profiles.value.find(profile => profile.name === activeName.value) ?? null)
+  const activeProfile = computed(() => profiles.value.find(profile => profile.id === activeId.value) ?? null)
   const busy = computed(() => preparing.value || options.running.value)
   const editing = ref(false)
   /** 进入编辑时的配置，取消时恢复成它。 */
@@ -92,28 +89,25 @@ export function useExportSpace(options: ExportSpaceOptions) {
     editing.value = false
     original = null
     issues.value = []
-    profiles.value = profiles.value.map(profile => profile.name === activeName.value ? restored : profile)
-    activeName.value = restored.name
+    profiles.value = profiles.value.map(profile => profile.id === restored.id ? restored : profile)
   }
 
   async function save(): Promise<void> {
     const profile = activeProfile.value
     if (!profile) return
-    const taken = profiles.value.some(candidate => candidate !== profile && candidate.name === profile.name)
-    if (!isValidExportProfileName(profile.name) || taken) {
+    if (!profile.name.trim()) {
       issues.value = [{ code: 'invalid-profile-name' }]
       return
     }
-    const previousName = original?.name
     editing.value = false
     original = null
-    await options.saveProfile(profile, previousName).catch((error: unknown) => notifyAppError('OC-E3006', error))
+    await options.saveProfile(profile).catch((error: unknown) => notifyAppError('OC-E3006', error))
   }
 
   /** 没保存就切走等于放弃这次编辑。 */
-  function select(name: string | null): void {
+  function select(id: string | null): void {
     cancel()
-    activeName.value = name
+    activeId.value = id
     switched.value += 1
     issues.value = []
   }
@@ -127,16 +121,16 @@ export function useExportSpace(options: ExportSpaceOptions) {
     // 离开空间再回来不丢草稿。
     const draft = editing.value ? activeProfile.value : null
     profiles.value = draft
-      ? [...nextProfiles.filter(profile => profile.name !== draft.name && profile.name !== original?.name), draft]
+      ? [...nextProfiles.filter(profile => profile.id !== draft.id), draft]
       : nextProfiles
     documents.value = nextDocuments
-    if (!activeProfile.value) activeName.value = nextProfiles[0]?.name ?? null
+    if (!activeProfile.value) activeId.value = nextProfiles[0]?.id ?? null
   }
 
   function insert(profile: ExportProfile): void {
     cancel()
     profiles.value = [...profiles.value, profile]
-    activeName.value = profile.name
+    activeId.value = profile.id
     switched.value += 1
     issues.value = []
     options.saveProfile(profile).catch((error: unknown) => notifyAppError('OC-E3006', error))
@@ -154,26 +148,27 @@ export function useExportSpace(options: ExportSpaceOptions) {
     insert(createExportProfile(uniqueName(options.newProfileName())))
   }
 
-  function duplicate(name: string): void {
-    const source = profiles.value.find(profile => profile.name === name)
-    if (source) insert({ ...parseExportProfiles([source])[0]!, name: uniqueName(source.name) })
+  function duplicate(id: string): void {
+    const source = profiles.value.find(profile => profile.id === id)
+    if (source) insert({ ...parseExportProfiles([source])[0]!, id: createExportProfileId(), name: uniqueName(source.name) })
   }
 
-  function remove(name: string): void {
-    if (name === activeName.value) cancel()
-    const index = profiles.value.findIndex(profile => profile.name === name)
+  function remove(id: string): void {
+    if (id === activeId.value) cancel()
+    const index = profiles.value.findIndex(profile => profile.id === id)
     if (index < 0) return
-    profiles.value = profiles.value.filter(profile => profile.name !== name)
-    if (activeName.value === name) select(profiles.value[Math.min(index, profiles.value.length - 1)]?.name ?? null)
-    options.deleteProfile(name).catch((error: unknown) => notifyAppError('OC-E3006', error))
+    profiles.value = profiles.value.filter(profile => profile.id !== id)
+    if (activeId.value === id) select(profiles.value[Math.min(index, profiles.value.length - 1)]?.id ?? null)
+    options.deleteProfile(id).catch((error: unknown) => notifyAppError('OC-E3006', error))
   }
 
   function update(profile: ExportProfile): void {
+    // 换走之后才到的修改属于上一条配置，已经放弃了。
+    if (profile.id !== activeId.value) return
     const directory = options.toProjectPath(profile.output.directory) ?? profile.output.directory
-    profiles.value = profiles.value.map(candidate => candidate.name === activeName.value
+    profiles.value = profiles.value.map(candidate => candidate.id === profile.id
       ? { ...profile, output: { ...profile.output, directory } }
       : candidate)
-    activeName.value = profile.name
     issues.value = []
   }
 

@@ -28,6 +28,7 @@
         :label="t('ocstateEditor.controls')"
         :items="toolbarItems"
         @select="handleToolbarSelect"
+        @change="handleToolbarSelect"
         @pointerdown.stop
         @dblclick.stop
       />
@@ -74,7 +75,7 @@ import type { EditorPresentation } from '../../shared/ui/editorPresentation.type
 import type { OcNodeExpansionEvent, OcNodeSelectionEvent } from '../../shared/ui/node/node.types'
 import type { PropertyEditorCategoryDefinition, PropertyEditorMutation } from '../../shared/ui/property-editor/propertyEditor.types'
 import { getPathBasename, getPathDirectory, resolveRelativePath } from '../../shared/model/filePath'
-import { SCREEN_PIXELS_PER_MM, VIEWPORT_ZOOM_STEP, handleViewportKey } from '../../shared/ui/viewport/viewportNavigation'
+import { SCREEN_PIXELS_PER_MM, handleViewportKey } from '../../shared/ui/viewport/viewportNavigation'
 import { useFittedViewport } from '../../shared/ui/viewport/useFittedViewport'
 import { usePointerPan } from '../../shared/ui/viewport/usePointerPan'
 import { normalizeOcstate, ownEntry, readOcstate } from '../../entities/ocstate/ocstate'
@@ -83,7 +84,7 @@ import { useProjectStore } from '../workspace/store/projectStore'
 import OcText from '../../components/base/OcText.vue'
 import OcTree from '../../components/standard/OcTree.vue'
 import OcOverlayToolbar from '../../components/standard/OcOverlayToolbar.vue'
-import { createViewportToolbarItems } from '../../components/standard/overlayToolbarItems'
+import { createViewportToolbarItems, handleViewportToolbar } from '../../components/standard/overlayToolbarItems'
 import ProjectResourceWorkbench from '../../components/editors/ProjectResourceWorkbench.vue'
 import PropertyEditor from '../../shared/ui/property-editor/PropertyEditor.vue'
 import OcstateNodeView from './OcstateNodeView.vue'
@@ -239,16 +240,15 @@ function handlePointerUp(event: PointerEvent): void {
 
 /** 100% 是实物大小：1 毫米画成屏幕上的 1 毫米。 */
 const physicalScale = computed(() => renderedScale.value / SCREEN_PIXELS_PER_MM)
-const toolbarItems = computed(() => createViewportToolbarItems(`${Math.round(physicalScale.value * 100)}%`, {
+const toolbarItems = computed(() => createViewportToolbarItems(physicalScale.value, {
   zoomOut: t('cardDesigner.shortcuts.zoomOut'),
+  scale: t('app.menu.zoomLevel'),
   fit: t('cardDesigner.shortcuts.fitViewport'),
   zoomIn: t('cardDesigner.shortcuts.zoomIn'),
 }))
 
-function handleToolbarSelect({ key }: { key: string }): void {
-  if (key === 'viewport.zoom-out') zoomBy(1 / VIEWPORT_ZOOM_STEP)
-  else if (key === 'viewport.fit') resetView()
-  else if (key === 'viewport.zoom-in') zoomBy(VIEWPORT_ZOOM_STEP)
+function handleToolbarSelect(payload: { key: string, value?: string }): void {
+  handleViewportToolbar(payload, physicalScale.value, { zoomBy, reset: resetView })
 }
 
 function handleWheel(event: WheelEvent): void {

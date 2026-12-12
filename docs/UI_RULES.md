@@ -61,5 +61,5 @@ API 要对 agent 可预测：只看 props 名字与取值就知道会画出什�
 - 只用 `shared/ui/tooltip/globalTooltip.ts`，方向用 `data-tooltip-placement` 声明；未声明按 `bottom`，放不下先翻对侧、再退另一轴，始终完整可见。方向枚举与"仅图标必须有 `aria-label`"由 `scripts/lint-controls.mjs` 守卫。
 - 水平排列的操作不用 `left`/`right`（会盖住同级），只有纵向堆叠或纵向手柄可用。
 - 默认贴鼠标并跟随；需要跟随控件时声明 `data-tooltip-anchor="target"`；键盘聚焦始终用控件锚点。
-- 只在提供额外信息时用：有常驻可见文字的控件不重复提示，可能被截断的文本用 `data-tooltip-overflow`。
+- 只在提供额外信息时用：有常驻可见文字的控件不重复提示，带省略号（`text-overflow: ellipsis`）的文字由全局提示自动显示全文，不用声明，但不能给它设 `pointer-events: none`。
 - 相邻控件共用热窗口（`data-tooltip-group`，声明在容器上）：首次进入等延迟淡入，区域内换控件立即换内容不淡入，离开区域立即收起。常量与实现见 `globalTooltip.ts`。

@@ -98,8 +98,10 @@ export type ExportWatermark = {
   color: string
 }
 
-/** `name` 就是文件名（不含扩展名），不写进文件内容。 */
 export type ExportProfile = {
+  /** 配置文件的文件名（不含扩展名），也是唯一标识：创建时生成，之后不变，不写进文件内容。 */
+  id: string
+  /** 显示用的名字，可以随意改，可以重名。 */
   name: string
   /** 项目相对路径或通配符，如 `cards/hero.ocdocument`、`cards/**\/*.ocdocument`。 */
   documents: string[]
@@ -153,8 +155,14 @@ export function createExportRule(
     : { kind, fileName, format: 'png', quality: 0.92, dpi: 300, faces: 'both' }
 }
 
+/** 不从配置名取：改名不动文件，也不受文件名的字符和大小写限制。 */
+export function createExportProfileId(): string {
+  return `profile-${crypto.randomUUID().slice(0, 8)}`
+}
+
 export function createExportProfile(name: string): ExportProfile {
   return {
+    id: createExportProfileId(),
     name,
     documents: [ALL_DOCUMENTS_PATTERN],
     selection: 'blueprint-and-instances',
@@ -247,23 +255,18 @@ function parseRule(value: unknown): ExportRule {
   }
 }
 
-/** 文件名不能为空、不能含路径分隔符等非法字符，也不能以点开头。 */
-export function isValidExportProfileName(name: string): boolean {
-  return name.trim() !== '' && !/[\\/:*?"<>|\u0000-\u001f]/.test(name) && !name.startsWith('.')
-}
-
-/** 文件内容不含配置名。 */
-export function serializeExportProfile({ name: _name, ...profile }: ExportProfile): string {
+export function serializeExportProfile({ id: _id, ...profile }: ExportProfile): string {
   return `${JSON.stringify(profile, null, 2)}\n`
 }
 
-/** 调用方把文件名放进 `name` 再交进来。 */
+/** 调用方把文件名放进 `id` 再交进来；文件里没写名字时用文件名。 */
 export function parseExportProfiles(value: unknown): ExportProfile[] {
   if (!Array.isArray(value)) return []
   return value.filter(isRecord).map((source) => {
     const output = isRecord(source.output) ? source.output : {}
     return {
-      name: text(source.name, ''),
+      id: text(source.id, ''),
+      name: text(source.name, text(source.id, '')),
       documents: Array.isArray(source.documents)
         ? [...new Set(source.documents.filter((path): path is string => typeof path === 'string' && path.trim() !== ''))]
         : [],

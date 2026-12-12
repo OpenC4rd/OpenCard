@@ -377,7 +377,7 @@ function columnCommands(column: CdeDataTableColumn): OcActionMenuEntry[] {
   }]
   return [
     { key: 'rename', icon: 'mdiPencilOutline', title: t('cardDesigner.dataTable.renameInstance') },
-    { key: 'duplicate', icon: 'mdiContentCopy', title: t('cardDesigner.dataTable.duplicateInstance') },
+    { key: 'duplicate', icon: 'mdiNumeric2BoxMultipleOutline', title: t('cardDesigner.dataTable.duplicateInstance') },
     { type: 'divider', key: 'column-danger-divider' },
     { key: 'delete', icon: 'mdiTrashCanOutline', iconTone: 'danger', title: t('cardDesigner.dataTable.deleteInstance') },
   ]
@@ -386,7 +386,7 @@ function columnCommands(column: CdeDataTableColumn): OcActionMenuEntry[] {
 function handleColumnAction(column: CdeDataTableColumn, actionKey: string): void {
   if (actionKey === 'rename' && column.kind === 'instance') {
     renamingColumnKey.value = column.key
-    renameDraft.value = column.title
+    renameDraft.value = column.renameValue ?? column.title
   } else if (actionKey === 'duplicate') emit('duplicate-card', column.key)
   else if (actionKey === 'delete' && column.kind === 'instance') emit('delete-instance', column.key)
 }

@@ -12,7 +12,7 @@ function mountPreview(entry: ProjectIconCatalogEntry, viewport = { width: 264, h
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(viewport.height)
   return mount(ProjectIconPreview, { props: { entry } })
 }
-const label = (wrapper: ReturnType<typeof mountPreview>) => wrapper.text()
+const label = (wrapper: ReturnType<typeof mountPreview>) => wrapper.get<HTMLInputElement>('.oc-action-input').element.value
 const sprite: ProjectIconCatalogEntry = {
   iconKey: 'c', name: 'C', seriesKey: 's', source: 'sheet.png', src: 'asset://sheet.png', tint: 'original', pixelated: true,
   crop: { x: 0, y: 0, w: 16, h: 16 },

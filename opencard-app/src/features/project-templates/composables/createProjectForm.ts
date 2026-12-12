@@ -5,7 +5,6 @@ import {
   TemplateServiceError,
   resolveProjectTemplateDescription,
   resolveProjectTemplateName,
-  resolveTemplateEntries,
   validateProjectName,
   type CreatedProject,
   type ProjectTemplate,
@@ -28,27 +27,11 @@ export function createProjectForm(options: {
   const appStateStore = useAppStateStore()
 
   const projectName = ref(t('projectTemplates.defaults.projectName'))
-  const selectedEntry = ref('')
   const parentPath = ref(appStateStore.state.value.projects.lastParentPath)
   const isCreating = ref(false)
   const isImporting = ref(false)
   const isChoosingParent = ref(false)
   const selectedTemplate = computed(() => options.selectedKey.value ? store.findTemplate(options.selectedKey.value) : null)
-  const selectedTemplateEntries = computed(() => (
-    selectedTemplate.value ? resolveTemplateEntries(selectedTemplate.value) : []
-  ))
-  const selectedEntryOptions = computed(() => [
-    { value: '', label: t('projectTemplates.status.noInitialPage') },
-    ...selectedTemplateEntries.value.map(entry => ({
-      value: entry,
-      label: selectedTemplateEntryName(entry),
-    })),
-  ])
-  function selectedTemplateEntryName(entry: string): string {
-    return entry
-      ? selectedTemplate.value?.entryNames?.[entry] ?? entry
-      : t('projectTemplates.status.noInitialPage')
-  }
   function localizedTemplateName(template: ProjectTemplate): string {
     return resolveProjectTemplateName(template, locale.value)
   }
@@ -75,16 +58,11 @@ export function createProjectForm(options: {
   })
   const canCreate = computed(() => Boolean(
     selectedTemplate.value
-    && (selectedTemplateEntries.value.length === 0 || selectedEntry.value)
     && parentPath.value
     && projectName.value.trim()
     && !projectNameError.value
     && !isBusy.value,
   ))
-  watch(() => options.selectedKey.value, () => {
-    selectedEntry.value = selectedTemplateEntries.value[0] ?? ''
-  }, { immediate: true })
-
   watch(localBusy, options.onBusy, { immediate: true, flush: 'sync' })
 
   onMounted(async () => {
@@ -145,7 +123,6 @@ export function createProjectForm(options: {
         template: selectedTemplate.value,
         parentPath: parentPath.value,
         projectName: projectName.value,
-        entry: selectedEntry.value || undefined,
       })
       return await options.onCreated(project)
     } catch (cause) {
@@ -195,8 +172,10 @@ export function createProjectForm(options: {
   function reset(): void {
     projectName.value = t('projectTemplates.defaults.projectName')
     parentPath.value = appStateStore.state.value.projects.lastParentPath
-    selectedEntry.value = selectedTemplateEntries.value[0] ?? ''
   }
 
-  return { store, projectName, selectedEntry, parentPath, isCreating, selectedTemplate, selectedEntryOptions, selectedTemplateEntryName, localizedTemplateName, localizedTemplateDescription, selectedCoverSources, projectNameError, isBusy, targetPreview, canCreate, chooseParentDirectory, beginImport, createProject, reset }
+  return {
+    store, projectName, parentPath, isCreating, selectedTemplate, localizedTemplateName, localizedTemplateDescription,
+    selectedCoverSources, projectNameError, isBusy, targetPreview, canCreate, chooseParentDirectory, beginImport, createProject, reset,
+  }
 }

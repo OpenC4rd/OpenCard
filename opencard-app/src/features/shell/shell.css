@@ -247,8 +247,9 @@
   position: fixed;
   left: 0;
   top: 0;
-  min-width: max-content;
+  width: max-content;
   max-width: min(320px, 70vw);
+  overflow-wrap: anywhere;
   padding: var(--oc-space-2xs) var(--oc-space-sm);
   border-radius: var(--oc-radius-control);
   background: var(--oc-bg-raised);
@@ -792,7 +793,7 @@
   position: absolute;
   right: 0;
   left: 0;
-  z-index: var(--oc-z-shell-resize-preview);
+  z-index: var(--oc-z-drag-preview);
   height: 1px;
   pointer-events: none;
   background: var(--oc-border-accent);

@@ -161,6 +161,7 @@ export type AppSettingKey =
   | 'shell.titleBarNoticeHistoryLimit'
   | 'shell.tipsEnabled'
   | 'shell.tipsIntervalMinutes'
+  | 'shell.dragHints'
   | 'updates.showReleaseNotesAfterUpdate'
   | 'exporting.openCdeWorkbookAfterExport'
   | 'cache.packageLimitGb'
@@ -209,6 +210,8 @@ export interface AppSettings {
     /** 小贴士：开着时按间隔从注册表里伪随机发一条即时消息。 */
     tipsEnabled: boolean
     tipsIntervalMinutes: number
+    /** 拖动列表条目时，说明松手后会发生什么、为什么不能放。 */
+    dragHints: boolean
   }
   updates: {
     /** 更新后是否自动弹出版本说明。 */
@@ -311,6 +314,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
     titleBarNoticeHistoryLimit: 128,
     tipsEnabled: true,
     tipsIntervalMinutes: 5,
+    dragHints: true,
   }),
   updates: Object.freeze({
     showReleaseNotesAfterUpdate: true,
@@ -640,6 +644,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
   const workspace = isRecord(value.workspace) ? value.workspace : {}
 
   const themes = isRecord(appearance.themes) ? appearance.themes : {}
+  const defaults = DEFAULT_APP_SETTINGS
 
   return {
     version: APP_SETTINGS_VERSION,
@@ -654,9 +659,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     versionControl: {
       committerName: normalizeCommitterField(versionControl.committerName),
       committerEmail: normalizeCommitterField(versionControl.committerEmail),
-      createInitialCommit: typeof versionControl.createInitialCommit === 'boolean'
-        ? versionControl.createInitialCommit
-        : DEFAULT_APP_SETTINGS.versionControl.createInitialCommit,
+      createInitialCommit: booleanOr(versionControl.createInitialCommit, defaults.versionControl.createInitialCommit),
     },
     appearance: {
       theme: appearance.theme === 'system' || appearance.theme === 'light' || appearance.theme === 'dark'
@@ -680,20 +683,15 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     },
     shell: {
       titleBarNoticeHistoryLimit: clampTitleBarNoticeHistoryLimit(shell.titleBarNoticeHistoryLimit),
-      tipsEnabled: typeof shell.tipsEnabled === 'boolean'
-        ? shell.tipsEnabled
-        : DEFAULT_APP_SETTINGS.shell.tipsEnabled,
+      tipsEnabled: booleanOr(shell.tipsEnabled, defaults.shell.tipsEnabled),
       tipsIntervalMinutes: clampTipsIntervalMinutes(shell.tipsIntervalMinutes),
+      dragHints: booleanOr(shell.dragHints, defaults.shell.dragHints),
     },
     updates: {
-      showReleaseNotesAfterUpdate: typeof updates.showReleaseNotesAfterUpdate === 'boolean'
-        ? updates.showReleaseNotesAfterUpdate
-        : DEFAULT_APP_SETTINGS.updates.showReleaseNotesAfterUpdate,
+      showReleaseNotesAfterUpdate: booleanOr(updates.showReleaseNotesAfterUpdate, defaults.updates.showReleaseNotesAfterUpdate),
     },
     exporting: {
-      openCdeWorkbookAfterExport: typeof exporting.openCdeWorkbookAfterExport === 'boolean'
-        ? exporting.openCdeWorkbookAfterExport
-        : DEFAULT_APP_SETTINGS.exporting.openCdeWorkbookAfterExport,
+      openCdeWorkbookAfterExport: booleanOr(exporting.openCdeWorkbookAfterExport, defaults.exporting.openCdeWorkbookAfterExport),
     },
     cache: {
       packageLimitGb: clampCacheLimitGb(cache.packageLimitGb, DEFAULT_APP_SETTINGS.cache.packageLimitGb),
@@ -704,33 +702,25 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       customBlockMaxNodes: clampCustomBlockNodes(rendering.customBlockMaxNodes),
     },
     workspace: {
-      autoSave: typeof workspace.autoSave === 'boolean'
-        ? workspace.autoSave
-        : DEFAULT_APP_SETTINGS.workspace.autoSave,
+      autoSave: booleanOr(workspace.autoSave, defaults.workspace.autoSave),
       autoSaveIntervalSeconds: clampAutoSaveIntervalSeconds(workspace.autoSaveIntervalSeconds),
       structureTreeSelectionBehavior: oneOf(workspace.structureTreeSelectionBehavior, ['none', 'expand', 'expand-exclusive'],
         DEFAULT_APP_SETTINGS.workspace.structureTreeSelectionBehavior),
       dataTableFieldMenuMode: oneOf(workspace.dataTableFieldMenuMode, ['category', 'expanded'], 'category'),
-      structureTreeScrollToSelection: typeof workspace.structureTreeScrollToSelection === 'boolean'
-        ? workspace.structureTreeScrollToSelection
-        : DEFAULT_APP_SETTINGS.workspace.structureTreeScrollToSelection,
-      hideDotFiles: typeof workspace.hideDotFiles === 'boolean'
-        ? workspace.hideDotFiles
-        : DEFAULT_APP_SETTINGS.workspace.hideDotFiles,
-      showWelcomeBackground: typeof workspace.showWelcomeBackground === 'boolean'
-        ? workspace.showWelcomeBackground
-        : DEFAULT_APP_SETTINGS.workspace.showWelcomeBackground,
-      showSelectionPositionOnMove: typeof workspace.showSelectionPositionOnMove === 'boolean'
-        ? workspace.showSelectionPositionOnMove
-        : DEFAULT_APP_SETTINGS.workspace.showSelectionPositionOnMove,
-      showSelectionSizeOnResize: typeof workspace.showSelectionSizeOnResize === 'boolean'
-        ? workspace.showSelectionSizeOnResize
-        : DEFAULT_APP_SETTINGS.workspace.showSelectionSizeOnResize,
-      alignmentSnappingEnabledByDefault: typeof workspace.alignmentSnappingEnabledByDefault === 'boolean'
-        ? workspace.alignmentSnappingEnabledByDefault
-        : DEFAULT_APP_SETTINGS.workspace.alignmentSnappingEnabledByDefault,
+      structureTreeScrollToSelection: booleanOr(workspace.structureTreeScrollToSelection,
+        defaults.workspace.structureTreeScrollToSelection),
+      hideDotFiles: booleanOr(workspace.hideDotFiles, defaults.workspace.hideDotFiles),
+      showWelcomeBackground: booleanOr(workspace.showWelcomeBackground, defaults.workspace.showWelcomeBackground),
+      showSelectionPositionOnMove: booleanOr(workspace.showSelectionPositionOnMove, defaults.workspace.showSelectionPositionOnMove),
+      showSelectionSizeOnResize: booleanOr(workspace.showSelectionSizeOnResize, defaults.workspace.showSelectionSizeOnResize),
+      alignmentSnappingEnabledByDefault: booleanOr(workspace.alignmentSnappingEnabledByDefault,
+        defaults.workspace.alignmentSnappingEnabledByDefault),
       historyEntryLimit: clampHistoryEntryLimit(workspace.historyEntryLimit),
       cdeDotGridSpacingMm: normalizeCdeDotGridSpacingMm(workspace.cdeDotGridSpacingMm),
     },
   }
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
 }

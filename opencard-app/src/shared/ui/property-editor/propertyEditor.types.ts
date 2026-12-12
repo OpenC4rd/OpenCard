@@ -66,7 +66,6 @@ export type PropertyFontScope = {
   label: string
   packageKey: string | null
   entries: readonly PropertyFontEntry[]
-  previewCss?: string
 }
 
 export type PropertyIconEntry = {
@@ -217,9 +216,12 @@ type PropertyEditorFieldBase = {
   isHidden?: boolean
   isReadonly?: boolean
   /** Whether this field may switch to the raw string editor; omitted inherits PropertyEditor. */
-  allowRawStringEditor?: boolean
+  /** 不允许切换到原始字符串编辑器；缺省时跟随 PropertyEditor 的同名 prop。 */
+  disallowRawStringEditor?: boolean
   commitMode?: 'input' | 'blur'
   resettable?: boolean
+  /** 宿主注入的额外行动作，PropertyEditor 只渲染并上抛 `field-action`，不解释含义。 */
+  actions?: readonly OcActionDefinition[]
   autoPairs?: readonly PropertyInputPair[]
   completion?: PropertyCompletion
   binding?: {
@@ -288,6 +290,10 @@ export type PropertyEditorAddMutation = Omit<PropertyEditorMutation, 'value'>
 export type PropertyEditorFieldIntent = {
   key: string
   fieldKey: string
+}
+
+export type PropertyEditorFieldActionIntent = PropertyEditorFieldIntent & {
+  actionKey: string
 }
 
 export type EditorItemEditorPart = {

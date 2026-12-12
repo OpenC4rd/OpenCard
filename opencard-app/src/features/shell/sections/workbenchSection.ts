@@ -3,6 +3,7 @@ import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
   OcNodeCollection,
+  OcNodeDropRule,
   OcNodeExpansionEvent,
   OcNodeExternalDropEvent,
   OcNodeMoveEvent,
@@ -49,7 +50,6 @@ interface WorkbenchSectionOptions {
       onExpansionChange: (event: OcNodeExpansionEvent) => void
       onAction: (event: OcNodeActionEvent) => Promise<void>
       onRenameCommit: (event: OcNodeRenameCommitEvent) => Promise<void>
-      onMove: (event: OcNodeMoveEvent) => Promise<void>
       onExternalDrop: (event: OcNodeExternalDropEvent) => Promise<void>
       captureInstance: RenameTree
     }
@@ -63,7 +63,9 @@ interface WorkbenchSectionOptions {
       onNodeActivate: (event: OcNodeActivateEvent) => Promise<void>
       onRenameCommit: (event: OcNodeRenameCommitEvent) => Promise<void>
       onMove: (event: OcNodeMoveEvent) => Promise<void>
+      dropRule: OcNodeDropRule
       onExternalDrop: (event: OcNodeExternalDropEvent) => Promise<void>
+      onFilter: () => void
       captureInstance: RenameTree
     }
   }
@@ -96,6 +98,7 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
           key: OPENED_EDITORS_LIST_KEY,
           title: options.translate('sidebar.openedEditors'),
           placeholder: options.translate('sidebar.noOpenedEditors', 'No open editors'),
+          filterable: true,
           actions: [],
           content: {
             type: 'tree' as const,
@@ -117,6 +120,7 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
         key: OPENED_EDITORS_LIST_KEY,
         title: options.translate('sidebar.openedEditors'),
         placeholder: options.translate('sidebar.noOpenedEditors', 'No open editors'),
+        filterable: true,
         actions: [],
         content: {
           type: 'tree' as const,
@@ -147,7 +151,6 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
           onSelectionChange: options.project.management.onSelectionChange,
           onExpansionChange: options.project.management.onExpansionChange,
           onRenameCommit: options.project.management.onRenameCommit,
-          onMove: options.project.management.onMove,
           onExternalDrop: options.project.management.onExternalDrop,
           externalDrop: options.project.open.value,
           onAction: options.project.management.onAction,
@@ -157,6 +160,7 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
       {
         key: PROJECT_FILES_LIST_KEY,
         tutorialKey: 'workbench.files',
+        filterable: true,
         title: options.project.folderName.value || options.translate('sidebar.files'),
         placeholder: options.project.path.value
           ? options.translate('sidebar.emptyProject', 'Folder is empty')
@@ -211,11 +215,13 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
           onExpansionChange: options.project.files.onExpansionChange,
           onRenameCommit: options.project.files.onRenameCommit,
           onMove: options.project.files.onMove,
+          dropRule: options.project.files.dropRule,
           onExternalDrop: options.project.files.onExternalDrop,
           externalDrop: options.project.open.value,
           onAction: options.project.files.onAction,
           onNodeActivate: options.project.files.onNodeActivate,
           captureInstance: options.project.files.captureInstance,
+          onFilter: options.project.files.onFilter,
         },
       },
     ]

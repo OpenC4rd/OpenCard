@@ -93,7 +93,7 @@
               :catalog-face-groups="dataTableCatalogFaceGroups" :face-groups="dataTableFaceGroups"
               :binding-interpreter="propertyBindingInterpreter" :capabilities="propertyCapabilities"
               :get-cell-definition="getDataTableCellDefinition"
-              @add-instance="createInstance" @rename-instance="renameInstance" @duplicate-card="duplicateDataTableCard"
+              @add-instance="createInstance" @rename-instance="renameInstance" @duplicate-card="duplicateInstance"
               @delete-instance="deleteInstance" @set-instance-exported="setDataTableInstanceExported"
               @add-block="includeDataTableBlock" @remove-block="removeDataTableBlock"
               @include-field="includeDataTableField" @exclude-field="excludeDataTableField"
@@ -119,22 +119,23 @@
           @update:top-size="updateDockTopSize('left', $event)" @toggle-collapse="toggleDockCollapsed('left')"
           @resize-start="handleDockResizeStart" @resize-end="handleDockResizeEnd('left', $event)">
           <template #top>
-            <OcCard fill variant="glass" :title="t('cardDesigner.panels.cardTree')" :actions="editorState.mode === 'diff' ? [] : instanceCardActions"
-              @action="handleInstanceCardAction">
+            <OcCard fill variant="glass" data-oc-tutorial="card-designer.cards"
+              :title="t('cardDesigner.panels.cardTree')" :actions="editorState.mode === 'diff' ? [] : instanceCardActions"
+              v-slot="{ filter, clearFilter }" filterable @action="triggerInstanceAction($event.key)">
               <OcPanel fill tone="transparent" border="none" padding="none" overflow="auto" align="stretch">
                 <OcTree ref="instanceTreeRef" fill role="listbox"
-                  data-cde-shortcut-scope="instance-tree" tab-navigation="none"
+                  data-cde-shortcut-scope="instance-tree" tab-navigation="none" :filter="filter" @clear-filter="clearFilter"
                   :data="editorState.mode === 'diff' ? diffInstanceTreeData : instanceTreeData"
                   :selected-keys="editorState.mode === 'diff' ? diffSelectedInstanceKeys : selectedCardKeys" selection-mode="multiple"
                   @selection-change="handleInstanceTreeSelection" @action="handleInstanceTreeAction"
                   :expanded-keys="instanceTreeExpandedKeys" scroll-to-selection
-                  @rename-commit="handleInstanceRenameCommit" @move="handleInstanceMove"
+                  @rename-commit="handleInstanceRenameCommit" @move="handleInstanceMove" :drop-rule="resolveInstanceDrop"
                   @expansion-change="handleInstanceExpansion" @expansion-sync="handleInstanceExpansionSync" />
               </OcPanel>
             </OcCard>
           </template>
           <template #bottom>
-            <OcCard fill variant="glass" :padding="false" :title="t('cardDesigner.panels.preview')"
+            <OcCard fill variant="glass" data-oc-tutorial="card-designer.preview" :padding="false" :title="t('cardDesigner.panels.preview')"
               :actions="previewBackgroundActions" @action="cyclePreviewBackground">
               <OcPanel align="stretch" fill radius="none" tone="transparent" border="none" shadow="lg" padding="none">
                 <div ref="transformPreviewHostRef" class="card-design-editor__transform-preview-host"
@@ -173,29 +174,30 @@
           @update:top-size="updateDockTopSize('right', $event)" @toggle-collapse="toggleDockCollapsed('right')"
           @resize-start="handleDockResizeStart" @resize-end="handleDockResizeEnd('right', $event)">
           <template #top>
-            <OcCard fill variant="glass" :title="t('cardDesigner.panels.structureTree')" :actions="editorState.mode === 'diff' ? [] : structureTreeCardActions"
-              @action="handleRootAction($event.key)">
+            <OcCard fill variant="glass" data-oc-tutorial="card-designer.structure"
+              :title="t('cardDesigner.panels.structureTree')" :actions="editorState.mode === 'diff' ? [] : structureTreeCardActions"
+              v-slot="{ filter, clearFilter }" filterable @action="handleRootAction($event.key)">
               <OcPanel align="stretch" fill tone="transparent" border="none" padding="none" overflow="auto">
                 <OcTree ref="structureTreeRef" fill data-cde-shortcut-scope="structure-tree" tab-navigation="none"
                   :data="editorState.mode === 'diff' ? diffBlockTreeData : blockTreeData"
                   :selected-keys="editorState.mode === 'diff' ? diffSelectedBlockKeys : selectedBlockKeys"
-                  :expanded-keys="expandedBlockKeys"
+                  :expanded-keys="expandedBlockKeys" :filter="filter" @clear-filter="clearFilter"
                   :selection-expansion-mode="forceStructureTreeReveal ? 'expand' : settingsStore.settings.value.workspace.structureTreeSelectionBehavior ?? 'expand-exclusive'"
                   :scroll-to-selection="forceStructureTreeReveal || (settingsStore.settings.value.workspace.structureTreeScrollToSelection ?? true)"
                   selection-mode="multiple" activation-mode="double-click"
                   @selection-change="handleStructureTreeSelection" @expansion-change="handleStructureTreeExpansion"
                   @expansion-sync="handleStructureTreeExpansionSync" @node-activate="handleStructureTreeNodeActivate"
                   @action="handleStructureTreeAction" @rename-commit="handleBlockRenameCommit"
-                  @move="handleBlockMove" />
+                  :drop-rule="resolveBlockDrop" @move="handleBlockMove" />
               </OcPanel>
             </OcCard>
           </template>
           <template #bottom>
-            <OcCard fill variant="glass"
+            <OcCard fill variant="glass" data-oc-tutorial="card-designer.properties"
               :title="dependentCount > 0 && selectedBlock && editorState.mode !== 'diff'
                 ? t('cardDesigner.panels.propertiesAffecting', { count: dependentCount }) : t('cardDesigner.panels.properties')"
               :actions="editorState.mode === 'diff' ? [] : propertyCardActions"
-              @action="handlePropertyCardAction">
+              v-slot="{ filter, clearFilter }" filterable @action="handlePropertyCardAction">
               <OcPanel fill tone="transparent" border="none" padding="none" overflow="auto">
                 <OcEmpty v-if="isMultiBlockSelection" class="card-design-editor__multi-selection-summary">
                   {{ t('cardDesigner.selectionSummary.multipleBlocks', { count: effectiveSelectedBlockKeys.length }) }}
@@ -203,11 +205,12 @@
                 <PropertyEditor v-else ref="propertyEditorRef"
                   :inputs="editorState.mode === 'diff' ? diffPropertyInputs : propertyEditorInputs"
                   :categories="propertyCategories" :sort-mode="propertySortMode"
-                  :allow-raw-string-editor="true" copyable-field-keys
+                  copyable-field-keys :filter="filter" @clear-filter="clearFilter"
                   :binding-interpreter="propertyBindingInterpreter"
                   :capabilities="propertyCapabilities"
                   :delete-mode="editorState.mode === 'diff' ? false : propertyDeleteMode"
                   :field-warnings="propertyFieldWarnings" :field-action-labels="propertyFieldActionLabels" @update-property="updateBlockProp"
+                  @field-action="handlePropertyFieldAction"
                   @add-property="addBlockProp" @reset-property="resetBlockProp" @delete-property="deleteProperty" />
               </OcPanel>
             </OcCard>
@@ -216,7 +219,8 @@
 
         <OcOverlayToolbar v-if="viewFace" data-oc-layout-anchor="bottom" class="card-design-editor__face-tools"
           :class="{ 'is-resizing': isDockResizing }" orientation="horizontal" :style="faceToolsStyle" :label="t('cardDesigner.canvas.controls')"
-          :items="editorState.mode === 'diff' ? diffFaceToolbarItems : faceToolbarItems" @select="handleFaceToolbarSelect" />
+          :items="editorState.mode === 'diff' ? diffFaceToolbarItems : faceToolbarItems"
+          @select="handleFaceToolbarSelect" @change="handleFaceToolbarSelect" />
       </div>
     </div>
 
@@ -230,8 +234,8 @@
       @close="closeAdditionalFieldDialog" @remove="removeAdditionalFieldDefinition"
       @submit="submitAdditionalFieldDialog" />
     <ExportCustomBlockDialog :open="Boolean(exportCustomBlockTarget)" :fields="exportCustomBlockFields"
-      @close="closeExportCustomBlockDialog" @submit="confirmExportCustomBlock" />
-    <CardCombinationDialog :initial-cards="combinationCards" :instances="cardDoc?.instances ?? []"
+      @close="exportCustomBlockTarget = null" @submit="confirmExportCustomBlock" />
+    <CardCombinationDialog :initial-cards="combinationCards" :instances="cardDoc?.instances ?? []" :display-name="displayName"
       @close="combinationCards = null" @submit="createCombinations" />
     <DataTableWorkbookImportDialog :result="pendingDataTableWorkbookImport" @cancel="cancelDataTableWorkbookImport"
       @confirm="confirmDataTableWorkbookImport" />
@@ -263,6 +267,7 @@ import CardViewport, {
   type CardViewportStatusFlash,
 } from '../card-rendering/components/CardViewport.vue'
 import PropertyEditor from '../../shared/ui/property-editor/PropertyEditor.vue'
+import type { PropertyEditorFieldActionIntent, PropertyFieldCapabilities } from '../../shared/ui/property-editor/propertyEditor.types'
 import AdditionalFieldCreateDialog from '../../shared/ui/property-editor/AdditionalFieldCreateDialog.vue'
 import CardCombinationDialog from './CardCombinationDialog.vue'
 import ExportCustomBlockDialog from './ExportCustomBlockDialog.vue'
@@ -273,7 +278,7 @@ import type { OcActionBarItem, OcActionDefinition } from '../../shared/ui/action
 import OcOverlayToolbar from '../../components/standard/OcOverlayToolbar.vue'
 import { useCdePreviewBackground } from './cdePreviewBackground'
 import { useCdeFaceFlip } from './useCdeFaceFlip'
-import { createViewportToolbarItems } from '../../components/standard/overlayToolbarItems'
+import { createViewportToolbarItems, handleViewportToolbar } from '../../components/standard/overlayToolbarItems'
 import OcDock from '../../components/standard/OcDock.vue'
 import {
   DOCK_BOTTOM_MIN_HEIGHT,
@@ -317,11 +322,12 @@ import {
   formatCdeShortcutMarkup,
   getCdeShortcutParts,
   useCdeShortcuts,
-  type CdeShortcutCommand,
 } from './useCdeShortcuts'
+import { createCdeShortcutCommands } from './cdeShortcutCommands'
 import {
   useCdeBlockFieldCommands,
 } from './useCdeBlockFieldCommands'
+import { isBlueprintTutorialDocument, useCdeBlueprintTutorial } from './useCdeBlueprintTutorial'
 import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
@@ -333,8 +339,8 @@ import OcCard, { type OcCardAction } from '../../components/standard/OcCard.vue'
 import type { CardDesignerProps, CardDesignerSessionView, CardDesignerViewState } from './cardDesigner.types'
 import { createCardDesignerIssueSnapshot } from './cardDesignerIssues'
 import { isBindingExpression } from '../editor-runtime/model/binding'
-import type { PropertyFieldCapabilities } from '../../shared/ui/property-editor/propertyEditor.types'
-import { EMPTY_PROJECT_ICON_CATALOG } from '../workspace/services/projectIconCatalog'
+import { EMPTY_PROJECT_ICON_CATALOG, localizeProjectIconSeries } from '../workspace/services/projectIconCatalog'
+import { createCdeDisplayName } from './cdeDisplayName'
 import {
   cloneClipboardBlocksWithNewIds,
   createCardBlocksClipboard,
@@ -374,6 +380,7 @@ const sessionView = computed(() => (editorState.value.viewState['card-designer']
 const emit = defineEmits<EditorEmits>()
 const { t, te, locale } = useI18n()
 const environment = computed(() => props.resourceEnvironment?.renderEnvironment.value ?? { projectIconCatalog: EMPTY_PROJECT_ICON_CATALOG })
+const displayName = createCdeDisplayName(() => environment.value.dictionary)
 const settingsStore = useAppSettingsStore()
 const propertyBindingInterpreter = { isExpression: isBindingExpression }
 
@@ -427,7 +434,6 @@ function handleDataTableCellSelect(payload: {
   selectedCardKeys.value = [payload.cardId]
 }
 
-
 // 文档与编辑器状态
 const propertySortMode = ref<CdePropertySortMode>('category')
 const propertyDeleteMode = ref(false)
@@ -480,6 +486,7 @@ const {
   activeFaceKey,
   viewportInsets,
   blueprintCardId: BLUEPRINT_CARD_ID,
+  displayName,
   translate: messageKey => t(messageKey),
   hasMessage: messageKey => te(messageKey),
   flashStatus: status => cardViewportRef.value?.flashStatus?.(status),
@@ -521,8 +528,9 @@ const faceSwitchAction = computed<OcActionDefinition>(() => ({
 }))
 
 const faceToolbarItems = computed<readonly OcActionBarItem[]>(() => [
-  ...createViewportToolbarItems(viewportScaleLabel.value, {
+  ...createViewportToolbarItems(viewportPhysicalScale.value, {
     zoomOut: `${t('cardDesigner.shortcuts.zoomOut')} ${formatCdeShortcutMarkup('viewport.zoom-out')}`,
+    scale: t('app.menu.zoomLevel'),
     fit: `${t('cardDesigner.shortcuts.fitViewport')} ${formatCdeShortcutMarkup('viewport.fit')}`,
     zoomIn: `${t('cardDesigner.shortcuts.zoomIn')} ${formatCdeShortcutMarkup('viewport.zoom-in')}`,
   }),
@@ -543,11 +551,11 @@ const diffFaceToolbarItems = computed<readonly OcActionBarItem[]>(() => [
   faceSwitchAction.value,
 ])
 
-function handleFaceToolbarSelect({ key }: { key: string }): void {
-  if (key === 'viewport.zoom-out') zoomViewportOut()
-  else if (key === 'viewport.fit') fitViewport()
-  else if (key === 'viewport.zoom-in') zoomViewportIn()
-  else if (key === 'toggle-alignment-snapping') toggleAlignmentSnapping()
+function handleFaceToolbarSelect(payload: { key: string, value?: string }): void {
+  const zoomBy = (factor: number): void => cardViewportRef.value?.zoomBy(factor)
+  if (handleViewportToolbar(payload, viewportPhysicalScale.value, { zoomBy, reset: fitViewport })) return
+  const { key } = payload
+  if (key === 'toggle-alignment-snapping') toggleAlignmentSnapping()
   else if (key === 'toggle-diff-view-mode') toggleDiffViewMode()
   else if (key === 'switch-face') toggleActiveFace()
 }
@@ -670,20 +678,24 @@ const exportCustomBlockFields = computed(() => {
     : {}
 })
 
-const blockFieldCommands = useCdeBlockFieldCommands({
+const blockFieldCommands = useCdeBlueprintTutorial({
+  ready: computed(() => isBlueprintTutorialDocument(cardDoc.value)
+    && editorState.value.mode !== 'diff' && workspaceMode.value === 'design'),
+  selectedCardId,
+  cardDoc,
+  displayName,
+  selectedBlockIdsByFace,
+  blueprintCardId: BLUEPRINT_CARD_ID,
+}).track(useCdeBlockFieldCommands({
   cardDoc,
   blueprintCardId: BLUEPRINT_CARD_ID,
   refreshDocumentState,
   markDocumentChanged,
-})
+}))
 
 function exportContainerAsCustomBlock(block: CardBlock): void {
   if (block.type !== 'simple-container-block' && block.type !== 'flow-container-block') return
   exportCustomBlockTarget.value = block
-}
-
-function closeExportCustomBlockDialog(): void {
-  exportCustomBlockTarget.value = null
 }
 
 async function confirmExportCustomBlock(fieldKeys: readonly string[]): Promise<void> {
@@ -700,7 +712,7 @@ async function confirmExportCustomBlock(fieldKeys: readonly string[]): Promise<v
     .map(fieldKey => [fieldKey, exportCustomBlockFields.value[fieldKey]])
     .filter(([, definition]) => definition !== undefined))
   await fileSystemService.writeFile(path, serializeOcBlock(createOcBlockDocument(block, publicFields)))
-  closeExportCustomBlockDialog()
+  exportCustomBlockTarget.value = null
 }
 
 const {
@@ -740,6 +752,7 @@ const {
   blueprintCardId: BLUEPRINT_CARD_ID,
   blueprintTitle: () => t('cardDesigner.dataTable.blueprint'),
   faceTitle: faceKey => t(`cardDesigner.info.${faceKey}`),
+  displayName,
   translate: messageKey => t(messageKey),
   hasMessage: messageKey => te(messageKey),
 })
@@ -771,6 +784,7 @@ const {
 const {
   selectedCard,
   dependentCount,
+  openInheritedCard,
   instanceTreeData,
   instanceTreeExpandedKeys,
   handleInstanceExpansion,
@@ -778,10 +792,8 @@ const {
   handleInstanceSelection,
   handleInstanceAction,
   handleInstanceRenameCommit,
-  handleInstanceMove,
-  createInstance,
-  combinationCards,
-  createCombinations,
+  handleInstanceMove, resolveInstanceDrop,
+  createInstance, combinationCards, createCombinations,
   renameInstance,
   duplicateInstance,
   deleteInstance,
@@ -791,20 +803,19 @@ const {
   selectedCardId,
   selectedCardKeys,
   documentRevision,
-  translate: messageKey => t(messageKey),
+  translate: (messageKey, parameters) => t(messageKey, parameters ?? {}),
+  displayName,
   refreshDocumentState,
   markDocumentChanged,
 })
 
-function duplicateDataTableCard(cardId: string): void {
-  if (cardId === BLUEPRINT_CARD_ID) createInstance()
-  else duplicateInstance(cardId)
+function openDataTableFieldDialog(blockId: string): void {
+  dataTableCustomFieldTargetBlockId.value = openAdditionalFieldCreateDialog(blockId, BLUEPRINT_CARD_ID) ? blockId : null
 }
 
-function openDataTableFieldDialog(blockId: string): void {
-  dataTableCustomFieldTargetBlockId.value = openAdditionalFieldCreateDialog(blockId, BLUEPRINT_CARD_ID)
-    ? blockId
-    : null
+function handlePropertyFieldAction({ key, fieldKey, actionKey }: PropertyEditorFieldActionIntent): void {
+  if (actionKey === 'edit-field-definition') openAdditionalFieldEditDialog(key, fieldKey)
+  else openInheritedCard(actionKey)
 }
 
 function closeAdditionalFieldDialog(): void {
@@ -832,15 +843,11 @@ function submitAdditionalFieldDialog(definition: AdditionalFieldDefinition): voi
   closeAdditionalFieldCreateDialog()
 }
 
-const canMutateSelectedInstance = computed(() => selectedCardKeys.value.some(
-  key => key !== BLUEPRINT_CARD_ID && instanceTreeData.value.items.has(key),
-))
+const canMutateSelectedInstance = computed(() => selectedCard.value !== null)
 
 function handleInstanceTreeSelection(event: OcNodeSelectionEvent): void {
   if (editorState.value.mode === 'diff') {
-    diffSelectedInstanceKeys.value = event.selectedKeys.length > 0
-      ? [...event.selectedKeys]
-      : [BLUEPRINT_CARD_ID]
+    diffSelectedInstanceKeys.value = event.selectedKeys.length > 0 ? [...event.selectedKeys] : [BLUEPRINT_CARD_ID]
     return
   }
   handleInstanceSelection(event)
@@ -859,7 +866,7 @@ const instanceCardActions = computed<OcCardAction[]>(() => [
   },
   {
     key: 'duplicate-instance',
-    icon: 'mdiContentCopy',
+    icon: 'mdiNumeric2BoxMultipleOutline',
     title: t('cardDesigner.dataTable.duplicateInstance'),
     disabled: !canMutateSelectedInstance.value,
   },
@@ -899,23 +906,10 @@ const propertyCardActions = computed<OcCardAction[]>(() => {
   ]
 })
 
-function triggerInstanceAction(actionKey: 'add-instance' | 'duplicate-instance' | 'delete-instance') {
+function triggerInstanceAction(actionKey: string) {
   const selectedKey = selectedCardKeys.value[0]
   if (actionKey === 'add-instance') createInstance()
-  else if (actionKey === 'duplicate-instance' && selectedKey) duplicateInstance(selectedKey)
-  else if (actionKey === 'delete-instance' && selectedKey) deleteInstance(selectedKey)
-}
-
-function handleInstanceCardAction(payload: { key: string }) {
-  if (
-    payload.key !== 'add-instance' &&
-    payload.key !== 'duplicate-instance' &&
-    payload.key !== 'delete-instance'
-  ) {
-    return
-  }
-
-  triggerInstanceAction(payload.key)
+  else if (selectedKey) handleInstanceAction({ key: selectedKey, actionKey, source: 'context' })
 }
 
 function handlePropertyCardAction(payload: { key: string }) {
@@ -942,7 +936,7 @@ const {
   handleBlockSelection,
   handleBlockAction,
   handleBlockRenameCommit,
-  handleBlockMove,
+  handleBlockMove, resolveBlockDrop,
   selectBlockKeys,
   handleRootAction,
   handleViewportBlockClick: selectViewportBlock,
@@ -958,7 +952,8 @@ const {
   parentLookup,
   selectedBlockKeys,
   getDefaultBlockName: type => t(`cardDesigner.blockNames.${type}`),
-  translate: messageKey => t(messageKey),
+  displayName,
+  translate: (messageKey, parameters) => t(messageKey, parameters ?? {}),
   refreshDocumentState,
   markDocumentChanged,
   exportCustomBlock: exportContainerAsCustomBlock,
@@ -1049,7 +1044,7 @@ const structureTreeCardActions = computed<OcCardAction[]>(() => [
   },
   {
     key: 'duplicate-selected',
-    icon: 'mdiContentCopy',
+    icon: 'mdiNumeric2BoxMultipleOutline',
     title: t('cardDesigner.blockActions.duplicateSelected'),
     shortcut: getCdeShortcutParts('block.duplicate'),
     disabled: !selectedBlock.value,
@@ -1093,6 +1088,8 @@ const {
   selectedCardId,
   documentRevision,
   blueprintCardId: BLUEPRINT_CARD_ID,
+  blockFieldCommands,
+  displayName,
   refreshDocumentState,
   markDocumentChanged,
   translate: (messageKey) => t(messageKey),
@@ -1104,7 +1101,7 @@ const propertyProjectContext = computed(() => ({
   fonts: props.resourceEnvironment?.state.value.fonts ?? {},
   information: environment.value.project,
   dictionary: environment.value.dictionary,
-  iconSeries: props.resourceEnvironment?.state.value.iconDocument.iconSeries ?? [],
+  iconSeries: localizeProjectIconSeries(props.resourceEnvironment?.state.value.iconDocument.iconSeries ?? [], environment.value.dictionary),
   projectIconCatalog: environment.value.projectIconCatalog,
   resourceEnvironment: props.resourceEnvironment?.state.value,
 }))
@@ -1126,6 +1123,7 @@ const { propertyEditorInputs } = useCdePropertyEditorProjection({
   selectedBlock,
   parentLookup,
   rawPropertyInputs,
+  displayName,
   projectContext: propertyProjectContext,
   blueprintCardId: BLUEPRINT_CARD_ID,
   translate: (messageKey, parameters) => parameters ? t(messageKey, parameters) : t(messageKey),
@@ -1305,7 +1303,7 @@ const {
   transformPreviewScale,
   transformPreviewViewportRef,
   transformPreviewViewportStyle,
-  viewportScaleLabel,
+  viewportPhysicalScale,
   viewportTransform,
   zoomViewportIn,
   zoomViewportOut,
@@ -1342,131 +1340,31 @@ const { handleCanvasPointerDown, handleRootKeydown, handleViewportBlockClick } =
   nudgeSelection: (deltaX, deltaY) => cardViewportRef.value?.nudgeSelection(deltaX, deltaY) ?? false,
 })
 
-const cdeShortcutCommands = [
-  ...(['fill-parent', 'center', 'inset', 'outset'] as const).map(actionKey => ({
-    key: `selection.${actionKey}` as const,
-    scopes: ['canvas', 'structure-tree'] as const,
-    canRun: () => workspaceMode.value === 'design' && selectedLocationType.value === 'simple-container-location' && Boolean(selectedBlock.value),
-    run: () => { void cardViewportRef.value?.runSelectionQuickAction(actionKey) },
-  })),
-  ...(['fill-cross-axis', 'center-cross-axis'] as const).map(actionKey => ({
-    key: `selection.${actionKey}` as const,
-    scopes: ['canvas', 'structure-tree'] as const,
-    canRun: () => workspaceMode.value === 'design' && selectedLocationType.value === 'flow-container-location' && Boolean(selectedBlock.value),
-    run: () => { void cardViewportRef.value?.runSelectionQuickAction(actionKey) },
-  })),
-  {
-    key: 'instance.rename',
-    scopes: ['instance-tree'],
-    canRun: () => canMutateSelectedInstance.value,
-    run: () => {
-      const key = selectedCardKeys.value[0]
-      if (key) void instanceTreeRef.value?.beginRename(key)
-    },
-  },
-  {
-    key: 'instance.duplicate',
-    scopes: ['instance-tree'],
-    canRun: () => canMutateSelectedInstance.value,
-    run: () => triggerInstanceAction('duplicate-instance'),
-  },
-  {
-    key: 'instance.delete',
-    scopes: ['instance-tree'],
-    canRun: () => canMutateSelectedInstance.value,
-    run: () => triggerInstanceAction('delete-instance'),
-  },
-  {
-    key: 'block.rename',
-    scopes: ['canvas', 'structure-tree'],
-    canRun: () => workspaceMode.value === 'design' && Boolean(selectedBlock.value),
-    run: () => {
-      const key = selectedBlockKeys.value[0]
-      if (key) void structureTreeRef.value?.beginRename(key)
-    },
-  },
-  {
-    key: 'block.copy',
-    scopes: ['canvas', 'structure-tree'],
-    canRun: () => workspaceMode.value === 'design' && selectedBlockKeys.value.length > 0,
-    run: copySelectedBlocks,
-  },
-  {
-    key: 'block.paste',
-    scopes: ['canvas', 'structure-tree'],
-    canRun: () => workspaceMode.value === 'design' && Boolean(activeFace.value),
-    run: pasteClipboardBlocks,
-  },
-  {
-    key: 'block.duplicate',
-    scopes: ['canvas', 'structure-tree'],
-    canRun: () => workspaceMode.value === 'design' && Boolean(selectedBlock.value),
-    run: () => handleRootAction('duplicate-selected'),
-  },
-  {
-    key: 'block.delete',
-    scopes: ['canvas', 'structure-tree'],
-    canRun: () => workspaceMode.value === 'design' && selectedBlockKeys.value.length > 0,
-    run: () => handleRootAction('delete-selected'),
-  },
-  ...(['bring-forward', 'send-backward'] as const).map(action => ({
-    key: `block.${action}` as const,
-    scopes: ['canvas', 'structure-tree'] as const,
-    canRun: () => workspaceMode.value === 'design' && selectedLocationType.value === 'simple-container-location' && Boolean(selectedBlock.value),
-    run: () => handleRootAction(`${action}-selected`),
-  })),
-  {
-    key: 'viewport.fit',
-    canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,
-    run: fitViewport,
-  },
-  {
-    key: 'viewport.zoom-in',
-    canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,
-    run: zoomViewportIn,
-  },
-  {
-    key: 'viewport.zoom-out',
-    canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,
-    run: zoomViewportOut,
-  },
-  {
-    key: 'view.diff-divider-left',
-    scopes: ['canvas'],
-    canRun: () => editorState.value.mode === 'diff' && hasRenderableFace.value,
-    run: () => setDiffDividerPreset(0),
-  },
-  {
-    key: 'view.diff-divider-center',
-    scopes: ['canvas'],
-    canRun: () => editorState.value.mode === 'diff' && hasRenderableFace.value,
-    run: () => setDiffDividerPreset(0.5),
-  },
-  {
-    key: 'view.diff-divider-right',
-    scopes: ['canvas'],
-    canRun: () => editorState.value.mode === 'diff' && hasRenderableFace.value,
-    run: () => setDiffDividerPreset(1),
-  },
-  {
-    key: 'view.toggle-snapping',
-    scopes: ['canvas'],
-    canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,
-    run: toggleAlignmentSnapping,
-  },
-  {
-    key: 'view.switch-face',
-    scopes: ['canvas'],
-    canRun: () => workspaceMode.value === 'design' && hasRenderableFace.value,
-    run: toggleActiveFace,
-  },
-  {
-    key: 'view.toggle-diff-mode',
-    scopes: ['canvas'],
-    canRun: () => editorState.value.mode === 'diff' && hasRenderableFace.value,
-    run: toggleDiffViewMode,
-  },
-] as const satisfies readonly CdeShortcutCommand[]
+const cdeShortcutCommands = createCdeShortcutCommands({
+  isDesign: () => workspaceMode.value === 'design',
+  isDiff: () => editorState.value.mode === 'diff',
+  hasRenderableFace: () => hasRenderableFace.value,
+  hasActiveFace: () => Boolean(activeFace.value),
+  selectedLocationType: () => selectedLocationType.value,
+  hasSelectedBlock: () => Boolean(selectedBlock.value),
+  selectedBlockKeys: () => selectedBlockKeys.value,
+  selectedCardKeys: () => selectedCardKeys.value,
+  canMutateSelectedInstance: () => canMutateSelectedInstance.value,
+  runSelectionQuickAction: action => { void cardViewportRef.value?.runSelectionQuickAction(action) },
+  beginInstanceRename: key => { void instanceTreeRef.value?.beginRename(key) },
+  beginBlockRename: key => { void structureTreeRef.value?.beginRename(key) },
+  instanceAction: triggerInstanceAction,
+  copySelectedBlocks,
+  pasteClipboardBlocks,
+  rootAction: handleRootAction,
+  fitViewport,
+  zoomViewportIn,
+  zoomViewportOut,
+  setDiffDividerPreset,
+  toggleAlignmentSnapping,
+  toggleActiveFace,
+  toggleDiffViewMode,
+})
 
 useCdeShortcuts({
   rootElement: editorRootRef,
@@ -1502,6 +1400,7 @@ const {
   resourceRootPath: toRef(props, 'resourceRootPath'),
   filePath: filePath,
   fileName: computed(() => editorState.value.name),
+  displayName,
   blueprintCardId: BLUEPRINT_CARD_ID,
   translate: (key, parameters) => t(key, parameters ?? {}),
 })
@@ -1516,7 +1415,11 @@ const propertyFieldWarnings = computed<ReadonlyMap<string, string>>(() => {
 })
 const editorIssueSnapshot = computed(() => createCardDesignerIssueSnapshot({
   document: cardDoc.value,
-  instance: renderTargetInstance.value,
+  // 问题面板里的卡牌名按当前语言显示。
+  instance: renderTargetInstance.value && {
+    ...renderTargetInstance.value,
+    name: displayName(renderTargetInstance.value.name).text,
+  },
   result: renderPipelineResult.value ? {
     ...renderPipelineResult.value,
     issues: renderPipelineResult.value.issues,

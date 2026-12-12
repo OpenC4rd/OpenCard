@@ -1,6 +1,7 @@
 import type { CardStoredValue, CardDocument, CardInstanceRecord } from '../../entities/card/model'
 import { getPropertyFieldTypeOptions } from '../../entities/card/schema'
 import type { PropertyEditorFieldDefinition } from '../../shared/ui/property-editor/propertyEditor.types'
+import { createAgentGuide } from './cardDataWorkbookGuide'
 import type {
   CdeDataTableCell,
   CdeDataTableColumn,
@@ -78,11 +79,9 @@ export async function exportCardDataWorkbook(
     { key: 'fieldName', width: 24 },
   ]
   worksheet.getRow(1).hidden = true
-  setCell(worksheet, 1, 1, 'blockId')
-  setCell(worksheet, 1, 2, 'fieldKey')
-  setCell(worksheet, 1, 3, 'face')
-  setCell(worksheet, 1, 4, 'blockName')
-  setCell(worksheet, 1, 5, 'fieldName')
+  for (const [index, name] of ['blockId', 'fieldKey', 'face', 'blockName', 'fieldName'].entries()) {
+    setCell(worksheet, 1, index + 1, name)
+  }
 
   const includedColumns = input.columns.filter(column => (
     column.kind === 'blueprint' || input.exportInstanceIds.includes(column.key)
@@ -97,6 +96,7 @@ export async function exportCardDataWorkbook(
   })
   const newInstanceColumnNumber = FIRST_DATA_COLUMN + includedColumns.length
   worksheet.getCell(2, newInstanceColumnNumber).protection = { locked: false }
+  setCell(worksheet, 2, 1, createAgentGuide(worksheet.getColumn(FIRST_DATA_COLUMN).letter))
   setCell(worksheet, 2, 3, input.labels.face)
   setCell(worksheet, 2, 4, input.labels.block)
   setCell(worksheet, 2, 5, input.labels.field)
@@ -150,7 +150,7 @@ export async function exportCardDataWorkbook(
   noteCell.font = noteFont
   noteCell.alignment = { vertical: 'middle' }
   const hintCell = worksheet.getCell(noteRow, newInstanceColumnNumber)
-  hintCell.value = '你可以向右拓展更多列以在导入时创建新实例'
+  hintCell.value = '你可以向右拓展更多列以在导入时创建新卡牌'
   hintCell.font = noteFont
   hintCell.alignment = { vertical: 'middle' }
 

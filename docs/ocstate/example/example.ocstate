@@ -4,53 +4,141 @@
   "root": "table",
   "objects": {
     "table": {
-      "slots": { "deck": {}, "discard": {}, "dice": {}, "hand": {} },
+      "slots": {
+        "deck": {},
+        "discard": {},
+        "dice": {},
+        "hand": {}
+      },
       "faces": {
         "default": {
-          "w": 300, "h": 230,
+          "w": 300,
+          "h": 230,
           "image": "images/table.svg",
           "layout": {
-            "deck": { "x": 20, "y": 15, "w": 70, "h": 95 },
-            "discard": { "x": 110, "y": 15, "w": 70, "h": 95 },
-            "dice": { "x": 200, "y": 15, "w": 80, "h": 40, "arrange": "row" },
-            "hand": { "x": 20, "y": 125, "w": 260, "h": 95, "arrange": "row" }
+            "deck": {
+              "x": 20,
+              "y": 15,
+              "w": 70,
+              "h": 95
+            },
+            "discard": {
+              "x": 110,
+              "y": 15,
+              "w": 70,
+              "h": 95
+            },
+            "dice": {
+              "x": 200,
+              "y": 15,
+              "w": 80,
+              "h": 40,
+              "arrange": "row"
+            },
+            "hand": {
+              "x": 20,
+              "y": 125,
+              "w": 260,
+              "h": 95,
+              "arrange": "row"
+            }
           }
         }
       }
     },
     "fireball": {
-      "slots": { "badges": {} },
+      "slots": {
+        "badges": {}
+      },
       "faces": {
         "front": {
-          "w": 63, "h": 88,
+          "w": 63,
+          "h": 88,
           "image": "images/fireball.svg",
-          "layout": { "badges": { "x": 4, "y": 4, "w": 55, "h": 9, "arrange": "row" } }
+          "layout": {
+            "badges": {
+              "x": 4,
+              "y": 4,
+              "w": 55,
+              "h": 9,
+              "arrange": "row"
+            }
+          }
         },
-        "back": { "w": 63, "h": 88, "image": "images/card-back.svg" }
+        "back": {
+          "w": 63,
+          "h": 88,
+          "image": "images/card-back.svg"
+        }
       }
     },
     "frost": {
-      "slots": { "badges": {} },
+      "slots": {
+        "badges": {}
+      },
       "faces": {
         "front": {
-          "w": 63, "h": 88,
+          "w": 63,
+          "h": 88,
           "image": "images/frost.svg",
-          "layout": { "badges": { "x": 4, "y": 4, "w": 55, "h": 9, "arrange": "row" } }
+          "layout": {
+            "badges": {
+              "x": 4,
+              "y": 4,
+              "w": 55,
+              "h": 9,
+              "arrange": "row"
+            }
+          }
         },
-        "back": { "w": 63, "h": 88, "image": "images/card-back.svg" }
+        "back": {
+          "w": 63,
+          "h": 88,
+          "image": "images/card-back.svg"
+        }
       }
     },
     "burn": {
-      "faces": { "default": { "w": 8, "h": 8, "image": "images/burn.svg" } }
+      "faces": {
+        "default": {
+          "w": 8,
+          "h": 8,
+          "image": "images/burn.svg"
+        }
+      }
     },
     "die": {
       "faces": {
-        "1": { "w": 16, "h": 16, "image": "images/die-1.svg" },
-        "2": { "w": 16, "h": 16, "image": "images/die-2.svg" },
-        "3": { "w": 16, "h": 16, "image": "images/die-3.svg" },
-        "4": { "w": 16, "h": 16, "image": "images/die-4.svg" },
-        "5": { "w": 16, "h": 16, "image": "images/die-5.svg" },
-        "6": { "w": 16, "h": 16, "image": "images/die-6.svg" }
+        "1": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-1.svg"
+        },
+        "2": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-2.svg"
+        },
+        "3": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-3.svg"
+        },
+        "4": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-4.svg"
+        },
+        "5": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-5.svg"
+        },
+        "6": {
+          "w": 16,
+          "h": 16,
+          "image": "images/die-6.svg"
+        }
       }
     }
   },
@@ -58,25 +146,100 @@
     "table": {
       "object": "table",
       "slots": {
-        "deck": ["card-1", "card-2", "card-3"],
-        "discard": ["card-4", "card-5"],
-        "dice": ["die-1", "die-2"],
-        "hand": ["card-6", "card-7", "card-8"]
+        "deck": [
+          "card-2",
+          "card-3"
+        ],
+        "discard": [
+          "card-4",
+          "card-5"
+        ],
+        "hand": [
+          "card-6",
+          "card-7",
+          "card-8"
+        ]
       }
     },
-    "card-1": { "object": "fireball", "face": "back" },
-    "card-2": { "object": "frost", "face": "back" },
-    "card-3": { "object": "fireball", "face": "back" },
-    "card-4": { "object": "frost", "face": "front" },
-    "card-5": { "object": "fireball", "face": "back", "rotation": 12 },
-    "card-6": { "object": "fireball", "face": "front", "slots": { "badges": ["burn-1", "burn-2"] } },
-    "card-7": { "object": "frost", "face": "front", "rotation": 90 },
-    "card-8": { "object": "fireball", "face": "back", "slots": { "badges": ["burn-3"] } },
-    "burn-1": { "object": "burn" },
-    "burn-2": { "object": "burn" },
-    "burn-3": { "object": "burn" },
-    "die-1": { "object": "die", "face": "4" },
-    "die-2": { "object": "die", "face": "6", "rotation": 20 },
-    "card-9": { "object": "frost", "face": "back" }
+    "card-1": {
+      "object": "fireball",
+      "face": "back"
+    },
+    "card-2": {
+      "object": "frost",
+      "face": "back"
+    },
+    "card-3": {
+      "object": "fireball",
+      "face": "back"
+    },
+    "card-4": {
+      "object": "frost",
+      "face": "front"
+    },
+    "card-5": {
+      "object": "fireball",
+      "face": "front",
+      "rotation": 66,
+      "slots": {
+        "badges": [
+          "die-1",
+          "die-2"
+        ]
+      }
+    },
+    "card-6": {
+      "object": "fireball",
+      "face": "front",
+      "slots": {
+        "badges": [
+          "burn-1",
+          "burn-2"
+        ]
+      }
+    },
+    "card-7": {
+      "object": "frost",
+      "face": "front",
+      "rotation": 90,
+      "slots": {
+        "badges": [
+          "card-1"
+        ]
+      }
+    },
+    "card-8": {
+      "object": "fireball",
+      "face": "back",
+      "slots": {
+        "badges": [
+          "burn-3"
+        ]
+      },
+      "rotation": 81
+    },
+    "burn-1": {
+      "object": "burn"
+    },
+    "burn-2": {
+      "object": "burn"
+    },
+    "burn-3": {
+      "object": "burn"
+    },
+    "die-1": {
+      "object": "die",
+      "face": "2",
+      "rotation": 25
+    },
+    "die-2": {
+      "object": "die",
+      "face": "6",
+      "rotation": 20
+    },
+    "card-9": {
+      "object": "frost",
+      "face": "back"
+    }
   }
 }

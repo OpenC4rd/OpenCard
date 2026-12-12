@@ -51,9 +51,9 @@ export function createBlockAddActions(translate: (messageKey: string) => string)
 
 export function createBlockActions(translate: (messageKey: string) => string): BlockActionSet {
   const copyBlock = cdeNodeAction('copy-block', 'mdiContentCopy', translate('cardDesigner.treeActions.copyBlock'), { shortcut: 'block.copy' })
-  const pasteBlock = cdeNodeAction('paste-block', 'mdiContentCopy', translate('cardDesigner.treeActions.pasteBlock'), { shortcut: 'block.paste' })
+  const pasteBlock = cdeNodeAction('paste-block', 'mdiContentPaste', translate('cardDesigner.treeActions.pasteBlock'), { shortcut: 'block.paste' })
   const rename = cdeNodeAction('rename', 'mdiPencilOutline', translate('cardDesigner.treeActions.rename'), { shortcut: 'block.rename' })
-  const duplicate = cdeNodeAction('duplicate', 'mdiContentCopy', translate('cardDesigner.treeActions.duplicate'), { shortcut: 'block.duplicate' })
+  const duplicate = cdeNodeAction('duplicate', 'mdiNumeric2BoxMultipleOutline', translate('cardDesigner.treeActions.duplicate'), { shortcut: 'block.duplicate' })
   const remove = cdeNodeAction('delete', 'mdiTrashCanOutline', translate('cardDesigner.treeActions.delete'), { shortcut: 'block.delete' })
   const bringForward = cdeNodeAction('bring-forward', 'mdiArrangeBringForward',
     translate('cardDesigner.treeActions.bringForward'), { shortcut: 'block.bring-forward' })

@@ -5,6 +5,7 @@
  * - 只做纯数据组装与样式计算 不访问文件系统、不测量图标尺寸
  */
 import type { ProjectIcon, ProjectIconSeries } from '../model/projectIcons'
+import { resolveDictionaryText } from '../model/projectDictionary'
 import { iconSize, iconSourceRect, type IconSize } from '../../../shared/model/iconGeometry'
 import type { ProjectIconRenderer } from '../../../shared/ui/visual/projectIconStyle'
 
@@ -228,4 +229,34 @@ export function createProjectIconCssProperties(
     Object.entries(createProjectIconStyle(entry, readDimensions))
       .map(([property, value]) => [toCssPropertyName(property), value]),
   )
+}
+
+type Dictionary = Readonly<Record<string, string>> | null | undefined
+const usesDictionary = (names: readonly { name: string }[]) => names.some(item => item.name.includes('{{'))
+const localizeName = <T extends { name: string }>(item: T, dictionary: Dictionary): T =>
+  ({ ...item, name: resolveDictionaryText(item.name, dictionary ?? null).text })
+
+/**
+ * 图标集和图标的名称可以引用字典。给卡牌编辑、富文本等使用方的目录按当前语言翻译名称；
+ * 图标注册表编辑器读的是原始文件，仍显示原始值。条目复制时保留懒加载的 `src`（尺寸缓存按 `src` 索引）。
+ */
+export function localizeProjectIconCatalog(catalog: ProjectIconCatalog, dictionary: Dictionary): ProjectIconCatalog {
+  if (!usesDictionary(catalog.series) && !usesDictionary(catalog.entries)) return catalog
+  const series = catalog.series.map(item => localizeName(item, dictionary))
+  const entries = catalog.entries.map(entry => Object.defineProperties({}, {
+    ...Object.getOwnPropertyDescriptors(entry),
+    name: { value: resolveDictionaryText(entry.name, dictionary ?? null).text, enumerable: true },
+  }) as ProjectIconCatalogEntry)
+  return {
+    series,
+    entries,
+    seriesByKey: new Map(series.map(item => [item.key.toLowerCase(), item])),
+    entriesByIdentity: new Map(entries.map(entry => [projectIconIdentity(entry.seriesKey, entry.iconKey), entry])),
+  }
+}
+
+/** 属性面板的图标选择直接读注册表里的图标集，同样按当前语言翻译名称。 */
+export function localizeProjectIconSeries(series: readonly ProjectIconSeries[], dictionary: Dictionary): readonly ProjectIconSeries[] {
+  if (!usesDictionary(series) && !series.some(item => usesDictionary(item.icons))) return series
+  return series.map(item => ({ ...localizeName(item, dictionary), icons: item.icons.map(icon => localizeName(icon, dictionary)) }))
 }

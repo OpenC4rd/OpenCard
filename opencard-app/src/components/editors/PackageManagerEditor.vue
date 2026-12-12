@@ -1,6 +1,6 @@
 <template>
   <ProjectRegistryEditorShell content-mode="workspace">
-    <ProjectResourceWorkbench :inspector-title="t('packageManifest.information')">
+    <ProjectResourceWorkbench layout-key="packages" :inspector-title="t('packageManifest.information')">
       <OcEmpty v-if="treeData.rootKeys.length === 0" icon="mdiPackageVariantClosed" tone="muted" fill>
         {{ t('packageManager.empty') }}
         <OcButton size="sm" icon="mdiPlus" @click="emit('add-package')">{{ t('packageManager.add') }}</OcButton>
@@ -141,7 +141,7 @@ function handleNodeAction(event: OcNodeActionEvent): void {
 
 const presentation = computed<EditorPresentation>(() => ({
   title: t('packageManager.title'),
-  description: t('packageManager.description'),
+  description: '',
   icon: 'mdiPackageVariantClosed',
 }))
 

@@ -5,13 +5,14 @@
       <div v-if="hasHeader" class="oc-card__header">
         <OcBar :icon="icon" :title="title">
           <template #append>
-            <OcActionBar :items="actions" @select="handleActionSelect" />
+            <OcActionBar :items="filterable ? [filter.item, ...actions] : actions" @select="handleActionSelect"
+              @change="changeFilter($event.value)" @blur="filter.blur" />
           </template>
         </OcBar>
       </div>
       <!-- Content -->
       <div class="oc-card__content">
-        <slot />
+        <slot :filter="filter.query" :clear-filter="filter.clear" />
       </div>
   </section>
 </template>
@@ -23,8 +24,9 @@ export type OcCardAction = OcActionDefinition
 </script>
 
 <script setup lang="ts">
-import { computed, useAttrs } from 'vue'
+import { computed, getCurrentInstance, useAttrs } from 'vue'
 import type { IconToken } from '../../shared/ui/icon/iconRegistry'
+import { useFilterAction } from '../../shared/ui/action/useFilterAction'
 import OcActionBar from './OcActionBar.vue'
 import OcBar from './OcBar.vue'
 
@@ -37,6 +39,8 @@ interface OcCardProps {
   variant?: 'plain' | 'surface' | 'glass'
   /** 头部操作按钮定义 */
   actions?: OcCardAction[]
+  /** 标题栏带筛选框，关键词从默认插槽的 `filter` 取；`clearFilter` 清空它。`open` 一开始就展开并聚焦。默认 false */
+  filterable?: boolean | 'open'
   /** 占满容器。默认 false */
   fill?: boolean
   /** 内容区四边留白（8px）。默认 true；内容是自带留白的列表/树时传 false。 */
@@ -46,6 +50,8 @@ interface OcCardProps {
 interface OcCardEmits {
   /** 卡片动作触发时抛出 action key */
   action: [payload: { key: string }]
+  /** 筛选关键词变化。 */
+  filter: [query: string]
 }
 
 defineOptions({
@@ -58,19 +64,29 @@ const props = withDefaults(defineProps<OcCardProps>(), {
   icon: undefined,
   variant: 'surface',
   actions: () => [],
+  filterable: false,
   fill: false,
   padding: true,
 })
 
 const emit = defineEmits<OcCardEmits>()
 const attrs = useAttrs()
+const translate = getCurrentInstance()?.appContext.config.globalProperties.$t as
+  | ((key: string) => string)
+  | undefined
+const filter = useFilterAction(() => translate?.('app.menu.filter') ?? 'Filter', props.filterable === 'open')
+
+function changeFilter(query: string): void {
+  filter.change(query)
+  emit('filter', query)
+}
 
 const forwardedAttrs = computed(() => {
   const { class: _class, style: _style, ...rest } = attrs
   return rest
 })
 
-const hasHeader = computed(() => Boolean(props.title || props.icon || props.actions?.length))
+const hasHeader = computed(() => Boolean(props.title || props.icon || props.filterable || props.actions?.length))
 const cardClasses = computed(() => [
   `oc-card--variant-${props.variant}`,
   { 'oc-card--fill': props.fill, 'oc-card--padded': props.padding },
@@ -78,7 +94,7 @@ const cardClasses = computed(() => [
 ])
 
 function handleActionSelect(payload: OcActionSelectPayload): void {
-  emit('action', { key: payload.key })
+  if (!filter.select(payload.key)) emit('action', { key: payload.key })
 }
 
 </script>

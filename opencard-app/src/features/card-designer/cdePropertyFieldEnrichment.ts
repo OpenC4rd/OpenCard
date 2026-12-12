@@ -17,6 +17,7 @@ import {
   type ProjectInformation,
 } from '../workspace/model/projectMetadata'
 import type { ProjectFontRegistry } from '../workspace/model/projectFontRegistry'
+import { resolveDictionaryText } from '../workspace/model/projectDictionary'
 import { toCssFontFamily } from '../workspace/model/projectFonts'
 import type { ProjectIconSeries } from '../workspace/model/projectIcons'
 import type { ProjectIconCatalog } from '../workspace/services/projectIconCatalog'
@@ -45,6 +46,8 @@ export function createCdeCardReferenceScope(options: {
   record: Readonly<Record<string, unknown>>
   translate: Translate
   hasMessage: (messageKey: string) => boolean
+  /** 自定义属性名可以引用字典，补全里显示翻译后的名字。 */
+  dictionary?: Readonly<Record<string, string>> | null
 }): ReferenceCompletionScope {
   const additionalDefinitions = options.record.additionalFieldDefinition as
     | Readonly<Record<string, { title?: string }>>
@@ -58,8 +61,9 @@ export function createCdeCardReferenceScope(options: {
         const messageKey = `propertyEditor.fields.${displayKey}`
         return {
           key: fieldKey,
-          label: additionalDefinitions?.[fieldKey]?.title
-            ?? (options.hasMessage(messageKey) ? options.translate(messageKey) : fieldKey),
+          label: additionalDefinitions?.[fieldKey]?.title !== undefined
+            ? resolveDictionaryText(additionalDefinitions[fieldKey].title, options.dictionary ?? null).text
+            : options.hasMessage(messageKey) ? options.translate(messageKey) : fieldKey,
           valueKind: getCardFieldValueKind(options.record, fieldKey),
         }
       }),

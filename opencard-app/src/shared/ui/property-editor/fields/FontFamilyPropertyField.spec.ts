@@ -63,13 +63,13 @@ describe('FontFamilyPropertyField', () => {
     })
 
     try {
-      expect(wrapper.get('.font-family-field__value').text()).toBe('Title Serif')
+      expect(wrapper.get('.picker-field__value').text()).toBe('Title Serif')
 
-      await wrapper.get('.font-family-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
 
       const pkgFont = document.body.querySelector<HTMLElement>(
-        '[data-oc-tree-key="font-entry::alice/fonts@1.0.0#font:body"] [role="treeitem"]',
+        '[data-oc-tree-key="entry::alice/fonts@1.0.0#font:body"] [role="treeitem"]',
       )
       expect(pkgFont).not.toBeNull()
       pkgFont!.click()
@@ -92,7 +92,7 @@ describe('FontFamilyPropertyField', () => {
     })
 
     try {
-      await wrapper.get('.font-family-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
 
       const searchInput = document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!
@@ -100,9 +100,9 @@ describe('FontFamilyPropertyField', () => {
       searchInput.dispatchEvent(new Event('input', { bubbles: true }))
       await flushPromises()
 
-      expect(document.body.querySelector('[data-oc-tree-key="font-entry::font:title"]')).toBeNull()
+      expect(document.body.querySelector('[data-oc-tree-key="entry::font:title"]')).toBeNull()
       expect(
-        document.body.querySelector('[data-oc-tree-key="font-entry::alice/fonts@1.0.0#font:body"]'),
+        document.body.querySelector('[data-oc-tree-key="entry::alice/fonts@1.0.0#font:body"]'),
       ).not.toBeNull()
 
       await wrapper.get('button[aria-label="清除已选字体"]').trigger('click')

@@ -5,7 +5,6 @@ import ProjectFontRegistryFileEditor from './ProjectFontRegistryFileEditor.vue'
 import ProjectFontRegistryEditor from './ProjectFontRegistryEditor.vue'
 import ProjectFontRegistrationDialog from './ProjectFontRegistrationDialog.vue'
 import ProjectFontCompositionDialog from './ProjectFontCompositionDialog.vue'
-import OcButton from '../base/OcButton.vue'
 
 const mocks = vi.hoisted(() => ({
   stageProjectAssetFiles: vi.fn(),
@@ -16,6 +15,7 @@ vi.mock('./MonacoEditor.vue', () => ({ default: { name: 'MonacoEditor', template
 vi.mock('../../features/workspace/services/fileSystemService', () => ({
   fileSystemService: {
     readBinaryFile: vi.fn(),
+    fileExists: vi.fn(async () => true),
   },
 }))
 vi.mock('../../features/workspace/services/projectAssetFileHistory', () => ({
@@ -149,7 +149,7 @@ describe('ProjectFontRegistryFileEditor', () => {
     ])
   })
 
-  it('confirms family removal and binds orphaned files to the history entry', async () => {
+  it('removes a family at once and binds orphaned files to the history entry', async () => {
     mocks.stageProjectAssetFiles.mockResolvedValue(mocks.historyResource)
     const wrapper = mount(ProjectFontRegistryFileEditor, {
       props: { session: createTestSession({ path: 'D:/Demo/.opencard/fonts/fonts.json', draftContent: JSON.stringify({
@@ -161,10 +161,6 @@ describe('ProjectFontRegistryFileEditor', () => {
       global: { stubs: { ProjectFontRegistryEditor: true, Teleport: true } },
     })
     wrapper.getComponent(ProjectFontRegistryEditor).vm.$emit('remove-family', 'a')
-    await wrapper.vm.$nextTick()
-    const confirm = wrapper.findAllComponents(OcButton)
-      .find(candidate => candidate.text() === 'projectConfig.fonts.remove')
-    await confirm!.trigger('click')
     await flushPromises()
 
     expect(mocks.stageProjectAssetFiles).toHaveBeenCalledWith(

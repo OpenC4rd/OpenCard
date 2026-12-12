@@ -12,10 +12,12 @@
   - `add-property`（字段新增意图）
   - `reset-property`（字段重置意图）
   - `delete-property`（字段删除意图）
+  - `field-action`（宿主注入字段动作的选中意图）
 -->
 <template>
   <div ref="propertyEditorRoot" class="property-editor" :class="{ 'is-delete-mode': deleteMode }">
     <OcEmpty v-if="inputs.length === 0">{{ t('propertyEditor.emptySelection') }}</OcEmpty>
+    <OcEmpty v-else-if="filter?.trim() && displayRows.length === 0">{{ t('app.menu.filterEmpty') }}</OcEmpty>
     <template v-else>
       <OcPanel padding="none" border="none" tone="transparent" gap="none">
         <div class="property-editor__rows">
@@ -94,17 +96,18 @@
     </template>
     <OcContextMenu :menu="contextMenu" />
   </div>
-
 </template>
 
 <script setup lang="ts">
 // Vue 基础能力与依赖组件。
 import { computed, nextTick, onBeforeUnmount, ref, toRef, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type {
-  PropertyEditorBindingInterpreter,
-  PropertyEditorCategoryDefinition,
-  PropertyEditorFieldIntent,
+import {
+  isArrayPropertyFieldType,
+  type PropertyEditorBindingInterpreter,
+  type PropertyEditorCategoryDefinition,
+  type PropertyEditorFieldActionIntent,
+  type PropertyEditorFieldIntent,
   PropertyEditorInput,
   PropertyEditorAddMutation,
   PropertyEditorMutation,
@@ -117,6 +120,7 @@ import {
   type PropertyEditorCategoryView,
   type PropertyEditorEntry,
 } from './usePropertyEditorView'
+import { formatPropertyFieldReadonlyValue, getPropertyFieldIcon } from './propertyFieldRegistry'
 import OcEmpty from '../../../components/base/OcEmpty.vue'
 import OcActionButton from '../../../components/standard/OcActionButton.vue'
 import OcContextMenu from '../../../components/standard/OcContextMenu.vue'
@@ -127,13 +131,7 @@ import OcPanel from '../../../components/base/OcPanel.vue'
 import OcActionBar from '../../../components/standard/OcActionBar.vue'
 import PropertyFieldLabel from './PropertyFieldLabel.vue'
 import PropertyFieldRenderer from './PropertyFieldRenderer.vue'
-import {
-  createPropertyFieldEditorModeAction,
-  usePropertyFieldEditorModes,
-} from './propertyFieldEditorMode'
-import { isArrayPropertyFieldType } from './propertyEditor.types'
-import { getPropertyFieldIcon } from './propertyFieldRegistry'
-import { formatPropertyFieldReadonlyValue } from './propertyFieldRegistry'
+import { createPropertyFieldEditorModeAction, usePropertyFieldEditorModes } from './propertyFieldEditorMode'
 import { useContextMenu } from '../useContextMenu'
 import { normalizeNodeTail } from '../node/node.types'
 
@@ -145,16 +143,21 @@ const emit = defineEmits<{
   (e: 'add-property', payload: PropertyEditorAddMutation): void
   (e: 'reset-property', payload: PropertyEditorFieldIntent): void
   (e: 'delete-property', payload: PropertyEditorFieldIntent): void
+  (e: 'field-action', payload: PropertyEditorFieldActionIntent): void
+  /** 要定位或新增的属性会被筛掉，请调用方清空筛选。 */
+  (e: 'clear-filter'): void
 }>()
 
 // 组件输入协议。
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   inputs: readonly PropertyEditorInput[]
   categories?: ReadonlyMap<string, PropertyEditorCategoryDefinition>
   sortMode: PropertyEditorSortMode
+  /** 只显示名称或 Key 包含它的属性。 */
+  filter?: string
   bindingInterpreter?: PropertyEditorBindingInterpreter
-  /** Global default for field raw-string switching; a field definition may override it. */
-  allowRawStringEditor?: boolean
+  /** 整体关闭字段的原始字符串编辑器切换；删除模式下同样整体关闭；字段定义上的同名字段可单独覆盖。默认开启。 */
+  disallowRawStringEditor?: boolean
   deleteMode?: boolean
   fieldWarnings?: ReadonlyMap<string, string>
   /** 重置与删除回到哪里只有调用方知道；不传时用中性文案。 */
@@ -162,9 +165,7 @@ const props = withDefaults(defineProps<{
   /** 属性 Key 对用户有意义时开启：点属性名复制 Key。 */
   copyableFieldKeys?: boolean
   capabilities?: PropertyFieldCapabilities
-}>(), {
-  allowRawStringEditor: false,
-})
+}>()
 
 const { t } = useI18n()
 
@@ -190,6 +191,7 @@ const { displaySources } = usePropertyEditorView({
   inputs: toRef(props, 'inputs'),
   categories: computed(() => props.categories ?? new Map()),
   sortMode: toRef(props, 'sortMode'),
+  filter: () => props.filter,
   otherCategory: computed(() => ({
     title: t('propertyEditor.categories.uncategorized'),
     icon: 'mdiFileTreeOutline',
@@ -267,7 +269,7 @@ function resolveFieldEditorState(inputKey: string, entry: PropertyEditorEntry) {
     definition: entry.definition,
     value: entry.value,
     bindingInterpreter: props.bindingInterpreter,
-    allowRawStringEditor: props.allowRawStringEditor,
+    disallowRawStringEditor: props.disallowRawStringEditor || props.deleteMode,
   })
 }
 
@@ -293,7 +295,7 @@ function resolveFieldActions(inputKey: string, entry: PropertyEditorEntry): OcAc
       title: deleteFieldActionText.value,
     })
   }
-  return actions
+  return [...actions, ...entry.definition.actions ?? []]
 }
 
 function handleFieldAction(inputKey: string, entry: PropertyEditorEntry, actionKey: string): void {
@@ -301,6 +303,7 @@ function handleFieldAction(inputKey: string, entry: PropertyEditorEntry, actionK
   if (fieldEditorModes.select(identity, actionKey)) return
   if (actionKey === 'reset-property') emitResetProperty(inputKey, entry.fieldKey)
   else if (actionKey === 'delete-property') emitDeleteProperty(inputKey, entry.fieldKey)
+  else emit('field-action', { key: inputKey, fieldKey: entry.fieldKey, actionKey })
 }
 
 function handleFieldValueUpdate(inputKey: string, entry: PropertyEditorEntry, value: unknown): void {
@@ -340,6 +343,7 @@ function handleCategoryAction(payload: { key: string }, category: PropertyEditor
     return
   }
 
+  if (props.filter) emit('clear-filter')
   emit('add-property', { key: category.inputKey, fieldKey: field.key })
 }
 
@@ -365,6 +369,15 @@ function findFieldRow(inputKey: string, fieldKey: string): HTMLElement | null {
   return Array.from(rows).find((row) =>
     row.dataset.inputKey === inputKey && row.dataset.fieldKey === fieldKey
   ) ?? null
+}
+
+async function locateFieldRow(inputKey: string, fieldKey: string): Promise<HTMLElement | null> {
+  await nextTick()
+  const row = findFieldRow(inputKey, fieldKey)
+  if (row || !props.filter) return row
+  emit('clear-filter')
+  await nextTick()
+  return findFieldRow(inputKey, fieldKey)
 }
 
 function toCodeUnitOffset(value: string, characterOffset: number): number {
@@ -404,8 +417,7 @@ async function revealField(
   fieldKey: string,
   characterOffset?: number,
 ): Promise<boolean> {
-  await nextTick()
-  const row = findFieldRow(inputKey, fieldKey)
+  const row = await locateFieldRow(inputKey, fieldKey)
   if (!row) return false
 
   row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -415,8 +427,7 @@ async function revealField(
 }
 
 async function activateField(inputKey: string, fieldKey: string): Promise<boolean> {
-  await nextTick()
-  const row = findFieldRow(inputKey, fieldKey)
+  const row = await locateFieldRow(inputKey, fieldKey)
   if (!row) return false
 
   row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })

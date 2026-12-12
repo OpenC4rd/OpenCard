@@ -9,9 +9,13 @@ import {
 import { buildParentLookup } from '../../entities/card/tree'
 import type { CardPropertyEditorInput } from '../card-properties/cardPropertyFieldDefinitions'
 import { useCdePropertyEditorProjection } from './useCdePropertyEditorProjection'
+import { plainDisplayName } from '../workspace/model/projectDictionary'
 import type { ProjectResourceEnvironment } from '../workspace/services/projectResourceEnvironment'
 
-function createHarness(resourceEnvironment = ref<ProjectResourceEnvironment>()) {
+function createHarness(
+  variant: { cardId?: string; additionalFieldDefinition?: Record<string, { fieldType: 'number'; title: string }> } = {},
+  resourceEnvironment = ref<ProjectResourceEnvironment>(),
+) {
   const text = createTextBlock({
     id: 'text',
     name: 'Text',
@@ -19,6 +23,7 @@ function createHarness(resourceEnvironment = ref<ProjectResourceEnvironment>()) 
     fontFamily: 'font:body; Arial; sans-serif',
     fontSize: '4mm',
   })
+  if (variant.additionalFieldDefinition) text.additionalFieldDefinition = variant.additionalFieldDefinition
   const parent = createSimpleContainerBlock({ id: 'parent', name: 'Parent' })
   parent.children.push({
     block: text,
@@ -59,6 +64,8 @@ function createHarness(resourceEnvironment = ref<ProjectResourceEnvironment>()) 
       fontFamily: { fieldType: 'fontFamily', title: 'Font family' },
       source: { fieldType: 'imageSource', title: 'Source' },
       optional: { fieldType: 'string', title: 'Optional' },
+      ...Object.fromEntries(Object.keys(variant.additionalFieldDefinition ?? {})
+        .map(fieldKey => [fieldKey, { fieldType: 'number' as const, title: fieldKey }])),
     },
   }])
   const documentRevision = ref(0)
@@ -66,10 +73,11 @@ function createHarness(resourceEnvironment = ref<ProjectResourceEnvironment>()) 
     cardDoc: ref(document),
     documentRevision,
     activeFaceKey: ref('front'),
-    selectedCardId: ref('instance'),
+    selectedCardId: ref(variant.cardId ?? 'instance'),
     selectedBlock: ref(text),
     parentLookup: ref(buildParentLookup(document)),
     rawPropertyInputs,
+    displayName: plainDisplayName,
     projectContext: computed(() => ({
       resourceEnvironment: resourceEnvironment.value,
       fonts: {
@@ -132,6 +140,21 @@ describe('useCdePropertyEditorProjection', () => {
         fontSize: '4mm',
       },
     })
+  })
+
+  it('offers the definition edit action on blueprint block custom fields only', () => {
+    const additionalFieldDefinition = { score: { fieldType: 'number' as const, title: 'Score' } }
+    const blueprint = createHarness({ cardId: '__blueprint__', additionalFieldDefinition })
+    const blueprintFields = blueprint.state.propertyEditorInputs.value[0]!.fields
+    expect(blueprintFields.score?.actions).toEqual([{
+      key: 'edit-field-definition',
+      icon: 'mdiPencilOutline',
+      title: 'propertyEditor.customFields.edit',
+    }])
+    expect(blueprintFields.content?.actions).toBeUndefined()
+
+    const instance = createHarness({ additionalFieldDefinition })
+    expect(instance.state.propertyEditorInputs.value[0]!.fields.score?.actions).toBeUndefined()
   })
 
   it('does not invent binding context for schema fields absent from the record', () => {

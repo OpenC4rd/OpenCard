@@ -295,13 +295,9 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
         : resolveEntryIcon(key, false, false, options.projectPath.value)
       items.set(key, {
         label: options.translate(entry.labelKey),
-        tail: entry.packageDirectory
-          ? [entry.path, {
-            key: PROJECT_PACKAGE_ADD_ACTION_KEY,
-            title: options.translate('packageManager.add'),
-            icon: 'mdiPlus',
-          }]
-          : entry.path,
+        ...(entry.packageDirectory ? {
+          tail: { key: PROJECT_PACKAGE_ADD_ACTION_KEY, title: options.translate('packageManager.add'), icon: 'mdiPlus' as const },
+        } : {}),
         visual: { type: 'icon', icon: presentation.icon, iconTone: presentation.tone },
       })
       // 点包目录这一行打开包管理器整页：项目里装了哪些包，就是那个文件夹里有哪几个归档。
@@ -334,6 +330,8 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
             const coordinate = options.packageCoordinates?.value.get(nodeKey)
             items.set(nodeKey, {
               ...node,
+              // 这里列的是固定几项，没有别处可放；要挪包文件去文件树里挪。
+              draggable: false,
               // getter：菜单内容跟着当前选中数变化，不能在这里算成定值。
               get tail() { return [...(coordinate ? [coordinate] : []), ...normalizeNodeTail(node.tail)] },
             })

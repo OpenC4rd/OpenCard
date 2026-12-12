@@ -1,5 +1,5 @@
 <template>
-  <ProjectResourceWorkbench :leading-title="t('projectConfig.icons.iconSets')" :leading-actions="leadingCardActions"
+  <ProjectResourceWorkbench layout-key="icons" :leading-title="t('projectConfig.icons.iconSets')" :leading-actions="leadingCardActions"
     :inspector-title="t('cardDesigner.panels.preview')" :footer-title="t('cardDesigner.panels.properties')"
     @action="handleCardAction">
     <template #leading>
@@ -42,7 +42,7 @@
     <template v-if="iconPropertyInputs.length" #footer>
       <div class="project-icon-registry-workbench__property-content">
         <PropertyEditor ref="propertyEditorRef" :inputs="iconPropertyInputs"
-          :categories="iconPropertyCategories" sort-mode="category" @update-property="updateIconProperty" />
+          :categories="iconPropertyCategories" sort-mode="category" disallow-raw-string-editor @update-property="updateIconProperty" />
       </div>
     </template>
   </ProjectResourceWorkbench>

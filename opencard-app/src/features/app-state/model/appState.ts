@@ -35,13 +35,19 @@ export type ProjectWorkspaceState = {
   packageBuilder?: ProjectPackageBuilderState
 }
 export interface AppState {
-  layout: { sidebarWidth: number; sidebarCollapsed: boolean; exportSpread: boolean; resourceDock?: DockLayoutState }
+  layout: {
+    sidebarWidth: number
+    sidebarCollapsed: boolean
+    exportSpread: boolean
+    /** 每个页面自己的悬浮面板布局，键由页面定。 */
+    docks: Record<string, DockLayoutState>
+  }
   projects: { lastParentPath: string; recent: string[]; workspaces: Record<string, ProjectWorkspaceState> }
 }
 
 export function createDefaultAppState(): AppState {
   return {
-    layout: { sidebarWidth: 292, sidebarCollapsed: false, exportSpread: false },
+    layout: { sidebarWidth: 292, sidebarCollapsed: false, exportSpread: false, docks: {} },
     projects: { lastParentPath: '', recent: [], workspaces: {} },
   }
 }
@@ -56,7 +62,9 @@ export function normalizeAppState(value: unknown): AppState {
         ? Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(layout.sidebarWidth))) : 292,
       sidebarCollapsed: layout.sidebarCollapsed === true,
       exportSpread: layout.exportSpread === true,
-      ...(isRecord(layout.resourceDock) ? { resourceDock: layout.resourceDock as unknown as DockLayoutState } : {}),
+      // 尺寸在使用处归一化，这里只挡掉不是对象的值。
+      docks: (isRecord(layout.docks)
+        ? Object.fromEntries(Object.entries(layout.docks).filter(([, dock]) => isRecord(dock))) : {}) as Record<string, DockLayoutState>,
     },
     projects: {
       lastParentPath: typeof projects.lastParentPath === 'string' ? projects.lastParentPath : '',

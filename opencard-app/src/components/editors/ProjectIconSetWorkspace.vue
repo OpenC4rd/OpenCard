@@ -58,7 +58,7 @@ function iconActions(index: number): readonly OcNodeAction[] {
   const boundary = (blocked: boolean, reason: string): Partial<OcNodeAction> => (
     blocked ? { disabled: true, disabledReason: t(reason) } : {}
   )
-  const duplicate: OcNodeAction = { key: 'duplicate', title: t('projectConfig.icons.duplicateIcon'), icon: 'mdiContentCopy' }
+  const duplicate: OcNodeAction = { key: 'duplicate', title: t('projectConfig.icons.duplicateIcon'), icon: 'mdiNumeric2BoxMultipleOutline' }
   const moveTop: OcNodeAction = {
     key: 'move-top', title: t('projectConfig.icons.moveToTop'), icon: 'mdiFormatVerticalAlignTop',
     ...boundary(atTop, 'projectConfig.icons.alreadyAtTop'),

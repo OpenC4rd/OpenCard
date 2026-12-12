@@ -358,7 +358,8 @@ const cssLengthAutocomplete = ['mm', 'pt', '%'] as const
 
 function createBaseBlockPropertyEditorSchema(): Record<string, EditorPropertyDefinition> {
     return {
-        name: { fieldType: 'string', categoryId: 'general' },
+        // 名称只能引用字典：它出现在树、表头和文件名里，不该依赖卡牌内容。
+        name: { fieldType: 'string', categoryId: 'general', bindingScopes: ['dictionary'] },
         notes: { fieldType: 'string', multiline: true, categoryId: 'general' },
         width: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
         height: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
@@ -511,7 +512,7 @@ const rawPropertyEditorSchemaByType: TypePropertyDefinitions = {
         children: { fieldType: 'object[]', objectType: 'RootChild', unremovable: true, isHidden: true, categoryId: 'data', acceptsBinding: false, exposesReference: false },
     },
     'card-instance': {
-        name: { fieldType: 'string', unremovable: true, categoryId: 'general' },
+        name: { fieldType: 'string', unremovable: true, categoryId: 'general', bindingScopes: ['dictionary'] },
         amount: { fieldType: 'number', unremovable: true, min: 0, categoryId: 'general' },
         excludeFromExport: { fieldType: 'boolean', unremovable: true, categoryId: 'general', acceptsBinding: false, exposesReference: false },
         id: { fieldType: 'string', unremovable: true, categoryId: 'advanced', isReadonly: true, isHidden: true, acceptsBinding: false },

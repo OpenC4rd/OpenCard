@@ -49,7 +49,7 @@ describe('FilePathPropertyField', () => {
     })
 
     try {
-      await wrapper.get('.file-path-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
 
       const item = document.body.querySelector<HTMLElement>(
@@ -92,7 +92,7 @@ describe('FilePathPropertyField', () => {
     })
 
     try {
-      await wrapper.get('.file-path-field__trigger').trigger('click')
+      await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
       expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     } finally {

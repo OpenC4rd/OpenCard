@@ -1,5 +1,5 @@
 <template>
-  <ProjectResourceWorkbench :leading-title="t('projectConfig.fonts.panelTitle')" :leading-actions="leadingCardActions"
+  <ProjectResourceWorkbench layout-key="fonts" :leading-title="t('projectConfig.fonts.panelTitle')" :leading-actions="leadingCardActions"
     :inspector-title="t('projectConfig.fonts.details')" @action="handleCardAction">
     <template #leading>
       <div class="project-font-registry-workbench__left">

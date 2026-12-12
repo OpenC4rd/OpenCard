@@ -42,6 +42,7 @@ import type { OcNode, OcNodeCollection } from '../../shared/ui/node/node.types'
 import type { ViewportInsets } from '../../shared/ui/viewport/viewportNavigation'
 import { getBlockPresentation } from './blockPresentation'
 import { DOCK_SPLIT_GAP } from '../../shared/ui/dock/dockConfig'
+import { plainDisplayName, type DisplayName } from '../workspace/model/projectDictionary'
 
 type CdeDiffSide = 'before' | 'after'
 
@@ -68,6 +69,7 @@ type CdeDiffBlockRef = {
 }
 
 type UseCdeDiffViewOptions = {
+  displayName?: DisplayName
   mode: Readonly<Ref<'edit' | 'diff' | undefined>>
   comparison: Readonly<Ref<EditorComparisonInput | undefined>>
   diffUiState: Readonly<Ref<EditorDiffUiState | undefined>>
@@ -219,6 +221,7 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
   const diffInstanceTreeData = computed<OcNodeCollection>(() => {
     const items = new Map<string, OcNode>()
     const rootKeys = [options.blueprintCardId]
+    const cardKeys: string[] = []
     items.set(options.blueprintCardId, {
       label: options.translate('cardDesigner.dataTable.blueprint'),
       visual: { type: 'icon', icon: 'mdiCardsOutline' },
@@ -230,7 +233,7 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
       const changed = Boolean(beforeInstance && afterInstance
         && JSON.stringify(beforeInstance) !== JSON.stringify(afterInstance))
       items.set(id, {
-        label: afterInstance?.name || beforeInstance?.name || id,
+        label: (options.displayName ?? plainDisplayName)(afterInstance?.name || beforeInstance?.name || id).text,
         visual: { type: 'icon', icon: 'mdiCardsOutline' },
         tone: afterInstance && !beforeInstance
           ? 'success'
@@ -253,9 +256,9 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
                 }
               : undefined,
       })
-      rootKeys.push(id)
+      cardKeys.push(id)
     }
-    return { rootKeys, items, children: new Map() }
+    return { rootKeys, items, children: new Map([[options.blueprintCardId, cardKeys]]) }
   })
 
   const diffBlockTreeData = computed<OcNodeCollection>(() => {
@@ -279,7 +282,7 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
             ? 'changed'
             : undefined
       items.set(id, {
-        label: getBlockProperty<string>(block, 'name') || id,
+        label: (options.displayName ?? plainDisplayName)(getBlockProperty<string>(block, 'name') || id).text,
         visual: {
           type: 'icon',
           icon: getBlockPresentation(block.type).icon,
@@ -308,6 +311,7 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
     const block = afterDescriptor?.block ?? beforeDescriptor!.block
     const blockRecord = block as unknown as Readonly<Record<string, unknown>>
     const blockFields = resolveCardPropertyFields(blockRecord, {
+      displayName: options.displayName,
       translate: options.translate,
       hasMessage: options.hasMessage,
     })
@@ -338,6 +342,7 @@ export function useCdeDiffView(options: UseCdeDiffViewOptions) {
     if (!diffValuesEqual(beforeLayout, afterLayout)) {
       const layoutRecord = afterLayout ?? beforeLayout!
       const layoutFields = resolveCardPropertyFields(layoutRecord, {
+        displayName: options.displayName,
         translate: options.translate,
         hasMessage: options.hasMessage,
       })

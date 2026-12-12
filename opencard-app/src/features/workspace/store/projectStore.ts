@@ -13,6 +13,7 @@ import {
   isValidEntryName,
   pathIdentity,
 } from '../services/copyIntoDirectory'
+import { planProjectEntryDrop, resolveDropDirectory } from '../services/projectEntryDrop'
 import { createProjectResourceAdapters } from '../services/resourceAdapters'
 import { createProjectOpenTimer } from '../services/projectOpenTiming'
 import { sortProjectDirectory, disposeProjectIndexWorker } from '../services/projectIndexWorker'
@@ -30,12 +31,12 @@ import {
 } from '../model/projectMetadata'
 import { PROJECT_FONT_REGISTRY_FILE_NAME } from '../model/projectFontRegistry'
 import { PROJECT_ICON_REGISTRY_PATH } from '../model/projectIconRegistry'
-import { PROJECT_DICTIONARY_FILE_NAME, resolveProjectDictionary } from '../model/projectDictionary'
+import { PROJECT_DICTIONARY_FILE_NAME } from '../model/projectDictionary'
 import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
 import { findProjectWorkspaceState, updateProjectWorkspaceState } from '../../app-state/model/workspaceState'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
 import { taskScheduler } from '../../../utils/taskScheduler'
-import type { OcNodeDropPosition } from '../../../shared/ui/node/node.types'
+import type { OcNodeLanding, OcNodeMoveEvent } from '../../../shared/ui/node/node.types'
 import { getPathBasename, getPathDirectory, normalizePath } from '../../../shared/model/filePath'
 import { reportAppError } from '../../logging/appErrorCatalog'
 import {
@@ -79,26 +80,12 @@ export type ProjectAssetImportConflict = {
 }
 export type ProjectAssetImportResolution = 'rename-copy' | 'use-existing'
 
-type MoveEntryByDropResult =
-  | { ok: true; fromPath: string; toPath: string }
-  | { ok: false; reason: 'project-not-open' | 'invalid-target' | 'self-target' | 'descendant-target' | 'same-path' | 'target-exists' | 'move-failed' }
-
 type RenameEntryResult =
   | { ok: true; fromPath: string; toPath: string }
   | { ok: false; reason: 'project-not-open' | 'invalid-name' | 'same-path' | 'target-exists' | 'rename-failed' }
 
-type WorkspaceEntryMoveRequest = {
-  key: string
-  targetKey: string | null
-  position: OcNodeDropPosition
-}
-
 /** Files dragged in from outside the application, addressed to one place in the project tree. */
-type WorkspaceExternalDropRequest = {
-  paths: readonly string[]
-  targetKey: string | null
-  position: OcNodeDropPosition
-}
+type WorkspaceExternalDropRequest = OcNodeLanding & { paths: readonly string[] }
 
 type CopyExternalEntriesResult =
   | { ok: true; copied: number; skipped: number; failed: number }
@@ -139,7 +126,8 @@ const projectIconSeries = computed(() => projectResourceEnvironment.value.iconDo
 const iconRegistryError = computed(() => projectResourceEnvironment.value.diagnostics?.[PROJECT_ICON_REGISTRY_PATH] ?? null)
 const projectIconCatalog = computed(() => projectResourceEnvironment.value.iconCatalog)
 const projectDictionary = computed(() => projectResourceEnvironment.value.dictionary ?? null)
-const resolvedDictionary = computed(() => projectDictionary.value ? resolveProjectDictionary(projectDictionary.value).values : null)
+// 与渲染用同一份解析结果：按字典指定或界面语言选好的那种语言。
+const resolvedDictionary = computed(() => resourceEnvironment.value?.renderEnvironment.value.dictionary ?? null)
 const dictionaryError = computed(() => projectResourceEnvironment.value.diagnostics?.[PROJECT_DICTIONARY_FILE_NAME] ?? null)
 const projectResourcePackages = computed(() => projectResourceEnvironment.value.packages ?? new Map())
 const projectResourcePackageFiles = computed(() => projectResourceEnvironment.value.packageFiles ?? [])
@@ -350,7 +338,8 @@ async function refreshChangedDirectories(changes: readonly ProjectFileChange[]):
     for (const path of [change.path, change.oldPath].filter((path): path is string => !!path)) {
       const relative = toRelativeProjectPath(path)
       const parent = getPathDirectory(relative)
-      const shown = [parent, getPathDirectory(parent)].find(directory => !directory || directoryCache.has(directory)) // 未展开文件夹的数量记在上一层
+      // 没展开的文件夹只显示有几项，这个数记在它所在的那一层，所以刷新那一层。
+      const shown = [parent, getPathDirectory(parent)].find(directory => !directory || directoryCache.has(directory))
       if (shown !== undefined && !isProjectIndexSkippedPath(parent)) directories.add(shown)
       if (change.kind === 'unknown' && directoryCache.has(relative)) directories.add(relative)
       // A newly created managed file can introduce several previously missing ancestors.
@@ -748,48 +737,17 @@ function getRelativeProjectPathIfInside(path: string): string | null {
     : null
 }
 
-function isSameOrDescendantPath(targetPath: string, ancestorPath: string) {
-  const normalizedTargetPath = pathIdentity(targetPath)
-  const normalizedAncestorPath = pathIdentity(ancestorPath)
-  return normalizedTargetPath === normalizedAncestorPath || normalizedTargetPath.startsWith(`${normalizedAncestorPath}/`)
+const projectEntries = {
+  get root() { return projectPath.value },
+  isDirectory: (path: string) => {
+    const relative = toRelativeProjectPath(path)
+    return indexedEntries.value.some(entry => entry.isDirectory && normalizePath(entry.name) === relative)
+  },
 }
 
-function resolveFileTreeDestination({ key, targetKey, position }: WorkspaceEntryMoveRequest) {
-  if (!projectPath.value) {
-    return null
-  }
-
-  const draggedPath = normalizePath(key)
-  const targetPath = targetKey ? normalizePath(targetKey) : null
-  if (isProjectInternalRelativePath(toRelativeProjectPath(draggedPath))
-    || targetPath && isProjectInternalRelativePath(toRelativeProjectPath(targetPath))) return null
-  const draggedEntry = indexedEntries.value.find((entry) =>
-    normalizePath(resolveProjectPath(entry.name)) === draggedPath,
-  )
-  const targetEntry = targetPath
-    ? indexedEntries.value.find((entry) => normalizePath(resolveProjectPath(entry.name)) === targetPath)
-    : null
-  if (
-    !draggedEntry
-    || targetPath && !targetEntry
-    || !targetPath && position !== 'inside'
-    || position === 'inside' && targetPath && !targetEntry?.isDirectory
-  ) return null
-
-  let destinationDirectory = normalizePath(projectPath.value)
-  if (targetPath) {
-    destinationDirectory = position === 'inside'
-      ? targetPath
-      : getPathDirectory(targetPath) || normalizePath(projectPath.value)
-  }
-
-  return {
-    draggedPath,
-    destinationDirectory,
-    destinationPath: `${destinationDirectory}/${getPathBasename(draggedPath)}`,
-    draggedIsDirectory: Boolean(draggedEntry.isDirectory),
-    targetPath,
-  }
+/** 拖到那里会移动哪些条目，或为什么不能放。 */
+function planEntryDrop(move: OcNodeMoveEvent): ReturnType<typeof planProjectEntryDrop> {
+  return planProjectEntryDrop(projectEntries, move)
 }
 
 function remapRelativePath(path: string, oldPrefix: string, newPrefix: string): string {
@@ -881,79 +839,23 @@ async function renameEntry(path: string, nextName: string): Promise<RenameEntryR
   }
 }
 
-async function moveEntryByDrop(payload: WorkspaceEntryMoveRequest): Promise<MoveEntryByDropResult> {
-  if (!projectPath.value) {
-    return { ok: false, reason: 'project-not-open' }
-  }
-
-  const destination = resolveFileTreeDestination(payload)
-  if (!destination) {
-    return { ok: false, reason: 'invalid-target' }
-  }
-
-  const { draggedPath, destinationDirectory, destinationPath, draggedIsDirectory, targetPath } = destination
-
-  if (targetPath && draggedPath === targetPath) {
-    return { ok: false, reason: 'self-target' }
-  }
-
-  if (targetPath && isSameOrDescendantPath(targetPath, draggedPath)) {
-    return { ok: false, reason: 'descendant-target' }
-  }
-
-  if (draggedIsDirectory && isSameOrDescendantPath(destinationDirectory, draggedPath)) {
-    return { ok: false, reason: 'descendant-target' }
-  }
-
-  if (destinationPath === draggedPath) {
-    return { ok: false, reason: 'same-path' }
-  }
-
-  const targetExists = await fileSystemService.fileExists(destinationPath)
-  if (targetExists) {
-    return { ok: false, reason: 'target-exists' }
-  }
-
+/** 执行 `planEntryDrop` 给出的一项；目标已有同名条目时不覆盖，返回 false。 */
+async function moveEntryTo(from: string, to: string): Promise<boolean> {
   try {
-    await moveEntry(draggedPath, destinationPath)
-    return {
-      ok: true,
-      fromPath: draggedPath,
-      toPath: destinationPath,
-    }
+    if (await fileSystemService.fileExists(to)) return false
+    await moveEntry(from, to)
+    return true
   } catch (error) {
     reportAppError('OC-E2008', error)
-    return { ok: false, reason: 'move-failed' }
+    return false
   }
-}
-
-/**
- * Where an external drop lands: a directory row receives into itself, a file row (or the drop
- * indicator above/below it) receives into the directory that holds it, and the empty area of the
- * tree receives into the project root. Managed `.opencard` content is never an external target.
- */
-function resolveExternalDropDirectory({ targetKey, position }: WorkspaceExternalDropRequest): string | null {
-  const projectRoot = normalizePath(projectPath.value)
-  if (!projectRoot) return null
-  if (!targetKey) return position === 'inside' ? projectRoot : null
-
-  const targetPath = normalizePath(targetKey)
-  // Compared by identity so a differently-cased key can never fall through to the parent directory.
-  if (pathIdentity(targetPath) === pathIdentity(projectRoot)) return null
-  if (!isSameOrDescendantPath(targetPath, projectRoot)) return null
-  if (isProjectInternalRelativePath(toRelativeProjectPath(targetPath))) return null
-
-  const targetIsDirectory = indexedEntries.value.some(entry =>
-    Boolean(entry.isDirectory) && normalizePath(resolveProjectPath(entry.name)) === targetPath)
-  if (position === 'inside' && targetIsDirectory) return targetPath
-  return getPathDirectory(targetPath) || projectRoot
 }
 
 async function copyExternalEntriesIntoProject(
   payload: WorkspaceExternalDropRequest,
 ): Promise<CopyExternalEntriesResult> {
   if (!projectPath.value) return { ok: false, reason: 'project-not-open' }
-  const destinationDirectory = resolveExternalDropDirectory(payload)
+  const destinationDirectory = resolveDropDirectory(projectEntries, payload)
   if (!destinationDirectory) return { ok: false, reason: 'invalid-target' }
 
   let copied = 0
@@ -1041,7 +943,8 @@ export function useProjectStore() {
     getRelativeProjectPath,
     getRelativeProjectPathIfInside,
     moveEntry,
-    moveEntryByDrop,
+    planEntryDrop,
+    moveEntryTo,
     copyExternalEntriesIntoProject,
     renameEntry,
     disposeResources,

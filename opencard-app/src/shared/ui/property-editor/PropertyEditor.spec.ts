@@ -241,7 +241,6 @@ describe('PropertyEditor records protocol', () => {
 
   it('switches a bindable number field to the raw string editor', async () => {
     const wrapper = mountEditor({
-        allowRawStringEditor: true,
         bindingInterpreter: {
           isExpression: (value: unknown) => typeof value === 'string' && value.startsWith('{{'),
         },
@@ -267,6 +266,31 @@ describe('PropertyEditor records protocol', () => {
     ]])
   })
 
+  it('renders host-injected field actions and reports the selected one', async () => {
+    const wrapper = mountEditor({
+      inputs: [{
+        key: 'block',
+        record: { tag: 'A', name: 'B' },
+        fields: {
+          tag: {
+            title: 'Tag',
+            fieldType: 'string',
+            actions: [{ key: 'edit-field-definition', icon: 'mdiPencilOutline', title: 'Edit definition' }],
+          },
+          name: { title: 'Name', fieldType: 'string' },
+        },
+      }],
+    })
+
+    expect(wrapper.find('[data-field-key="name"] [data-action-key="edit-field-definition"]').exists()).toBe(false)
+    const button = wrapper.get('[data-field-key="tag"] [data-action-key="edit-field-definition"] button')
+    expect(button.attributes('aria-label')).toBe('Edit definition')
+    await button.trigger('click')
+    expect(wrapper.emitted('field-action')).toEqual([[
+      { key: 'block', fieldKey: 'tag', actionKey: 'edit-field-definition' },
+    ]])
+  })
+
   it('shows a field rendering warning beside the affected editor row', () => {
     const warningKey = `block\u0000opacity`
     const wrapper = mountEditor({
@@ -281,9 +305,23 @@ describe('PropertyEditor records protocol', () => {
     expect(row.find('[data-tooltip="The current value has a rendering warning"]').exists()).toBe(true)
   })
 
+  it('disallows the raw string editor while delete mode is on', async () => {
+    const wrapper = mountEditor({
+      inputs: [{
+        key: 'block',
+        record: { opacity: '1' },
+        fields: { opacity: { title: 'Opacity', fieldType: 'number' } },
+      }],
+    })
+    const rawAction = '[data-field-key="opacity"] [data-action-key="field-editor.use-raw-string"]'
+
+    expect(wrapper.find(rawAction).exists()).toBe(true)
+    await wrapper.setProps({ deleteMode: true })
+    expect(wrapper.find(rawAction).exists()).toBe(false)
+  })
+
   it('opens an existing binding in the raw string editor without the legacy binding field', () => {
     const wrapper = mountEditor({
-        allowRawStringEditor: true,
         bindingInterpreter: {
           isExpression: (value: unknown) => typeof value === 'string' && value.startsWith('{{'),
         },

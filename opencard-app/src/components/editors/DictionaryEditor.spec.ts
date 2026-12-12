@@ -191,7 +191,7 @@ describe('DictionaryEditor', () => {
     await languageRenameInput.trigger('blur')
     expect(latestDictionary(wrapper).languages).toEqual({ en_GB: { heading: 'English' } })
 
-    moreActions(wrapper, 'tbody').vm.$emit('select', { key: 'confirm-delete' })
+    moreActions(wrapper, 'tbody').vm.$emit('select', { key: 'delete' })
     await wrapper.vm.$nextTick()
     expect(latestDictionary(wrapper)).toEqual({ base: { body: '正文' }, languages: { en_GB: {} } })
     wrapper.unmount()

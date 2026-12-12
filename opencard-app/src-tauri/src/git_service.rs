@@ -18,6 +18,7 @@ const DEFAULT_GITIGNORE: &str = "\
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+/exports/
 ";
 static REVISION_SNAPSHOTS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 static REPOSITORY_LOCKS: Mutex<BTreeMap<String, Arc<RwLock<()>>>> = Mutex::new(BTreeMap::new());
