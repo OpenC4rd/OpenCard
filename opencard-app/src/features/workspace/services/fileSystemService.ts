@@ -43,6 +43,9 @@ export function takeDirectoryWalkMetrics(): DirectoryWalkMetrics {
   return taken
 }
 
+/** 项目目录里的一项。文件夹可以带上里面有几项：普通的和点开头的分开数，数到 100 为止；读不了时没有。 */
+export type ProjectDirectoryEntry = DirEntry & { visibleChildren?: number, hiddenChildren?: number }
+
 /**
  * Caller-supplied recursion policy: a directory whose project-relative path satisfies
  * `skipDirectory` is still listed, but its own children are not read. That lets a caller keep a
@@ -50,6 +53,8 @@ export function takeDirectoryWalkMetrics(): DirectoryWalkMetrics {
  */
 interface ReadDirectoryEntriesOptions {
   skipDirectory?: (relativePath: string) => boolean
+  /** 顺便数一下列出来的每个文件夹里有几项。 */
+  countChildren?: boolean
   signal?: AbortSignal
 }
 
@@ -94,7 +99,7 @@ export interface FileSystemService {
     depth?: number,
     basePath?: string,
     options?: ReadDirectoryEntriesOptions,
-  ): Promise<DirEntry[]>
+  ): Promise<ProjectDirectoryEntry[]>
   createDirectory(path: string): Promise<void>
   startWatching(path: string): Promise<string>
   stopWatching(id: string): Promise<void>
@@ -229,14 +234,14 @@ class FileSystemServiceImpl implements FileSystemService {
     depth: number = 1,
     basePath: string = '',
     options: ReadDirectoryEntriesOptions = {},
-  ): Promise<DirEntry[]> {
+  ): Promise<ProjectDirectoryEntry[]> {
     const maxDepth = Number.isFinite(depth) ? Math.max(1, Math.floor(depth)) : Number.POSITIVE_INFINITY
-    const result: DirEntry[] = []
+    const result: ProjectDirectoryEntry[] = []
 
     async function readRecursive(dirPath: string, currentBasePath: string, currentDepth: number) {
       const readStartedAt = performance.now()
       options.signal?.throwIfAborted()
-      const entries: DirEntry[] = []
+      const entries: ProjectDirectoryEntry[] = []
       if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
         const requestId = crypto.randomUUID()
         const cancel = () => { void invoke('cancel_project_directory', { requestId }).catch(() => {}) }
@@ -244,7 +249,9 @@ class FileSystemServiceImpl implements FileSystemService {
         try {
           while (true) {
             options.signal?.throwIfAborted()
-            const batch = await invoke<{ entries: DirEntry[]; done: boolean }>('read_project_directory', { path: dirPath, requestId })
+            const batch = await invoke<{ entries: ProjectDirectoryEntry[]; done: boolean }>('read_project_directory', {
+              path: dirPath, requestId, countChildren: options.countChildren ?? false,
+            })
             options.signal?.throwIfAborted()
             entries.push(...batch.entries)
             if (batch.done) break

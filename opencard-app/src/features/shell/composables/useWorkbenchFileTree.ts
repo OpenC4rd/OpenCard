@@ -54,6 +54,8 @@ const PROJECT_MANAGEMENT_ENTRIES: readonly ProjectManagementEntry[] = [
 type IndexedEntry = {
   name: string
   isDirectory?: boolean | null
+  visibleChildren?: number
+  hiddenChildren?: number
 }
 
 type ProjectEntryView = {
@@ -61,6 +63,8 @@ type ProjectEntryView = {
   relativePath: string
   label: string
   isDirectory: boolean
+  /** 还没读过的文件夹里有几项；不知道时没有。 */
+  childCount?: number
   readonly isExpanded: boolean
   children: ProjectEntryView[]
 }
@@ -132,12 +136,17 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
     const items = new Map<string, OcNode>()
     const children = new Map<string, readonly string[]>()
     const old = projectProjection.value.byKey
+    const hideDotFiles = options.hideDotFiles?.value ?? true
     for (const file of options.indexedEntries.value) {
       const relativePath = normalizeShellPath(file.name)
-      if ((options.hideDotFiles?.value ?? true) && isDotPath(relativePath)) { yield; continue }
+      if (hideDotFiles && isDotPath(relativePath)) { yield; continue }
       const key = normalizeShellPath(`${options.projectPath.value}/${relativePath}`)
       const label = relativePath.slice(relativePath.lastIndexOf('/') + 1)
-      const entry: ProjectEntryView = { key, relativePath, label, isDirectory: Boolean(file.isDirectory), get isExpanded() { return options.isDirectoryExpanded(key) }, children: [] }
+      const entry: ProjectEntryView = {
+        key, relativePath, label, isDirectory: Boolean(file.isDirectory),
+        childCount: file.visibleChildren === undefined ? undefined : file.visibleChildren + (hideDotFiles ? 0 : file.hiddenChildren ?? 0),
+        get isExpanded() { return options.isDirectoryExpanded(key) }, children: [],
+      }
       byRelativePath.set(relativePath, entry); byKey.set(key, entry)
       const before = old.get(key)
       items.set(key, before?.isDirectory === entry.isDirectory && before.label === label
@@ -236,6 +245,9 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
       return { inline: [rename, moveToTrash],
         context: [rename, reveal, copyRelativePath, copyAbsolutePath, { type: 'divider' as const, key: 'project-entry-delete-divider' }, moveToTrash] }
     }
+    /** 节点会跨次重建沿用，数量要从当前的投影里取。 */
+    const currentEntry = () => projectProjection.value.byKey.get(entry.key)
+    const isUnread = () => options.getDirectoryState?.(entry.key)?.status !== 'ready'
     return markRaw({
       label: entry.label,
       renameSelection: !entry.isDirectory ? resolveFilenameRenameSelection(entry.label) : undefined,
@@ -244,9 +256,9 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
         return { type: 'icon' as const, icon: presentation.icon, iconTone: presentation.tone }
       },
       get expandable() {
-        return entry.isDirectory && (options.getDirectoryState?.(entry.key)?.status !== 'ready'
-          || (projectProjection.value.byKey.get(entry.key)?.children.length ?? 0) > 0)
+        return entry.isDirectory && ((currentEntry()?.children.length ?? 0) > 0 || (isUnread() && currentEntry()?.childCount !== 0))
       },
+      get childCount() { return isUnread() ? currentEntry()?.childCount : undefined },
       get loading() { return entry.isDirectory && options.getDirectoryState?.(entry.key)?.status === 'loading' },
       get disabledReason() { return options.getDirectoryState?.(entry.key)?.error },
       renamable: true, draggable: true,

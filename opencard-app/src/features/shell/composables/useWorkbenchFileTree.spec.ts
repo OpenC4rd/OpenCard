@@ -59,6 +59,27 @@ describe('useWorkbenchFileTree', () => {
     expect([...tree.projectTreeData.value.items.keys()]).toEqual([`${projectPath}/notes.txt`])
   })
 
+  it('shows how many items an unopened folder holds, and no arrow when it is known to be empty', async () => {
+    const folder = (name: string, visibleChildren?: number, hiddenChildren?: number) => (
+      { name, isDirectory: true, visibleChildren, hiddenChildren })
+    const indexedEntries = ref([folder('cards', 3, 1), folder('dots', 0, 2), folder('locked')])
+    const hideDotFiles = ref(true)
+    const tree = useWorkbenchFileTree({
+      projectPath: ref('D:/project'), indexedEntries, hideDotFiles, sessions: ref<EditorSession[]>([]),
+      formatSessionTitle: session => session.state.name, activeSession: ref(null), translate: key => key,
+      isDirectoryExpanded: () => false, activateSession: () => undefined, openPreviewFile: async () => undefined,
+    })
+    const state = (name: string) => {
+      const node = tree.projectTreeData.value.items.get(`D:/project/${name}`)!
+      return [node.childCount, node.expandable]
+    }
+    expect([state('cards'), state('dots'), state('locked')]).toEqual([[3, true], [0, false], [undefined, true]])
+    hideDotFiles.value = false
+    expect([state('cards'), state('dots')]).toEqual([[4, true], [2, true]])
+    indexedEntries.value = [folder('cards', 5, 0)]
+    expect(state('cards')).toEqual([5, true])
+  })
+
   it('keeps row commands in step with the selection without rebuilding the tree', async () => {
     const tree = createTree({ entries: [{ name: 'a.png' }, { name: 'b.png' }] })
     const path = 'D:/project/a.png'

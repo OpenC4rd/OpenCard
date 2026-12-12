@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readdirSync } from 'node:fs'
 import * as disk from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ vi.mock('@tauri-apps/plugin-fs', async () => {
     writeTextFile: (path: string, content: string) => fs.writeFile(path, content),
     readDir: async (path: string) => (await fs.readdir(path, { withFileTypes: true })).map(entry => ({
       name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory(), isSymlink: entry.isSymbolicLink(),
+      ...(entry.isDirectory() ? { visibleChildren: readdirSync(join(path, entry.name)).length } : {}),
     })),
     lstat: async (path: string) => { const info = await fs.lstat(path); return { isFile: info.isFile(), isDirectory: info.isDirectory(), isSymlink: info.isSymbolicLink() } },
     mkdir: (path: string, options: { recursive: boolean }) => fs.mkdir(path, options),
@@ -79,6 +81,20 @@ describe('project files on disk', () => {
     await disk.rmdir(`${root}/new.txt`)
     await project.readDirectoryEntries('')
     expect(project.indexedEntries.value.map(entry => entry.name)).not.toContain('new.txt')
+  })
+
+  it('keeps the item count of a folder that was never opened up to date', async () => {
+    temporaryRoot = (await disk.mkdtemp(join(tmpdir(), 'opencard-count-'))).replace(/\\/g, '/')
+    native.home = `${temporaryRoot}/user`
+    const root = `${temporaryRoot}/project`
+    await disk.mkdir(`${root}/cards`, { recursive: true })
+    await project.setProjectPath(root)
+    const cards = () => project.indexedEntries.value.filter(entry => entry.name.startsWith('cards'))
+    expect(cards()).toMatchObject([{ name: 'cards', visibleChildren: 0 }])
+
+    await project.saveFile('cards/one.txt', 'one')
+    // 只更新数量，不读它的内容。
+    expect(cards()).toMatchObject([{ name: 'cards', visibleChildren: 1 }])
   })
 
   it('keeps managed defaults in memory until each file is saved', async () => {
