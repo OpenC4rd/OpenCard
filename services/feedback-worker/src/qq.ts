@@ -160,7 +160,7 @@ function parseQqEvent(payload: Record<string, unknown>): QqEvent | null {
 
 async function processQqEvent(env: Env, event: QqEvent, senderHash: string): Promise<void> {
   const nowSeconds = Math.floor(Date.now() / 1000)
-  const pending = event.content.startsWith('/') ? null : await getQqPending(env.RECEIPTS_DB, senderHash, nowSeconds)
+  const pending = event.source === 'group' || event.content.startsWith('/') ? null : await getQqPending(env.RECEIPTS_DB, senderHash, nowSeconds)
   const action = decideQqAction(event.content, pending, { source: event.source })
   let reply = action.reply ?? ''
   if (action.submit) {

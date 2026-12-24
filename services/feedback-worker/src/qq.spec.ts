@@ -210,31 +210,20 @@ describe('QQ message intake', () => {
     expect(cleanQqMessageContent('x'.repeat(3_000))).toHaveLength(2_000)
   })
 
-  it('creates a qq-labelled issue from a group @ message and replies passively', async () => {
-    const { db, rows } = createMemoryQqDb()
+  it('does not file group messages and points the sender to private chat', async () => {
+    const { db } = createMemoryQqDb()
     const captured = stubUpstream()
     const { ctx, promises } = createCtx()
-    const request = await signedQqRequest(groupEvent)
-    const response = await worker.fetch(request, createEnv(db), ctx)
+    const response = await worker.fetch(await signedQqRequest(groupEvent), createEnv(db), ctx)
     expect(response.status).toBe(200)
     await Promise.all(promises)
 
-    expect(captured.issues).toHaveLength(1)
-    expect(captured.issues[0]!.labels).toEqual(['qq'])
-    expect(String(captured.issues[0]!.title)).toContain('[QQ]')
-    const body = String(captured.issues[0]!.body)
-    expect(body).toContain('窗口拖动时卡住了')
-    expect(body).toContain('<code>group</code>')
-    expect(body).not.toContain('MEMBEROPENID456')
-    expect(body).not.toContain('GROUPOPENID123')
-    expect(body).not.toContain('<@BOTOPENID>')
-    expect(rows.get('ROBOT1.0_group-msg-1')!.issue_number).toBe(101)
-
+    expect(captured.issues).toHaveLength(0)
     expect(captured.replies).toHaveLength(1)
     expect(captured.replies[0]!.url).toContain('/v2/groups/GROUPOPENID123/messages')
     expect(captured.replies[0]!.body).toMatchObject({
       msg_type: 0,
-      content: '已收到 #101',
+      content: '功能请求和 bug 反馈请私聊我提交，群里不支持。',
       msg_id: 'ROBOT1.0_group-msg-1',
       msg_seq: 1,
     })
@@ -264,7 +253,7 @@ describe('QQ message intake', () => {
     const env = createEnv(db)
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const { ctx, promises } = createCtx()
-      const response = await worker.fetch(await signedQqRequest(groupEvent), env, ctx)
+      const response = await worker.fetch(await signedQqRequest(c2cEvent), env, ctx)
       expect(response.status).toBe(200)
       await Promise.all(promises)
     }
@@ -350,7 +339,11 @@ describe('QQ command decisions', () => {
     for (const command of ['/feature', '/bug 拖动卡住', '/FEATURE 导出']) {
       expect(decideQqAction(command, null, { source: 'group' })).toEqual({ reply: '功能请求和 bug 反馈请私聊我提交，群里不支持。' })
     }
-    expect(decideQqAction('/help', null, { source: 'group' }).reply).toContain('仅私聊')
+    expect(decideQqAction('/help', null, { source: 'group' }).reply).not.toMatch(/\/feature|\/bug/)
+    expect(decideQqAction('/status', null, { source: 'group' }).reply).not.toMatch(/\/feature|\/bug/)
+    expect(decideQqAction('希望加个功能', null, { source: 'group' })).toEqual({
+      reply: '功能请求和 bug 反馈请私聊我提交，群里不支持。',
+    })
     expect(decideQqAction('/download', null, { source: 'group' }).reply).toContain('releases/latest')
   })
 
