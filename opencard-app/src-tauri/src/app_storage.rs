@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 
 /// 一个目录自身占用的字节数，递归。
 pub(crate) fn directory_bytes(path: &Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
     let mut total = 0_u64;
     for entry in entries.flatten() {
-        let Ok(metadata) = entry.metadata() else { continue };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
         if metadata.is_dir() {
             total = total.saturating_add(directory_bytes(&entry.path()));
         } else {
@@ -28,7 +32,11 @@ pub async fn measure_directories_bytes(directories: Vec<String>) -> Result<Vec<u
             .iter()
             .map(|directory| {
                 let path = PathBuf::from(directory);
-                if path.is_dir() { directory_bytes(&path) } else { 0 }
+                if path.is_dir() {
+                    directory_bytes(&path)
+                } else {
+                    0
+                }
             })
             .collect()
     })

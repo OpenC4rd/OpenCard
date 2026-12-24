@@ -104,21 +104,51 @@ fn portable_segment(segment: &str) -> bool {
         || segment == ".."
         || segment.ends_with(['.', ' '])
         || segment.chars().any(|character| {
-            character.is_control() || matches!(character, '<' | '>' | ':' | '"' | '\\' | '|' | '?' | '*')
+            character.is_control()
+                || matches!(character, '<' | '>' | ':' | '"' | '\\' | '|' | '?' | '*')
         })
     {
         return false;
     }
-    let stem = segment.split('.').next().unwrap_or(segment).to_ascii_uppercase();
-    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3"
-        | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2"
-        | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9")
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or(segment)
+        .to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 pub(crate) fn normalize_archive_path(raw: &[u8]) -> Result<String, String> {
-    let path = std::str::from_utf8(raw)
-        .map_err(|_| "Package paths must use UTF-8".to_string())?;
-    if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.len() > MAX_PATH_BYTES {
+    let path = std::str::from_utf8(raw).map_err(|_| "Package paths must use UTF-8".to_string())?;
+    if path.is_empty()
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.len() > MAX_PATH_BYTES
+    {
         return Err(format!("Unsafe package archive path: {path}"));
     }
     let normalized = path.nfc().collect::<String>();
@@ -126,7 +156,8 @@ pub(crate) fn normalize_archive_path(raw: &[u8]) -> Result<String, String> {
         return Err(format!("Package path is not Unicode NFC: {path}"));
     }
     let segments = path.split('/').collect::<Vec<_>>();
-    if segments.len() > MAX_PATH_DEPTH || segments.iter().any(|segment| !portable_segment(segment)) {
+    if segments.len() > MAX_PATH_DEPTH || segments.iter().any(|segment| !portable_segment(segment))
+    {
         return Err(format!("Unsafe package archive path: {path}"));
     }
     Ok(path.to_string())
@@ -144,7 +175,8 @@ fn open_archive(source_path: &Path) -> Result<ArchiveProjection, String> {
         return Err("Package archive is too large".to_string());
     }
     let file = File::open(source_path).map_err(|error| format!("Cannot read package: {error}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|_| "Package archive is corrupt".to_string())?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|_| "Package archive is corrupt".to_string())?;
     if archive.len() == 0 || archive.len() > MAX_ENTRIES {
         return Err("Package archive has an invalid entry count".to_string());
     }
@@ -155,11 +187,16 @@ fn open_archive(source_path: &Path) -> Result<ArchiveProjection, String> {
     let mut fingerprint_index = None;
     let mut unpacked_bytes = 0_u64;
     for index in 0..archive.len() {
-        let file = archive.by_index(index).map_err(|error| format!("Cannot inspect ZIP entry: {error}"))?;
+        let file = archive
+            .by_index(index)
+            .map_err(|error| format!("Cannot inspect ZIP entry: {error}"))?;
         if file.is_dir() {
             return Err("Package archives must not contain explicit directory entries".to_string());
         }
-        if file.unix_mode().is_some_and(|mode| mode & 0o170000 == 0o120000) {
+        if file
+            .unix_mode()
+            .is_some_and(|mode| mode & 0o170000 == 0o120000)
+        {
             return Err("Package archives must not contain symbolic links".to_string());
         }
         let path = normalize_archive_path(file.name_raw())?;
@@ -198,16 +235,28 @@ fn open_archive(source_path: &Path) -> Result<ArchiveProjection, String> {
     }
     let manifest_index = manifest_index.ok_or_else(|| "Package manifest is missing".to_string())?;
     entries.sort_by(|left, right| left.path.cmp(&right.path));
-    Ok(ArchiveProjection { archive, entries, manifest_index, fingerprint_index })
+    Ok(ArchiveProjection {
+        archive,
+        entries,
+        manifest_index,
+        fingerprint_index,
+    })
 }
 
-fn read_zip_entry(archive: &mut ZipArchive<File>, index: usize, limit: u64) -> Result<Vec<u8>, String> {
-    let mut file = archive.by_index(index).map_err(|error| format!("Cannot read ZIP entry: {error}"))?;
+fn read_zip_entry(
+    archive: &mut ZipArchive<File>,
+    index: usize,
+    limit: u64,
+) -> Result<Vec<u8>, String> {
+    let mut file = archive
+        .by_index(index)
+        .map_err(|error| format!("Cannot read ZIP entry: {error}"))?;
     if file.size() > limit {
         return Err("Package entry exceeds its read limit".to_string());
     }
     let mut bytes = Vec::with_capacity(file.size() as usize);
-    file.read_to_end(&mut bytes).map_err(|error| format!("Cannot read ZIP entry: {error}"))?;
+    file.read_to_end(&mut bytes)
+        .map_err(|error| format!("Cannot read ZIP entry: {error}"))?;
     if bytes.len() as u64 != file.size() {
         return Err("Package entry size changed while reading".to_string());
     }
@@ -215,15 +264,21 @@ fn read_zip_entry(archive: &mut ZipArchive<File>, index: usize, limit: u64) -> R
 }
 
 fn manifest_text(projection: &mut ArchiveProjection) -> Result<String, String> {
-    let bytes = read_zip_entry(&mut projection.archive, projection.manifest_index, MAX_MANIFEST_BYTES)?;
+    let bytes = read_zip_entry(
+        &mut projection.archive,
+        projection.manifest_index,
+        MAX_MANIFEST_BYTES,
+    )?;
     String::from_utf8(bytes).map_err(|_| "Package manifest must be UTF-8".to_string())
 }
 
 fn declared_fingerprint(projection: &mut ArchiveProjection) -> Result<String, String> {
-    let index = projection.fingerprint_index
+    let index = projection
+        .fingerprint_index
         .ok_or_else(|| "Package fingerprint is missing".to_string())?;
     let bytes = read_zip_entry(&mut projection.archive, index, MAX_FINGERPRINT_BYTES)?;
-    let text = String::from_utf8(bytes).map_err(|_| "Package fingerprint must be UTF-8".to_string())?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| "Package fingerprint must be UTF-8".to_string())?;
     parse_fingerprint(&text).ok_or_else(|| "Package fingerprint is invalid".to_string())
 }
 
@@ -260,15 +315,24 @@ fn hash_projection(projection: &mut ArchiveProjection) -> Result<String, String>
             continue;
         }
         hash_entry_preamble(&mut digest, &entry.path, entry.size);
-        let mut file = projection.archive.by_index(entry.index)
+        let mut file = projection
+            .archive
+            .by_index(entry.index)
             .map_err(|error| format!("Cannot hash ZIP entry: {error}"))?;
         let mut read_bytes = 0_u64;
         loop {
-            let count = file.read(&mut buffer).map_err(|error| format!("Cannot hash ZIP entry: {error}"))?;
-            if count == 0 { break; }
+            let count = file
+                .read(&mut buffer)
+                .map_err(|error| format!("Cannot hash ZIP entry: {error}"))?;
+            if count == 0 {
+                break;
+            }
             read_bytes += count as u64;
             if read_bytes > entry.size {
-                return Err(format!("Package entry exceeded its declared size: {}", entry.path));
+                return Err(format!(
+                    "Package entry exceeded its declared size: {}",
+                    entry.path
+                ));
             }
             digest.update(&buffer[..count]);
         }
@@ -303,7 +367,10 @@ fn stamp_path(snapshots_root: &Path, fingerprint: &str) -> PathBuf {
 /// 记下"这个包刚被用到"。写在文件内容里而不是靠长度：非空写入才一定会刷新修改时间。
 /// 写不进去不算失败 —— 最坏只是清理时先删它。
 fn mark_used(snapshots_root: &Path, fingerprint: &str) {
-    let _ = std::fs::write(stamp_path(snapshots_root, fingerprint), now_millis().to_string());
+    let _ = std::fs::write(
+        stamp_path(snapshots_root, fingerprint),
+        now_millis().to_string(),
+    );
 }
 
 fn modified_at(path: &Path) -> SystemTime {
@@ -321,7 +388,10 @@ fn recover_unpacking(snapshots_root: &Path) -> Result<(), String> {
     };
     for entry in entries {
         let path = entry.map_err(|error| error.to_string())?.path();
-        let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("");
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("");
         if name.starts_with(STAGING_PREFIX) {
             let _ = retry_access_denied(|| std::fs::remove_dir_all(&path));
         }
@@ -346,10 +416,16 @@ fn prune_cache(snapshots_root: &Path, max_bytes: u64) -> Result<(), String> {
     let mut used_at = HashMap::new();
     for entry in entries {
         let path = entry.map_err(|error| error.to_string())?.path();
-        let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("").to_string();
+        let name = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_string();
         if path.is_dir() {
             // 半个解压目录以 `.` 开头，不是包。
-            if name.starts_with('.') { continue; }
+            if name.starts_with('.') {
+                continue;
+            }
             let bytes = directory_bytes(&path);
             packages.push((name, path, bytes));
         } else if let Some(fingerprint) = name.strip_prefix(USED_PREFIX) {
@@ -369,7 +445,9 @@ fn prune_cache(snapshots_root: &Path, max_bytes: u64) -> Result<(), String> {
     packages.sort_by_key(|(name, _, _)| *used_at.get(name).unwrap_or(&UNIX_EPOCH));
     let mut remaining = total;
     for (name, path, bytes) in packages {
-        if remaining <= max_bytes { break; }
+        if remaining <= max_bytes {
+            break;
+        }
         if retry_access_denied(|| std::fs::remove_dir_all(&path)).is_ok() {
             remaining = remaining.saturating_sub(bytes);
             let _ = std::fs::remove_file(stamp_path(snapshots_root, &name));
@@ -400,12 +478,15 @@ fn extract_into(projection: &mut ArchiveProjection, staging: &Path) -> Result<()
     std::fs::create_dir_all(staging)
         .map_err(|error| format!("Cannot create the package staging directory: {error}"))?;
     for entry in projection.entries.clone() {
-        let mut zip_file = projection.archive.by_index(entry.index)
+        let mut zip_file = projection
+            .archive
+            .by_index(entry.index)
             .map_err(|error| format!("Cannot read {}: {error}", entry.path))?;
         let destination = staging.join(&entry.path);
         if let Some(parent) = destination.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| format!("Cannot create the directory for {}: {error}", entry.path))?;
+            std::fs::create_dir_all(parent).map_err(|error| {
+                format!("Cannot create the directory for {}: {error}", entry.path)
+            })?;
         }
         let mut out = File::create(&destination)
             .map_err(|error| format!("Cannot write {}: {error}", entry.path))?;
@@ -415,7 +496,9 @@ fn extract_into(projection: &mut ArchiveProjection, staging: &Path) -> Result<()
     Ok(())
 }
 
-fn unpack_blocking(request: &UnpackResourcePackageRequest) -> Result<NativeResourcePackageUnpack, String> {
+fn unpack_blocking(
+    request: &UnpackResourcePackageRequest,
+) -> Result<NativeResourcePackageUnpack, String> {
     // 同一时刻只允许一次解开：两个项目同时开、各带同一个包时，两边会撞进同一个目标目录。
     let _guard = PACKAGE_MUTATION_LOCK
         .get_or_init(|| Mutex::new(()))
@@ -461,7 +544,9 @@ fn unpack_blocking(request: &UnpackResourcePackageRequest) -> Result<NativeResou
     }
     if let Err(error) = std::fs::rename(&staging, &target) {
         let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!("Cannot move the unpacked package into place: {error}"));
+        return Err(format!(
+            "Cannot move the unpacked package into place: {error}"
+        ));
     }
     mark_used(&root, &declared);
     // 这里不淘汰：会话中缓存是活的，另一个打开的项目可能正在读某个包目录；工作集超过上限时，
@@ -482,7 +567,10 @@ pub async fn read_resource_package(
     let mut projection = open_archive(&source)?;
     let manifest_json = manifest_text(&mut projection)?;
     let fingerprint = declared_fingerprint(&mut projection)?;
-    Ok(NativeResourcePackageInspection { manifest_json, fingerprint })
+    Ok(NativeResourcePackageInspection {
+        manifest_json,
+        fingerprint,
+    })
 }
 
 /// 清单自述的封面路径。只在**已经校验过的条目表**里按名字查，所以这里不需要再做路径校验：
@@ -506,7 +594,9 @@ pub async fn read_resource_package_cover(
         let manifest_json = manifest_text(&mut projection)?;
         // 条目表在 open_archive 里已经过路径、大小、压缩比校验，所以匹配到的字节可以直读。
         let index = manifest_cover(&manifest_json).and_then(|cover| {
-            projection.entries.iter()
+            projection
+                .entries
+                .iter()
                 .find(|entry| entry.path.to_lowercase() == cover)
                 .map(|entry| entry.index)
         });
@@ -541,7 +631,10 @@ pub async fn mark_resource_packages_used(
     if !root.is_dir() {
         return Ok(());
     }
-    for fingerprint in fingerprints.iter().filter_map(|value| parse_fingerprint(value)) {
+    for fingerprint in fingerprints
+        .iter()
+        .filter_map(|value| parse_fingerprint(value))
+    {
         mark_used(&root, &fingerprint);
     }
     Ok(())
@@ -569,19 +662,40 @@ mod tests {
 
     #[test]
     fn portable_paths_reject_platform_traps() {
-        for path in [b"../escape".as_slice(), b"fonts\\bad.ttf", b"CON", b"font.ttf.", b"a//b"] {
+        for path in [
+            b"../escape".as_slice(),
+            b"fonts\\bad.ttf",
+            b"CON",
+            b"font.ttf.",
+            b"a//b",
+        ] {
             assert!(normalize_archive_path(path).is_err(), "accepted {:?}", path);
         }
-        assert_eq!(normalize_archive_path(b".opencard/fonts/fonts.json").unwrap(), ".opencard/fonts/fonts.json");
+        assert_eq!(
+            normalize_archive_path(b".opencard/fonts/fonts.json").unwrap(),
+            ".opencard/fonts/fonts.json"
+        );
     }
 
     #[test]
     fn a_note_is_one_line_of_hex() {
         let value = "a".repeat(64);
         // 大小写不敏感：纸条是人能打开看的文件，十六进制的大小写不该决定它读不读得出来。
-        assert_eq!(parse_fingerprint(&format!("{value}\n")).as_deref(), Some(value.as_str()));
-        assert_eq!(parse_fingerprint(&value.to_uppercase()).as_deref(), Some(value.as_str()));
-        for text in ["", &format!("sha256:{value}"), &"a".repeat(63), &"a".repeat(65), &"z".repeat(64)] {
+        assert_eq!(
+            parse_fingerprint(&format!("{value}\n")).as_deref(),
+            Some(value.as_str())
+        );
+        assert_eq!(
+            parse_fingerprint(&value.to_uppercase()).as_deref(),
+            Some(value.as_str())
+        );
+        for text in [
+            "",
+            &format!("sha256:{value}"),
+            &"a".repeat(63),
+            &"a".repeat(65),
+            &"z".repeat(64),
+        ] {
             assert!(parse_fingerprint(text).is_none(), "accepted {:?}", text);
         }
     }
@@ -589,7 +703,8 @@ mod tests {
     /// 按"包内路径排序 + 域标签 + 路径长度/路径/内容长度/内容、纸条除外"独立算一遍指纹。
     /// 这里**故意**把字节布局照抄一遍：它冻结的是包格式本身，改坏了这条测试就该红。
     fn expected_fingerprint(entries: &[(&str, &str)]) -> String {
-        let mut hashed = entries.iter()
+        let mut hashed = entries
+            .iter()
             .filter(|(path, _)| !path.eq_ignore_ascii_case(FINGERPRINT_PATH))
             .collect::<Vec<_>>();
         hashed.sort_by(|left, right| left.0.cmp(right.0));
@@ -646,12 +761,22 @@ mod tests {
         let zeroes = format!("{}\n", "0".repeat(64));
         write_package(&rewritten, &entries, Some(&zeroes));
         let mut rewritten_projection = open_archive(&rewritten).unwrap();
-        assert_eq!(declared_fingerprint(&mut rewritten_projection).unwrap(), "0".repeat(64));
-        assert_eq!(hash_projection(&mut rewritten_projection).unwrap(), expected);
+        assert_eq!(
+            declared_fingerprint(&mut rewritten_projection).unwrap(),
+            "0".repeat(64)
+        );
+        assert_eq!(
+            hash_projection(&mut rewritten_projection).unwrap(),
+            expected
+        );
 
         // 写入顺序不影响值：按包内路径排序是规则的一部分。
         let shuffled = temp_package_path("fingerprint-shuffled");
-        write_package(&shuffled, &[entries[2], entries[0], entries[1]], Some(&format!("{expected}\n")));
+        write_package(
+            &shuffled,
+            &[entries[2], entries[0], entries[1]],
+            Some(&format!("{expected}\n")),
+        );
         let mut shuffled_projection = open_archive(&shuffled).unwrap();
         assert_eq!(hash_projection(&mut shuffled_projection).unwrap(), expected);
 
@@ -680,7 +805,10 @@ mod tests {
 
     #[test]
     fn the_cover_note_comes_from_the_manifest_and_is_matched_case_insensitively() {
-        assert_eq!(manifest_cover("{\"cover\":\" Covers/Cover.PNG \"}"), Some("covers/cover.png".to_string()));
+        assert_eq!(
+            manifest_cover("{\"cover\":\" Covers/Cover.PNG \"}"),
+            Some("covers/cover.png".to_string())
+        );
         assert_eq!(manifest_cover("{}"), None);
         assert_eq!(manifest_cover("{\"cover\":\"   \"}"), None);
         assert_eq!(manifest_cover("not json"), None);
@@ -720,7 +848,9 @@ mod tests {
         }
 
         assert!(stamp_path(&root, &"ab".repeat(32)).exists());
-        assert!(!root.join(format!("{USED_PREFIX}not-a-fingerprint")).exists());
+        assert!(!root
+            .join(format!("{USED_PREFIX}not-a-fingerprint"))
+            .exists());
         assert!(!root.join(USED_PREFIX).exists());
 
         let _ = std::fs::remove_dir_all(&root);
@@ -793,7 +923,10 @@ mod tests {
 
         let unpacked = unpack_blocking(&request()).unwrap();
         let package_root = root.join(&fingerprint);
-        assert_eq!(unpacked.root_path, package_root.to_string_lossy().to_string());
+        assert_eq!(
+            unpacked.root_path,
+            package_root.to_string_lossy().to_string()
+        );
         assert!(package_root.join(MANIFEST_PATH).is_file());
         // 包目录里只有包自己的文件：印记在集合目录里，否则"包内文件清单"就不准确了。
         assert!(!package_root.join(USED_PREFIX).exists());

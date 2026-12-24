@@ -119,9 +119,8 @@ mod platform {
         let result = if changed {
             let value_name_wide = value_name.map(wide);
             let data = wide(value);
-            let bytes = unsafe {
-                std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * 2)
-            };
+            let bytes =
+                unsafe { std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * 2) };
             unsafe {
                 check(
                     RegSetValueExW(
@@ -153,7 +152,9 @@ mod platform {
             RegGetValueW(
                 hive,
                 subkey_wide.as_ptr(),
-                value_wide.as_ref().map_or(std::ptr::null(), |name| name.as_ptr()),
+                value_wide
+                    .as_ref()
+                    .map_or(std::ptr::null(), |name| name.as_ptr()),
                 RRF_RT_REG_SZ,
                 std::ptr::null_mut(),
                 buffer.as_mut_ptr().cast::<std::ffi::c_void>(),
@@ -163,7 +164,10 @@ mod platform {
         if status != ERROR_SUCCESS {
             return None;
         }
-        let length = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
+        let length = buffer
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(buffer.len());
         Some(String::from_utf16_lossy(&buffer[..length]))
     }
 
@@ -183,7 +187,11 @@ mod platform {
 
 #[cfg(not(target_os = "windows"))]
 mod platform {
-    pub fn register(_icon_path: &std::path::Path, _extension: &str, _stamp_value: &str) -> Result<bool, String> {
+    pub fn register(
+        _icon_path: &std::path::Path,
+        _extension: &str,
+        _stamp_value: &str,
+    ) -> Result<bool, String> {
         Ok(false)
     }
 }
