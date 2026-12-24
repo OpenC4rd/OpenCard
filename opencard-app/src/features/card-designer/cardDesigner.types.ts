@@ -17,6 +17,8 @@ export interface CardDesignerSessionView {
   mode?: CardDesignerMode
   viewportTransform?: EditorViewportTransform
   layout?: DockLayoutState
+  /** 结构树里点了眼睛的块，只在编辑画布上不画。 */
+  hiddenBlockIds?: readonly string[]
   view?: CardDesignerViewState
 }
 export interface CardDesignerProps extends EditorProps {

@@ -3,8 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import enUS from '../../../locales/en-US'
+import { EMPTY_PROJECT_ICON_CATALOG } from '../services/projectIconCatalog'
 import { useWorkbenchEditorHost } from '../../shell/composables/useWorkbenchEditorHost'
-import ProjectCustomBlockCollectionSettingsDialog from '../../../components/editors/ProjectCustomBlockCollectionSettingsDialog.vue'
+import ProjectIconRegistryWorkbench from '../../../components/editors/ProjectIconRegistryWorkbench.vue'
 
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
@@ -13,6 +14,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./projectStore', () => ({
   useProjectStore: () => ({
     projectPath: { value: 'D:/project' }, resourceEnvironment: { value: null },
+    projectIconCatalog: { value: EMPTY_PROJECT_ICON_CATALOG },
+    resolveResourceAssetSrcFromFile: () => '',
+    resolveProjectInternalPath: (path: string) => `D:/project/.opencard/${path}`,
     readFile: mocks.readFile,
     saveFile: mocks.saveFile,
   }),
@@ -28,15 +32,15 @@ describe('editorSessionManager project profile manual save', () => {
     mocks.saveFile.mockImplementation(async (_path: string, content: string) => content)
   })
 
-  it('persists a real custom-block editor update through history and automatic saving, then reopens it', async () => {
-    let diskContent = '{"collections":[]}'
+  it('persists a real icon registry editor update through history and automatic saving, then reopens it', async () => {
+    let diskContent = '{"iconSeries":[]}'
     mocks.readFile.mockImplementation(async () => diskContent)
     mocks.saveFile.mockImplementation(async (_path: string, content: string) => {
       diskContent = content
       return content
     })
     const store = createEditorSessionManager()
-    const session = await store.open('D:/project/.opencard/blocks/blocks.json')
+    const session = await store.open('D:/project/.opencard/icons')
     const host = useWorkbenchEditorHost({
       activeSession: store.activeSession, comparison: ref(null), editorProps: ref({}),
       reportIssues: () => {}, openFile: () => {}, trashFile: () => {}, addPackage: () => {}, translate: key => key,
@@ -45,34 +49,34 @@ describe('editorSessionManager project profile manual save', () => {
       global: { plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } })] },
     })
     try {
-      wrapper.getComponent(ProjectCustomBlockCollectionSettingsDialog).vm.$emit('submit', { name: 'Cards', key: 'cards', sources: [] })
+      wrapper.getComponent(ProjectIconRegistryWorkbench).vm.$emit('update:series', [{ key: 'cards', name: 'Cards', icons: [] }])
       await flushPromises()
       await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledOnce())
-      expect(JSON.parse(diskContent).collections).toEqual([{ key: 'cards', name: 'Cards', blocks: [] }])
+      expect(JSON.parse(diskContent).iconSeries).toEqual([{ key: 'cards', name: 'Cards', icons: [] }])
       expect(store.activeSession.value?.state.isDirty).toBe(false)
       wrapper.unmount()
       store.closeSession(session.state.id)
-      const reopened = await store.open('D:/project/.opencard/blocks/blocks.json')
-      expect(JSON.parse(reopened.state.draftContent).collections[0].key).toBe('cards')
+      const reopened = await store.open('D:/project/.opencard/icons')
+      expect(JSON.parse(reopened.state.draftContent).iconSeries[0].key).toBe('cards')
       store.closeSession(reopened.state.id)
     } finally { if (wrapper.exists()) wrapper.unmount(); store.dispose() }
   })
 
   it('keeps an immediate save quiet while it runs, and flags the session only when it fails', async () => {
-    mocks.readFile.mockResolvedValue('{"collections":[]}')
+    mocks.readFile.mockResolvedValue('{"iconSeries":[]}')
     let finish: (value: string) => void = () => {}
     let fail: (error: Error) => void = () => {}
     mocks.saveFile.mockImplementation(() => new Promise<string>((resolve, reject) => { finish = resolve; fail = reject }))
     const store = createEditorSessionManager()
-    const session = await store.open('D:/project/.opencard/blocks/blocks.json')
+    const session = await store.open('D:/project/.opencard/icons')
     try {
-      session.updateContent('{"collections":[{"key":"a","name":"A","blocks":[]}]}')
+      session.updateContent('{"iconSeries":[{"key":"a","name":"A","icons":[]}]}')
       expect(session.state).toMatchObject({ isDirty: true, autoSavePending: true })
       await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledOnce())
       finish(session.state.draftContent)
       await vi.waitFor(() => expect(session.state).toMatchObject({ isDirty: false, autoSavePending: false }))
 
-      session.updateContent('{"collections":[]}')
+      session.updateContent('{"iconSeries":[]}')
       await vi.waitFor(() => expect(mocks.saveFile).toHaveBeenCalledTimes(2))
       fail(new Error('disk full'))
       // The edit never reached disk: now the session is dirty in the way that asks the user to act.

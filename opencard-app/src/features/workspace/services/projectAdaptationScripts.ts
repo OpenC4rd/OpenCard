@@ -4,7 +4,7 @@
  * 职责边界：
  * - 这里是唯一认识旧结构的地方；每个脚本都必须对已经是新结构的项目什么也不做
  */
-import { getPathBasename, normalizePath } from '../../../shared/model/filePath'
+import { getPathBasename, getPathDirectory, normalizePath } from '../../../shared/model/filePath'
 import { isRecord } from '../../../shared/model/record'
 import { CARD_DOCUMENT_SUFFIX } from '../model/fileTypes'
 import {
@@ -13,7 +13,7 @@ import {
   serializeProjectIconSetManifest,
 } from '../model/projectIcons'
 import {
-  PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
+  DEFAULT_CUSTOM_BLOCK_DIRECTORY,
   PROJECT_ICON_SET_FILE_NAME,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   projectIconSetDirectory,
@@ -47,6 +47,9 @@ export type ProjectAdaptationScript = {
 
 /** Before 0.5.0-beta.2 every icon set lived in this one file. */
 const LEGACY_ICON_REGISTRY_FILE = `${PROJECT_INTERNAL_DIRECTORY_NAME}/icons/icons.json`
+/** Up to 0.5.0 custom blocks lived here, addressed through the registry. */
+const LEGACY_BLOCK_DIRECTORY = `${PROJECT_INTERNAL_DIRECTORY_NAME}/blocks`
+const LEGACY_BLOCK_REGISTRY_FILE = `${LEGACY_BLOCK_DIRECTORY}/blocks.json`
 /** The collection a flat 0.4.9 block registry becomes, and that `block:<key>` references now name. */
 const LEGACY_BLOCK_COLLECTION = { key: 'default', name: 'Custom Blocks' }
 
@@ -65,10 +68,10 @@ const customBlockCollections: ProjectAdaptationScript = {
   version: '0.5.0-beta.1',
   title: 'Custom blocks grouped into collections',
   async run(context) {
-    const registry = await readJson(context, PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME)
+    const registry = await readJson(context, LEGACY_BLOCK_REGISTRY_FILE)
     if (isRecord(registry) && !Array.isArray(registry.collections) && Array.isArray(registry.blocks)) {
       const blocks = registry.blocks.filter(isRecord).map(entry => ({ key: entry.key, source: entry.source }))
-      await context.fs.writeFile(`${context.root}/${PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME}`, JSON.stringify({
+      await context.fs.writeFile(`${context.root}/${LEGACY_BLOCK_REGISTRY_FILE}`, JSON.stringify({
         collections: [{ ...LEGACY_BLOCK_COLLECTION, blocks }],
       }, null, 2))
     }
@@ -155,8 +158,76 @@ const iconSetFolders: ProjectAdaptationScript = {
   },
 }
 
+/**
+ * 0.5.1: custom blocks are ordinary project files referenced by path. Everything under
+ * `.opencard/blocks` moves to `blocks`, the registry is removed, and `block:<collection>/<key>` in card
+ * documents and in the blocks themselves becomes the path the registry named. A block inside a package
+ * cannot be looked up from here, so that reference is reported.
+ */
+const customBlockFiles: ProjectAdaptationScript = {
+  version: '0.5.1-beta.1',
+  title: 'Custom blocks referenced by path',
+  async run(context) {
+    const { fs, root } = context
+    const legacyRoot = `${root}/${LEGACY_BLOCK_DIRECTORY}`
+    const registryName = getPathBasename(LEGACY_BLOCK_REGISTRY_FILE)
+    const registry = await readJson(context, LEGACY_BLOCK_REGISTRY_FILE)
+    /** Old reference, lower case, to the path that replaces it. */
+    const replacements = new Map<string, string>()
+    if (await fs.fileExists(legacyRoot)) {
+      let keepsOthers = false
+      for (const entry of await fs.readDirectoryEntries(legacyRoot, Number.POSITIVE_INFINITY)) {
+        const name = normalizePath(entry.name)
+        const base = getPathBasename(name)
+        if (entry.isDirectory || name === registryName) continue
+        if (!/\.ocblock$/i.test(name)) {
+          keepsOthers ||= !base.startsWith('.')
+          continue
+        }
+        const directory = [DEFAULT_CUSTOM_BLOCK_DIRECTORY, getPathDirectory(name)].filter(Boolean).join('/')
+        await fs.createDirectory(`${root}/${directory}`)
+        const taken = await fs.fileExists(`${root}/${directory}/${base}`)
+        const target = `${directory}/${taken ? await findAvailableName(fs, `${root}/${directory}`, base) : base}`
+        await fs.renameFile(`${legacyRoot}/${name}`, `${root}/${target}`)
+        replacements.set(`${LEGACY_BLOCK_DIRECTORY}/${name}`.toLowerCase(), target)
+      }
+      if (!keepsOthers) await fs.deleteFile(legacyRoot)
+      else if (registry !== undefined) await fs.deleteFile(`${root}/${LEGACY_BLOCK_REGISTRY_FILE}`)
+    }
+    const records = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : []
+    for (const collection of records(isRecord(registry) && registry.collections)) {
+      for (const { key, source } of records(collection.blocks)) {
+        if (typeof source !== 'string') continue
+        const path = normalizePath(source.trim())
+        replacements.set(`block:${String(collection.key)}/${String(key)}`.toLowerCase(), replacements.get(path.toLowerCase()) ?? path)
+      }
+    }
+
+    const entries = await fs.readDirectoryEntries(root, Number.POSITIVE_INFINITY, '', {
+      skipDirectory: path => ['.git', PROJECT_INTERNAL_DIRECTORY_NAME].includes(path.split('/')[0]!),
+    })
+    for (const entry of entries) {
+      if (entry.isDirectory || !/\.(?:ocdocument|ocblock)$/i.test(entry.name)) continue
+      const path = `${root}/${entry.name}`
+      const text = await fs.readFile(path)
+      // Only whole JSON string values are references; a leading `#` anchors one at the project.
+      const next = text.replace(/"(#?)((?:[^"\\\n]|\\.)*)"/g, (token, anchor: string, body: string) => {
+        let value: string
+        try { value = JSON.parse(`"${body}"`) as string } catch { return token }
+        if (/^[^#\s]+#block:[^/\s]+\/\S+$/i.test(value)) {
+          context.note(`Custom block reference into a package could not be carried over: ${value} (${entry.name})`)
+        }
+        const target = replacements.get(value.toLowerCase())
+        return target === undefined ? token : JSON.stringify(target.includes('#') ? target : `${anchor}${target}`)
+      })
+      if (next !== text) await fs.writeFile(path, next)
+    }
+  },
+}
+
 /** Every structure change in release order. A new change appends a script here, never edits an old one. */
 export const PROJECT_ADAPTATION_SCRIPTS: readonly ProjectAdaptationScript[] = [
   customBlockCollections,
   iconSetFolders,
+  customBlockFiles,
 ]

@@ -237,7 +237,6 @@ describe('ResourcePackageBuilderDialog', () => {
       fontFamilyKeys: ['cjk'],
       fontCompositionKeys: [],
       iconSeriesKeys: [],
-      customBlockKeys: [],
       imagePaths: [],
       otherPaths: ['images/card.png', 'images/nested/banner.svg', 'images/notes.txt'],
     })

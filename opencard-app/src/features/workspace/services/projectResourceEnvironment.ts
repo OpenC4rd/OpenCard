@@ -15,7 +15,7 @@ import { interfaceLanguage } from '../../../shared/model/interfaceLanguage'
 import { resolveAppCachePath, APP_CACHE_SNAPSHOTS_DIRECTORY_NAME } from '../../../shared/storage/appStoragePaths'
 import { unpackResourcePackage, markResourcePackagesUsed } from './resourcePackageArchive'
 import { reportAppError } from '../../logging/appErrorCatalog'
-import { createProjectCustomBlockCatalog } from '../../card-rendering/customBlockRuntime'
+import { createProjectCustomBlockCatalog, parseOcBlock, type OcBlockDocument } from '../../card-rendering/customBlockRuntime'
 import { EMPTY_PROJECT_ICON_CATALOG as emptyIcons } from './projectIconCatalog'
 import type { CardRenderEnvironment } from '../../card-rendering/renderPipeline'
 import { formatPackageCoordinate, parsePackageCoordinate, resolvePackageQualifier, type PackageCoordinate, type PackageQualifier } from '../model/packageCoordinate'
@@ -35,15 +35,12 @@ import { resolveProjectCover } from './projectCoverService'
 import type { ProjectCover } from '../model/projectCover'
 import { resolveResourcePath, type PackageScopeRoots } from '../model/scopedResourcePath'
 import {
-  PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_FONT_REGISTRY_FILE_NAME,
   PROJECT_ICON_REGISTRY_PATH,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   PROJECT_PACKAGE_DIRECTORY,
 } from '../model/projectStructure'
-import { buildCustomBlockRegistry, parseCustomBlockRegistryText, type CustomBlockRegistry, type CustomBlockRegistryDocument } from '../model/customBlockRegistry'
-import type { OcBlockDocument } from '../../card-rendering/customBlockRuntime'
-import { parseOcBlock } from '../../card-rendering/customBlockRuntime'
+import { visitCardBlockTree } from '../../../entities/card/tree'
 
 type ProjectResourceScopeKind = 'project' | 'package'
 
@@ -99,6 +96,7 @@ export type ProjectResourceEnvironment = {
   readonly diagnostics?: Readonly<Record<string, string>>
   readonly asset?: (path: string) => { status: 'pending' | 'ready' | 'missing' | 'failed' | 'decode-failed', src?: string, message?: string }
   readonly reportAssetError?: (src: string, message: string) => void
+  /** 用到时才读：第一次返回 undefined，读完后依赖它的画面自己重算。里面嵌套的块跟着一起读。 */
   readonly readCustomBlockSource?: (path: string) => OcBlockDocument | undefined
   readonly fontDocument: ProjectFontRegistryDocument
   readonly fonts: ProjectFontRegistry
@@ -112,9 +110,6 @@ export type ProjectResourceEnvironment = {
   readonly packageFiles?: readonly ProjectResourcePackageFile[]
   readonly unreadablePackages?: readonly UnreadableProjectPackage[]
   readonly packageEnvironments?: ReadonlyMap<string, ProjectResourceEnvironment>
-  readonly customBlockRegistry?: CustomBlockRegistry
-  readonly customBlockDocument?: CustomBlockRegistryDocument
-  readonly customBlockSources?: ReadonlyMap<string, OcBlockDocument>
 }
 
 type ProjectResourcePackageFile = {
@@ -281,20 +276,6 @@ async function readRegistryDocument<T>(
   }
 }
 
-async function readCustomBlockSources(fs: EnvironmentFs, root: string, registry: CustomBlockRegistry): Promise<ReadonlyMap<string, OcBlockDocument>> {
-  const result = new Map<string, OcBlockDocument>()
-  await Promise.all(Object.values(registry).flatMap(collection => Object.values(collection).map(async entry => {
-    const resolved = resolveResourcePath({ scopeRootPath: root, projectRootPath: root, reference: entry.source })
-    if (!resolved.ok) return
-    const relative = resolved.value.slice(root.length + 1)
-    try {
-      const document = parseOcBlock(JSON.parse(await fs.readFile(resolved.value)))
-      if (document) result.set(relative, document)
-    } catch { /* Report unavailable sources at their reference. */ }
-  })))
-  return result
-}
-
 export async function loadProjectResourceEnvironment(options: {
   fs: EnvironmentFs
   rootPath: string | null
@@ -347,14 +328,13 @@ export async function loadProjectResourceEnvironment(options: {
     if (errors[`${root}/${path}`]) diagnostics[path] = errors[`${root}/${path}`]!
     return document
   }
-  const [fonts, icons, customBlockDocument, profile, dictionary] = await Promise.all([
+  const [fonts, icons, profile, dictionary] = await Promise.all([
     read('.opencard/fonts/fonts.json', parseProjectFontRegistryText, {}, previous?.fontDocument),
     previous && !changed(`${PROJECT_INTERNAL_DIRECTORY_NAME}/icons`) ? previous.iconDocument : loadProjectIconRegistry(options.fs, root, previous?.iconDocument, diagnostics),
-    read(PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, parseCustomBlockRegistryText, {}, previous?.customBlockDocument),
     options.kind === 'project' ? read(PROJECT_PROFILE_FILE_NAME, parseProjectMetadataText, null, previous?.profile) : null,
     options.kind === 'project' ? read(PROJECT_DICTIONARY_FILE_NAME, parseProjectDictionaryText, null, previous?.dictionary) : null,
   ])
-  const registries = { fonts, icons, customBlockDocument, customBlocks: previous?.customBlockDocument === customBlockDocument ? previous.customBlockRegistry! : buildCustomBlockRegistry(customBlockDocument) }
+  const registries = { fonts, icons }
 
   const discovered = previous && !changed(`${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`)
     ? { packages: previous.packages ?? new Map(), unreadable: previous.unreadablePackages ?? [], packageFiles: previous.packageFiles ?? [] }
@@ -403,16 +383,6 @@ export async function loadProjectResourceEnvironment(options: {
     packageFiles: discovered.packageFiles,
     unreadablePackages: discovered.unreadable,
     packageEnvironments,
-    customBlockRegistry: registries.customBlocks,
-    customBlockDocument: registries.customBlockDocument,
-    customBlockSources: root ? (changed(PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME) || options.paths?.some(path => {
-      const changedPath = path.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase()
-      return Object.values(registries.customBlocks).some(collection => Object.values(collection).some(entry => {
-        const result = resolveResourcePath({ scopeRootPath: root, projectRootPath: root, reference: entry.source })
-        return result.ok && (result.value.toLowerCase() === changedPath || result.value.toLowerCase().startsWith(`${changedPath}/`))
-      }))
-    })
-      ? await readCustomBlockSources(options.fs, root, registries.customBlocks) : previous?.customBlockSources ?? new Map()) : new Map(),
     profile, dictionary, diagnostics,
   }
 }
@@ -467,7 +437,6 @@ export async function createResourceEnvironment(folder: string, options: {
   const normalize = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
   const affected = (key: string, paths?: readonly string[]) => !paths || paths.some(path => key === normalize(path) || key.startsWith(`${normalize(path)}/`))
   const usedDescendants = new Map<string, Set<string>>()
-  const customSourcePaths = new Set<string>()
   const fontSourcePaths = new Set<string>()
   function trackPath(path: string): string {
     const key = normalize(path)
@@ -508,13 +477,20 @@ export async function createResourceEnvironment(folder: string, options: {
     }, isDisposed: () => closed, waitForResources, refresh, readCustomBlockSource(path) {
       const sourcePath = `${scope.rootPath}/${path}`
       const key = trackPath(sourcePath)
-      const existing = scope.customBlockSources?.get(path) ?? sources.get(key)
-      if (existing || loadingSources.has(normalize(key)) || closed) return existing
-      loadingSources.add(normalize(key))
-      const revision = revisions.get(normalize(key)) ?? 0
+      const existing = sources.get(key)
+      if (existing || loadingSources.has(key) || closed) return existing
+      loadingSources.add(key)
+      const revision = revisions.get(key)
       void track(fs.readFile(sourcePath).then(text => {
         const document = parseOcBlock(JSON.parse(text))
-        if (document && !closed && (revisions.get(normalize(key)) ?? 0) === revision) sources.set(key, document)
+        if (document && !closed && revisions.get(key) === revision) {
+          sources.set(key, document)
+          // 导出这类一次性的渲染只等一轮资源，所以套在里面的块现在就开始读。
+          const catalog = createProjectCustomBlockCatalog(state.value)
+          visitCardBlockTree(document.block, block => {
+            if (block.type === 'custom-block') catalog.resolve(block.source, scope.namespace)
+          })
+        }
       }).catch(() => undefined))
       return undefined
     } }
@@ -570,14 +546,13 @@ export async function createResourceEnvironment(folder: string, options: {
         facts.delete(key); loadingSources.delete(key)
         sources.delete(key)
       })
-      const registryPaths = [PROJECT_PROFILE_FILE_NAME, PROJECT_DICTIONARY_FILE_NAME, PROJECT_FONT_REGISTRY_FILE_NAME, PROJECT_ICON_REGISTRY_PATH, PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`]
+      const registryPaths = [PROJECT_PROFILE_FILE_NAME, PROJECT_DICTIONARY_FILE_NAME, PROJECT_FONT_REGISTRY_FILE_NAME, PROJECT_ICON_REGISTRY_PATH, `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`]
       const registryChanged = !paths || registryPaths.some(path => paths.some(changedPath => {
         const target = normalize(`${root}/${path}`), changed = normalize(changedPath)
         return target === changed || target.startsWith(`${changed}/`) || (path.endsWith(PROJECT_PACKAGE_DIRECTORY) && changed.startsWith(`${target}/`)) || (path === PROJECT_ICON_REGISTRY_PATH && affectsIconSets(target, changed))
       }))
-      const customSourceChanged = [...invalidated].some(path => customSourcePaths.has(path))
       const fontSourceChanged = [...invalidated].some(path => fontSourcePaths.has(path))
-      if (!registryChanged && !customSourceChanged && !fontSourceChanged) return
+      if (!registryChanged && !fontSourceChanged) return
       if (!paths || affected(normalize(`${root}/${PROJECT_PROFILE_FILE_NAME}`), paths)) { await network.dispose(); resources = undefined }
       const previous = initialization ? undefined : state.value
       const loaded = await loadProjectResourceEnvironment({ fs, rootPath: root, snapshotsRoot, kind: 'project', identity, previous, paths, readDimensions: entry => closed ? undefined : dimensions.read(entry), assetSrc: path => { const key = trackPath(path); iconPaths.add(key); return `${convertFileSrc(path)}?oc-revision=${revisions.get(key) ?? 0}` }, unusableFingerprints: failedPackages,
@@ -591,13 +566,6 @@ export async function createResourceEnvironment(folder: string, options: {
         },
       })
       if (closed) return
-      customSourcePaths.clear()
-      for (const collection of Object.values(loaded.customBlockRegistry ?? {})) {
-        await taskScheduler.forEach(Object.values(collection), entry => {
-          const resolved = resolveResourcePath({ scopeRootPath: root, projectRootPath: root, reference: entry.source })
-          if (resolved.ok) customSourcePaths.add(trackPath(resolved.value))
-        })
-      }
       const scopes = new Map([...[...loaded.packageEnvironments ?? []].map(([key, scope]) => [key, attach(scope)] as const)])
       state.value = markRaw({ ...attach(loaded), packageEnvironments: scopes })
       const allScopes = [state.value, ...scopes.values()]

@@ -4,7 +4,8 @@
  * 职责边界：
  * - 只做复制与命名 不知道项目 不刷新索引 调用方负责失效自己的目录缓存
  */
-import { getPathBasename, normalizePath } from '../../../shared/model/filePath'
+import { renewCardDocumentId } from '../../../entities/card/storage'
+import { getPathBasename, getPathDirectory, normalizePath } from '../../../shared/model/filePath'
 import type { FileSystemService } from './fileSystemService'
 
 type CopyFileSystem = Pick<FileSystemService, 'fileExists' | 'getFileInfo' | 'copyFile' | 'createDirectory' | 'readDirectory'>
@@ -103,4 +104,17 @@ export async function copyEntriesIntoDirectory(
     }
   }
   return result
+}
+
+/** 在原处创建副本；卡牌文档换一个新的文档 id。返回副本的绝对路径。 */
+export async function duplicateEntry(
+  fs: CopyFileSystem & Pick<FileSystemService, 'readFile' | 'writeFile'>,
+  path: string,
+): Promise<string> {
+  const target = await copyEntryIntoDirectory(fs, path, getPathDirectory(normalizePath(path)))
+  if (!target) throw new Error('This entry cannot be copied')
+  if (/\.ocdocument$/i.test(target) && !(await fs.getFileInfo(target)).isDirectory) {
+    await fs.writeFile(target, renewCardDocumentId(await fs.readFile(target)))
+  }
+  return target
 }

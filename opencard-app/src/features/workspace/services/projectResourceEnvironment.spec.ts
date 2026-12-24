@@ -1,5 +1,5 @@
 import type { FileSystemService } from './fileSystemService'
-import { createSimpleContainerBlock, createCardFace, createImageBlock, type CardDocument } from '../../../entities/card/model'
+import { createSimpleContainerBlock, createCustomBlock, createCardFace, createImageBlock, type CardDocument } from '../../../entities/card/model'
 import { computed } from 'vue'
 import { prepareCardRender } from '../../card-rendering/renderPipeline'
 import { describe, expect, it, vi } from 'vitest'
@@ -303,18 +303,36 @@ describe('resource environment lifecycle', () => {
     } finally { await environment.dispose() }
   })
 
-  it('drops registered templates when their parent directory is deleted', async () => {
-    const source = '.opencard/blocks/cards/frame.ocblock'
+  it('reads custom blocks on first use together with every block nested in them, and forgets deleted ones', async () => {
+    const block = (id: string, nested?: string) => JSON.stringify({ type: 'ocblock', block: createSimpleContainerBlock({
+      id,
+      children: nested ? [{ block: createCustomBlock({ source: nested }), location: { id: `${id}-location`, type: 'simple-container-location', anchor: 'lt' } }] : [],
+    }) })
     const files = new Map([
-      ['/one/.opencard/blocks/blocks.json', JSON.stringify({ collections: [{ key: 'cards', name: 'Cards', blocks: [{ key: 'frame', source }] }] })],
-      [`/one/${source}`, JSON.stringify({ type: 'ocblock', block: createSimpleContainerBlock({ id: 'frame' }) })],
+      ['/one/blocks/a.ocblock', block('a', 'blocks/b.ocblock')],
+      ['/one/blocks/b.ocblock', block('b', 'blocks/c.ocblock')],
+      // A cycle must not keep the wait below going.
+      ['/one/blocks/c.ocblock', block('c', 'blocks/a.ocblock')],
     ])
     const environment = await createResourceEnvironment('/one', { watch: false, snapshotsRoot: SNAPSHOTS_ROOT, fs: memoryFileSystem(files) as unknown as FileSystemService })
+    const available = (name: string) => Boolean(environment.renderEnvironment.value.customBlockCatalog!.resolve(`blocks/${name}.ocblock`, environment.state.value.namespace))
     try {
-      expect(environment.state.value.customBlockSources?.has(source)).toBe(true)
-      files.delete(`/one/${source}`)
-      await environment.refresh(['/one/.opencard/blocks/cards'])
-      expect(environment.state.value.customBlockSources?.has(source)).toBe(false)
+      expect(available('a')).toBe(false)
+      await environment.state.value.waitForResources!()
+      expect(['a', 'b', 'c'].map(available)).toEqual([true, true, true])
+
+      const text = files.get('/one/blocks/b.ocblock')!
+      files.delete('/one/blocks/b.ocblock')
+      await environment.refresh(['/one/blocks'])
+      available('b')
+      await environment.state.value.waitForResources!()
+      expect(available('b')).toBe(false)
+
+      files.set('/one/blocks/b.ocblock', text)
+      await environment.refresh(['/one/blocks/b.ocblock'])
+      available('b')
+      await environment.state.value.waitForResources!()
+      expect(available('b')).toBe(true)
     } finally { await environment.dispose() }
   })
 

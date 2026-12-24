@@ -494,10 +494,7 @@ function dynamicRenderContract(
         }
       : {}),
     ...(definition.fieldType === 'customBlockSource'
-      ? {
-          extensions: ['ocblock'] as const,
-          acceptsReferences: ['block'] as const,
-        }
+      ? { extensions: ['ocblock'] as const }
       : {}),
     ...(allowedValues ? { options: allowedValues } : {}),
   }

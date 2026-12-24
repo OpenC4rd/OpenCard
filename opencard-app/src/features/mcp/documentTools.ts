@@ -1,6 +1,6 @@
 /** 卡牌文档：读、改、检查、画出来。 */
 import type { CardDocument, CardFaceKey, CardInstanceRecord } from '../../entities/card/model'
-import { parseCardDocument, stringifyCardDocument } from '../../entities/card/storage'
+import { parseCardDocument, renewCardDocumentId, stringifyCardDocument } from '../../entities/card/storage'
 import { normalizePath } from '../../shared/model/filePath'
 import { isRecord } from '../../shared/model/record'
 import { taskScheduler } from '../../utils/taskScheduler'
@@ -9,6 +9,7 @@ import { resolveCustomBlockPublicFields } from '../card-rendering/customBlockRun
 import { renderFaceToPng } from '../card-rendering/export/renderFaceToPng'
 import { createCanvasAssetStore } from '../card-rendering/painter/canvasAssetStore'
 import { prepareCardRender, type CardRenderEnvironment, type PreparedCardRender } from '../card-rendering/renderPipeline'
+import { validateTextFit } from '../card-rendering/validateTextFit'
 import { resolveProjectDictionary } from '../workspace/model/projectDictionary'
 import { fileSystemService } from '../workspace/services/fileSystemService'
 import { composeExportPage } from '../exporting/composeExportPage'
@@ -152,7 +153,10 @@ async function prepareCards(
 }
 
 function summarizeRenders(prepared: Awaited<ReturnType<typeof prepareCards>>): IssueSummary[] {
-  return summarizeIssues(prepared.map(({ card, render }) => ({ card, issues: render.issues })))
+  return summarizeIssues(prepared.map(({ card, render }) => ({
+    card,
+    issues: [...render.issues, ...validateTextFit(render.document, card === BLUEPRINT ? null : card, render.resources)],
+  })))
 }
 
 async function checkDocument(host: McpHost, path: string, document: CardDocument, language?: string): Promise<IssueSummary[]> {
@@ -207,7 +211,7 @@ export function createDocumentTools(host: McpHost): McpTool[] {
         const source = from === undefined ? undefined : documentPath(host, from)
         const content = source === undefined
           ? createDefaultOpenCardContent(path.split('/').pop()!)
-          : await readProjectText(host, source)
+          : renewCardDocumentId(await readProjectText(host, source))
         const { document } = applyCardOperations(parseDocument(source ?? path, content), [
           { op: 'set_document', fields: { ...(name ? { name } : {}), ...(width ? { width } : {}), ...(height ? { height } : {}) } },
         ])
@@ -243,8 +247,8 @@ export function createDocumentTools(host: McpHost): McpTool[] {
       readOnly: true,
       description:
         'List rendering problems of the blueprint and every card: broken bindings, missing dictionary keys, missing files, ' +
-        'invalid values. ' +
-        'Icons and images inside rich text, and text that does not fit or collides with other blocks, are not checked; render to see them.',
+        'invalid values, text that does not fit its text block. ' +
+        'Icons and images inside rich text, and text that collides with other blocks, are not checked; render to see them.',
       properties: { path: pathSchema, language: languageSchema },
       required: ['path'],
       run: async ({ path: input, language }) => {

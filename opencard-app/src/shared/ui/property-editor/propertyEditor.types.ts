@@ -96,37 +96,13 @@ export type PropertyIconScope = {
   series: readonly PropertyIconSeriesGroup[]
 }
 
-export type PropertyCustomBlockEntry = {
-  key: string
-  name: string
-  collectionKey: string
-  blockKey: string
-  /** 写入字段的完整引用（如 `block:<collection>/<block>` 或 `<coord>#block:<collection>/<block>`）。 */
-  value: string
-  source?: string
-}
-
-export type PropertyCustomBlockCollectionGroup = {
-  key: string
-  name: string
-  entries: readonly PropertyCustomBlockEntry[]
-}
-
-export type PropertyCustomBlockScope = {
-  key: string
-  label: string
-  packageKey: string | null
-  collections: readonly PropertyCustomBlockCollectionGroup[]
-}
-
 export type PropertyFieldCapabilities = {
   files?: readonly FilePathScope[]
   fonts?: readonly PropertyFontScope[]
   icons?: readonly PropertyIconScope[]
-  customBlocks?: readonly PropertyCustomBlockScope[]
   resolveImagePreview?: (reference: string) => string | null
   /** 选择器里的「管理…」入口：缺省则不显示。跳到对应的项目注册文件。 */
-  manage?: Partial<Record<'fonts' | 'icons' | 'customBlocks', () => void>>
+  manage?: Partial<Record<'fonts' | 'icons', () => void>>
 }
 
 type PropertyFieldConstraintMap = {

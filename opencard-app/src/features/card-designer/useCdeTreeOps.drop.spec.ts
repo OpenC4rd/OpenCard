@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { createBlock, createCardFace, type CardBlock, type CardDocument } from '../../entities/card/model'
 import { buildParentLookup } from '../../entities/card/tree'
@@ -18,7 +18,7 @@ function setup() {
   const revision = ref(0)
   const state = useCdeTreeOps({
     activeFace: shallowRef(face), documentRevision: revision, parentLookup: shallowRef(buildParentLookup({ faces: { front: face } } as unknown as CardDocument)),
-    selectedBlockKeys: ref([]), getDefaultBlockName: type => type,
+    selectedBlockKeys: ref([]), canvasHiding: { hiddenBlockIds: computed(() => new Set<string>()), setBlockHidden: vi.fn() }, getDefaultBlockName: type => type,
     translate: (key, parameters) => `${key.split('.').pop()}:${parameters?.name ?? ''}`,
     refreshDocumentState: () => { revision.value += 1 }, markDocumentChanged,
   })

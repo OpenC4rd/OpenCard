@@ -57,8 +57,8 @@ export const APP_ERROR_CATALOG = {
   },
   'OC-E2009': {
     area: '工作区与文件',
-    meaning: { 'zh-CN': '无法把外部文件复制到项目', 'en-US': 'Could not copy the external files into the project' },
-    solution: '确认外部文件仍存在、目标文件夹可写且磁盘空间充足，然后重新拖入。',
+    meaning: { 'zh-CN': '无法复制文件到项目', 'en-US': 'Could not copy the files into the project' },
+    solution: '确认来源文件仍存在、目标文件夹可写且磁盘空间充足，然后重试。',
   },
   'OC-E3001': {
     area: '项目与资源',

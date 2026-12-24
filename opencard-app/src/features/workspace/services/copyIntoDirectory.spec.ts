@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { copyEntriesIntoDirectory, findAvailableName, isValidEntryName } from './copyIntoDirectory'
+import { copyEntriesIntoDirectory, duplicateEntry, findAvailableName, isValidEntryName } from './copyIntoDirectory'
 
 function createFs(existing: string[], directories: Record<string, { name: string, isDirectory?: boolean, isSymlink?: boolean }[]> = {}) {
   const taken = new Set(existing)
@@ -43,6 +43,29 @@ describe('copyEntriesIntoDirectory', () => {
     const result = await copyEntriesIntoDirectory(fs, ['D:/Out/a.png', 'D:/Out/b.png'], 'D:/P', onError)
     expect(result).toEqual({ added: ['D:/P/b.png'], skipped: 0, failed: 1 })
     expect(onError).toHaveBeenCalledWith('D:/Out/a.png', expect.any(Error))
+  })
+})
+
+describe('duplicateEntry', () => {
+  it('copies next to the original, and gives a card document its own id', async () => {
+    const files: Record<string, string> = {
+      'D:/P/deck.ocdocument': JSON.stringify({ id: 'old', name: 'Deck', instances: [{ id: 'ace', name: 'Ace', data: {} }] }),
+      'D:/P/notes.txt': 'old',
+    }
+    const fs = {
+      ...createFs(Object.keys(files)),
+      copyFile: async (from: string, to: string) => { files[to] = files[from]! },
+      readFile: async (path: string) => files[path]!,
+      writeFile: async (path: string, content: string) => { files[path] = content },
+    } as unknown as Parameters<typeof duplicateEntry>[0]
+
+    expect(await duplicateEntry(fs, 'D:/P/notes.txt')).toBe('D:/P/notes (2).txt')
+    expect(files['D:/P/notes (2).txt']).toBe('old')
+    expect(await duplicateEntry(fs, 'D:/P/deck.ocdocument')).toBe('D:/P/deck (2).ocdocument')
+    const copy = JSON.parse(files['D:/P/deck (2).ocdocument']!)
+    expect(copy).toMatchObject({ name: 'Deck', instances: [{ id: 'ace' }] })
+    expect(copy.id).not.toBe('old')
+    expect(files['D:/P/deck.ocdocument']).toContain('"old"')
   })
 })
 

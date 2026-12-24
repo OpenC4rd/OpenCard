@@ -16,3 +16,12 @@ export function parseStoredCardBlock(value: unknown): CardBlock | null {
 export function stringifyCardDocument(document: CardDocument): string {
   return JSON.stringify(document, null, 2)
 }
+
+/** 复制出来的是另一份文档，id 要换新的；读不懂的内容原样返回。 */
+export function renewCardDocumentId(content: string): string {
+  try {
+    return stringifyCardDocument({ ...parseCardDocument(JSON.parse(content)), id: `card-document-${crypto.randomUUID()}` })
+  } catch {
+    return content
+  }
+}

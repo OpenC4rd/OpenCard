@@ -14,7 +14,9 @@ use tauri::{AppHandle, Emitter};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::resource_package::{hash_entry_preamble, normalize_archive_path, CONTENT_HASH_TAG, MAX_PATH_BYTES};
+use crate::resource_package::{
+    hash_entry_preamble, normalize_archive_path, CONTENT_HASH_TAG, MAX_PATH_BYTES,
+};
 
 const MANIFEST_PATH: &str = ".opencard/manifest.json";
 const FINGERPRINT_PATH: &str = ".opencard/fingerprint.txt";
@@ -54,14 +56,6 @@ pub struct ResourcePackageBuildPublicIconSeries {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ResourcePackageBuildPublicBlockCollection {
-    pub key: String,
-    pub title: String,
-    pub count: u64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ResourcePackageBuildRequest {
     pub output_path: String,
     /// 身份：作者与包名都是小写 slug，版本是精确 semver。它由打包界面填，
@@ -82,8 +76,6 @@ pub struct ResourcePackageBuildRequest {
     pub public_fonts: Vec<ResourcePackageBuildPublicFont>,
     #[serde(default)]
     pub public_icon_series: Vec<ResourcePackageBuildPublicIconSeries>,
-    #[serde(default)]
-    pub public_block_collections: Vec<ResourcePackageBuildPublicBlockCollection>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -102,8 +94,16 @@ struct BuildProgress {
 
 /// 写包时的条目表：文本（注册表、词典）与资源文件混排，按包内路径排序后顺序写入。
 enum PlannedEntry {
-    Text { archive_path: String, bytes: Vec<u8> },
-    File { archive_path: String, source_path: String, size: u64, stored: bool },
+    Text {
+        archive_path: String,
+        bytes: Vec<u8>,
+    },
+    File {
+        archive_path: String,
+        source_path: String,
+        size: u64,
+        stored: bool,
+    },
 }
 
 impl PlannedEntry {
@@ -142,15 +142,13 @@ fn build_manifest(request: &ResourcePackageBuildRequest) -> serde_json::Value {
                 .iter()
                 .map(|series| serde_json::json!({ "key": series.key, "title": series.title, "count": series.count }))
                 .collect::<Vec<_>>(),
-            "blockCollections": request.public_block_collections
-                .iter()
-                .map(|collection| serde_json::json!({ "key": collection.key, "title": collection.title, "count": collection.count }))
-                .collect::<Vec<_>>(),
         },
     });
     if let Some(cover) = &request.cover {
         manifest["cover"] = serde_json::json!(cover);
     }
+    // 清单参与指纹：键按名字排好，内容一样写出来的字节就一样，不随代码里写的先后变
+    manifest.sort_all_objects();
     manifest
 }
 
@@ -163,7 +161,8 @@ pub async fn build_resource_package(
     let output_path = request.output_path.clone();
     let output = Path::new(&output_path);
     if let Some(parent) = output.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| format!("Cannot create package folder: {error}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("Cannot create package folder: {error}"))?;
     }
 
     // 所有条目合成一张表并按包内路径全局排序：读的那侧也是按包内路径排序后算哈希的，
@@ -171,7 +170,8 @@ pub async fn build_resource_package(
     // 清单可以先构造出来，作为这张表里的一员参与排序与哈希；指纹纸条不在这张表里 ——
     // 它的内容取决于表里所有条目，所以只能等它们都写完再算。
     let manifest_text = build_manifest(&request).to_string();
-    let mut entries: Vec<PlannedEntry> = Vec::with_capacity(request.files.len() + request.texts.len() + 1);
+    let mut entries: Vec<PlannedEntry> =
+        Vec::with_capacity(request.files.len() + request.texts.len() + 1);
     entries.push(PlannedEntry::Text {
         archive_path: MANIFEST_PATH.to_string(),
         bytes: manifest_text.into_bytes(),
@@ -197,8 +197,14 @@ pub async fn build_resource_package(
     entries.sort_by(|left, right| left.archive_path().cmp(right.archive_path()));
     // 重复路径会让归档自相矛盾。清单现在也是这张表里的一员，所以这里必须挡住。
     for pair in entries.windows(2) {
-        if pair[0].archive_path().eq_ignore_ascii_case(pair[1].archive_path()) {
-            return Err(format!("Duplicate package path: {}", pair[0].archive_path()));
+        if pair[0]
+            .archive_path()
+            .eq_ignore_ascii_case(pair[1].archive_path())
+        {
+            return Err(format!(
+                "Duplicate package path: {}",
+                pair[0].archive_path()
+            ));
         }
     }
 
@@ -206,7 +212,8 @@ pub async fn build_resource_package(
     let mut digest = Sha256::new();
     digest.update(CONTENT_HASH_TAG);
     {
-        let file = File::create(&part_path).map_err(|error| format!("Cannot create package: {error}"))?;
+        let file =
+            File::create(&part_path).map_err(|error| format!("Cannot create package: {error}"))?;
         let mut writer = ZipWriter::new(file);
         let mut buffer = vec![0_u8; 64 * 1024];
         let total = entries.len();
@@ -232,7 +239,9 @@ pub async fn build_resource_package(
             hash_entry_preamble(digest, path, size);
             let mut written = 0_u64;
             loop {
-                let count = read.read(&mut buffer).map_err(|error| format!("Cannot read source file: {error}"))?;
+                let count = read
+                    .read(&mut buffer)
+                    .map_err(|error| format!("Cannot read source file: {error}"))?;
                 if count == 0 {
                     break;
                 }
@@ -251,14 +260,36 @@ pub async fn build_resource_package(
 
         for entry in &entries {
             match entry {
-                PlannedEntry::Text { archive_path, bytes } => {
+                PlannedEntry::Text {
+                    archive_path,
+                    bytes,
+                } => {
                     let mut cursor: &[u8] = bytes;
-                    write_entry(&mut writer, &mut digest, archive_path, bytes.len() as u64, &mut cursor, true)?;
+                    write_entry(
+                        &mut writer,
+                        &mut digest,
+                        archive_path,
+                        bytes.len() as u64,
+                        &mut cursor,
+                        true,
+                    )?;
                 }
-                PlannedEntry::File { archive_path, source_path, size, stored } => {
+                PlannedEntry::File {
+                    archive_path,
+                    source_path,
+                    size,
+                    stored,
+                } => {
                     let mut source = File::open(source_path)
                         .map_err(|error| format!("Cannot read {archive_path}: {error}"))?;
-                    write_entry(&mut writer, &mut digest, archive_path, *size, &mut source, !*stored)?;
+                    write_entry(
+                        &mut writer,
+                        &mut digest,
+                        archive_path,
+                        *size,
+                        &mut source,
+                        !*stored,
+                    )?;
                 }
             }
             done += 1;
@@ -270,13 +301,20 @@ pub async fn build_resource_package(
         let fingerprint = format!("{:x}", digest.finalize());
         let note = format!("{fingerprint}\n");
         writer
-            .start_file(FINGERPRINT_PATH, SimpleFileOptions::default().compression_method(CompressionMethod::Stored))
+            .start_file(
+                FINGERPRINT_PATH,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )
             .map_err(zip_error)?;
         writer.write_all(note.as_bytes()).map_err(zip_error)?;
 
         writer.finish().map_err(zip_error)?;
 
-        std::fs::rename(&part_path, output).map_err(|error| format!("Cannot finish package: {error}"))?;
-        Ok(ResourcePackageBuildResult { output_path, fingerprint })
+        std::fs::rename(&part_path, output)
+            .map_err(|error| format!("Cannot finish package: {error}"))?;
+        Ok(ResourcePackageBuildResult {
+            output_path,
+            fingerprint,
+        })
     }
 }

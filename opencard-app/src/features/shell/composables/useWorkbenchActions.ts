@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyAppError, notifySuccess, notifyWarning } from '../../notifications/titlebarNotices'
 import type {
@@ -18,7 +19,7 @@ import {
   OPENED_EDITOR_CLOSE_ACTION_KEY, PROJECT_PACKAGE_ADD_ACTION_KEY,
   PROJECT_ENTRY_RENAME_ACTION_KEY, PROJECT_ENTRY_CONFIRM_DELETE_ACTION_KEY,
   PROJECT_ENTRY_REVEAL_ACTION_KEY, PROJECT_ENTRY_COPY_RELATIVE_PATH_ACTION_KEY,
-  PROJECT_ENTRY_COPY_ABSOLUTE_PATH_ACTION_KEY,
+  PROJECT_ENTRY_COPY_ABSOLUTE_PATH_ACTION_KEY, PROJECT_ENTRY_DUPLICATE_ACTION_KEY,
 } from './useWorkbenchFileTree'
 import type { useWorkbenchFileTree } from './useWorkbenchFileTree'
 import type { useProjectStore } from '../../workspace/store/projectStore'
@@ -29,7 +30,7 @@ export function useWorkbenchActions(options: {
   tree: Pick<ReturnType<typeof useWorkbenchFileTree>, 'handleOpenedEditorsSelect' | 'handleProjectManagementSelect'
     | 'handleFileTreeSelect' | 'selectedProjectEntryKeys' | 'setProjectManagementEntryExpanded' | 'findProjectEntryByKey' | 'setProjectEntryExpanded'>
   project: Pick<ReturnType<typeof useProjectStore>, 'setDirectoryExpanded' | 'readDirectoryEntries' | 'indexedEntries' | 'directoryStates'
-    | 'renameEntry' | 'planEntryDrop' | 'moveEntryTo' | 'copyExternalEntriesIntoProject'
+    | 'renameEntry' | 'planEntryDrop' | 'moveEntryTo' | 'copyExternalEntriesIntoProject' | 'duplicateProjectEntry'
     | 'revealEntryInFileManager' | 'getRelativeProjectPath'>
   close: {
     requestSessionClose: (ids: readonly string[]) => Promise<unknown>
@@ -169,18 +170,31 @@ export function useWorkbenchActions(options: {
     if (result.failed > 0) notifyWarning(t('app.notifications.externalDropFailed', { count: result.failed }))
     if (result.copied === 0 && result.failed === 0) notifyWarning(t('app.notifications.externalDropSkipped'))
   }
+  /** 副本留在原处并选中；只有一个时接着改名，和新建文件一样。 */
+  async function duplicateEntries(paths: readonly string[]): Promise<void> {
+    const created: string[] = []
+    for (const path of paths) {
+      try { created.push(await options.project.duplicateProjectEntry(path)) }
+      catch (error) { notifyAppError('OC-E2009', { path, error }, locale.value) }
+    }
+    if (created.length === 0) return
+    options.tree.selectedProjectEntryKeys.value = created
+    await nextTick()
+    if (created.length === 1) await options.beginRename.value?.beginRename(created[0]!)
+  }
   async function handleProjectAction(event: OcNodeActionEvent): Promise<void> {
     const entry = options.tree.findProjectEntryByKey(event.key)
     if (!entry) return
     const selection = options.tree.selectedProjectEntryKeys.value
     const paths = selection.includes(entry.key) ? [...selection] : [entry.key]
+    const roots = paths.filter(path => !paths.some(parent => parent !== path && isSameOrDescendantPath(path, parent)))
+    if (event.actionKey === PROJECT_ENTRY_DUPLICATE_ACTION_KEY) return duplicateEntries(roots)
     if (paths.length === 1) {
       await runProjectEntryAction(event.actionKey, entry.key, options.beginRename)
       return
     }
     if (event.actionKey === PROJECT_ENTRY_RENAME_ACTION_KEY) return
     if (event.actionKey === PROJECT_ENTRY_CONFIRM_DELETE_ACTION_KEY) {
-      const roots = paths.filter(path => !paths.some(parent => parent !== path && isSameOrDescendantPath(path, parent)))
       try {
         await options.close.requestPathChanges(roots, async () => {
           for (const path of roots) await options.close.performPathTrash(path)

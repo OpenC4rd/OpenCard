@@ -8,6 +8,7 @@
 import type { Component } from 'vue'
 import type { EditorCapabilities } from '../editorProtocol'
 import CardDesignEditor from '../../card-designer/CardDesignEditor.vue'
+import CustomBlockPreviewEditor from '../../../components/editors/CustomBlockPreviewEditor.vue'
 import DictionaryEditor from '../../../components/editors/DictionaryEditor.vue'
 import GitignoreEditor from '../../../components/editors/GitignoreEditor.vue'
 import FontPreviewEditor from '../../../components/editors/FontPreviewEditor.vue'
@@ -18,7 +19,6 @@ import PdfPreviewEditor from '../../../components/editors/PdfPreviewEditor.vue'
 import PackageManagerEditor from '../../../components/editors/PackageManagerEditor.vue'
 import PackageManifestEditor from '../../../components/editors/PackageManifestEditor.vue'
 import ProjectConfigEditor from '../../../components/editors/ProjectConfigEditor.vue'
-import ProjectCustomBlockRegistryFileEditor from '../../../components/editors/ProjectCustomBlockRegistryFileEditor.vue'
 import ProjectFontRegistryFileEditor from '../../../components/editors/ProjectFontRegistryFileEditor.vue'
 import ProjectIconRegistryFileEditor from '../../../components/editors/ProjectIconRegistryFileEditor.vue'
 import UnsupportedFileEditor from '../../../components/editors/UnsupportedFileEditor.vue'
@@ -42,7 +42,7 @@ const editors: Record<string, IEditor> = {
   'project-config': { id: 'project-config', history: 'structured', name: 'Project Configuration', component: ProjectConfigEditor, hasPreview: false },
   'font-registry': { id: 'font-registry', history: 'structured', immediateSave: true, name: 'Project Font Set', component: ProjectFontRegistryFileEditor, hasPreview: false },
   'icon-registry': { id: 'icon-registry', history: 'structured', immediateSave: true, name: 'Project Icon Registry', component: ProjectIconRegistryFileEditor, hasPreview: false },
-  'custom-block-registry': { id: 'custom-block-registry', history: 'structured', immediateSave: true, name: 'Project Custom Block Registry', component: ProjectCustomBlockRegistryFileEditor, hasPreview: false },
+  'custom-block-preview': { id: 'custom-block-preview', content: 'none', name: 'Custom Block Preview', component: CustomBlockPreviewEditor, hasPreview: false },
   'package-manifest': { id: 'package-manifest', content: 'none', name: 'Package Manifest', component: PackageManifestEditor, hasPreview: false },
   'package-manager': { id: 'package-manager', content: 'none', name: 'Package Manager', component: PackageManagerEditor, hasPreview: false },
   'font-preview': { id: 'font-preview', content: 'none', name: 'Font Preview', component: FontPreviewEditor, hasPreview: false },

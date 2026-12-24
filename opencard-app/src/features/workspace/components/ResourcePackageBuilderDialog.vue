@@ -129,7 +129,6 @@ const version = ref('1.0.0')
 const selectedFamilyKeys = ref<Set<string>>(new Set())
 const selectedCompositionKeys = ref<Set<string>>(new Set())
 const selectedIconSeriesKeys = ref<Set<string>>(new Set())
-const selectedCustomBlockKeys = ref<Set<string>>(new Set())
 const busy = ref(false)
 const errorText = ref('')
 const projectCover = ref<ProjectCover | null>(null)
@@ -152,7 +151,6 @@ type PackageBuildRequest = {
   familyKeys: readonly string[]
   compositionKeys: readonly string[]
   iconSeriesKeys: readonly string[]
-  customBlockKeys: readonly string[]
   otherPaths: readonly string[]
 }
 
@@ -210,7 +208,6 @@ const packageCoordinate = computed(() => {
 })
 const selectedCount = computed(() => selectedFamilyKeys.value.size
   + selectedCompositionKeys.value.size + selectedIconSeriesKeys.value.size
-  + selectedCustomBlockKeys.value.size
   + selectedOtherPaths.value.size)
 const canBuild = computed(() => Boolean(packageCoordinate.value && selectedCount.value > 0))
 
@@ -219,7 +216,6 @@ const contentSummary = computed<readonly { label: string, value: string }[]>(() 
   { label: t('resourcePackage.projectFonts'), count: selectedFamilyKeys.value.size },
   { label: t('resourcePackage.fontCompositions'), count: selectedCompositionKeys.value.size },
   { label: t('resourcePackage.icons'), count: selectedIconSeriesKeys.value.size },
-  { label: t('resourcePackage.customBlocks'), count: selectedCustomBlockKeys.value.size },
   { label: t('resourcePackage.otherFiles'), count: selectedOtherPaths.value.size },
 ].filter(row => row.count > 0).map(row => ({ label: row.label, value: String(row.count) })))
 
@@ -290,23 +286,6 @@ const treeData = computed<OcNodeCollection>(() => {
       return key
     }))
   }
-  const customBlockCollections = projectStore.projectResourceEnvironment.value.customBlockDocument?.collections ?? []
-  {
-    const categoryKey = 'category:custom-blocks'
-    rootKeys.push(categoryKey)
-    items.set(categoryKey, { label: t('resourcePackage.customBlocks'), visual: { type: 'icon', icon: 'mdiToyBrickOutline', iconTone: 'file-config' } })
-    children.set(categoryKey, customBlockCollections.map(collection => {
-      const collectionKey = collection.key
-      const key = `custom-block-collection:${collectionKey}`
-      const selected = selectedCustomBlockKeys.value.has(collectionKey)
-      items.set(key, {
-        label: collection.name, tail: [t('resourcePackage.blockCount', { count: collection.blocks.length }), ...toggleSelection(selected)],
-        visual: { type: 'icon', icon: 'mdiToyBrickOutline', iconTone: selected ? 'active' : 'muted' },
-        contextActions: toggleSelection(selected),
-      })
-      return key
-    }))
-  }
   {
     const categoryKey = 'category:other-files'
     rootKeys.push(categoryKey)
@@ -358,16 +337,12 @@ watch(() => props.open, open => {
     projectStore.projectIconSeries.value.map(series => series.key),
     cached?.iconSeriesKeys,
   )
-  selectedCustomBlockKeys.value = restoreSelection(
-    (projectStore.projectResourceEnvironment.value.customBlockDocument?.collections ?? []).map(collection => collection.key),
-    cached?.customBlockKeys,
-  )
   selectedOtherPaths.value = restoreSelection(
     otherCandidates.value.map(candidate => candidate.detail ?? candidate.label),
     cached?.otherPaths ?? cached?.imagePaths,
   )
   expandedKeySet.value = new Set([
-    'category:fonts', 'font-group:families', 'font-group:compositions', 'category:icons', 'category:custom-blocks', 'category:other-files',
+    'category:fonts', 'font-group:families', 'font-group:compositions', 'category:icons', 'category:other-files',
     ...otherCandidates.value.flatMap(candidate => {
       const segments = (candidate.detail ?? candidate.label).split('/')
       return segments.slice(0, -1).map((_, index) => `folder:other-files:${segments.slice(0, index + 1).join('/')}`)
@@ -427,14 +402,6 @@ function handleTreeAction(event: OcNodeActionEvent): void {
     selectedIconSeriesKeys.value = nextSeries
     return
   }
-  if (event.key.startsWith('custom-block-collection:')) {
-    const blockKey = event.key.slice('custom-block-collection:'.length)
-    const nextBlocks = new Set(selectedCustomBlockKeys.value)
-    if (selected) nextBlocks.add(blockKey)
-    else nextBlocks.delete(blockKey)
-    selectedCustomBlockKeys.value = nextBlocks
-    return
-  }
   if (event.key.startsWith('file:')) {
     const path = event.key.slice('file:'.length)
     const next = new Set(selectedOtherPaths.value)
@@ -471,7 +438,6 @@ async function build(): Promise<void> {
       familyKeys: [...selectedFamilyKeys.value],
       compositionKeys: [...selectedCompositionKeys.value],
       iconSeriesKeys: [...selectedIconSeriesKeys.value],
-      customBlockKeys: [...selectedCustomBlockKeys.value],
       otherPaths: [...selectedOtherPaths.value],
     }
   } catch (cause) {
@@ -520,7 +486,6 @@ async function runPackageBuild(request: PackageBuildRequest): Promise<void> {
         compositionKeys: request.compositionKeys,
       },
       iconSelection: { seriesKeys: request.iconSeriesKeys },
-      blockSelection: { keys: request.customBlockKeys },
       otherSelection: { paths: request.otherPaths },
       outputPath: request.outputPath,
     })
@@ -543,7 +508,6 @@ function rememberBuildInputs(): void {
     fontFamilyKeys: [...selectedFamilyKeys.value],
     fontCompositionKeys: [...selectedCompositionKeys.value],
     iconSeriesKeys: [...selectedIconSeriesKeys.value],
-    customBlockKeys: [...selectedCustomBlockKeys.value],
     otherPaths: [...selectedOtherPaths.value],
     imagePaths: [],
   }

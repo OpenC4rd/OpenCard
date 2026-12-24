@@ -30,6 +30,8 @@ export function planProjectAdaptation(
   scripts: readonly ProjectAdaptationScript[] = PROJECT_ADAPTATION_SCRIPTS,
   appVersion: string = APP_VERSION,
 ): ProjectAdaptationPlan {
+  // 还没发布的结构不催用户适配：跑完记下的仍是现在的版本，会每次打开都再问一遍。
+  scripts = scripts.filter(script => comparePackageVersions(script.version, appVersion) <= 0)
   const from = normalizePackageVersion(recorded)
   if (!from) return { status: 'unknown', reason: 'missing', scripts }
   if (comparePackageVersions(from, appVersion) > 0) return { status: 'unknown', reason: 'newer', from, scripts }

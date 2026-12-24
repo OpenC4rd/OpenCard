@@ -8,12 +8,13 @@ export const PROJECT_FONT_REGISTRY_FILE_NAME = `${PROJECT_INTERNAL_DIRECTORY_NAM
  */
 export const PROJECT_ICON_REGISTRY_PATH = `${PROJECT_INTERNAL_DIRECTORY_NAME}/icons`
 export const PROJECT_ICON_SET_FILE_NAME = 'icon-set.json'
-export const PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME = `${PROJECT_INTERNAL_DIRECTORY_NAME}/blocks/blocks.json`
 export const PROJECT_DICTIONARY_FILE_NAME = `${PROJECT_INTERNAL_DIRECTORY_NAME}/locale.json`
+
+/** 导出自定义块时默认存到项目下的这个文件夹；块按路径引用，放哪都能用。 */
+export const DEFAULT_CUSTOM_BLOCK_DIRECTORY = 'blocks'
 
 export const PROJECT_FONT_DIRECTORY = 'fonts'
 export const PROJECT_ICON_DIRECTORY = 'icons'
-export const PROJECT_CUSTOM_BLOCK_DIRECTORY = 'blocks'
 /** 一条导出配置一个文件，协作时互不冲突。 */
 export const PROJECT_EXPORT_DIRECTORY = 'exports'
 /** 这个项目装了哪些包，就是看这个目录里有哪几个 `.ocpack` —— 没有清单文件。 */
@@ -22,7 +23,6 @@ export const PROJECT_PACKAGE_DIRECTORY = 'packages'
 export const PROJECT_INTERNAL_FILE_DEFAULTS = Object.freeze({
   [PROJECT_PROFILE_FILE_NAME]: '{}\n',
   [PROJECT_FONT_REGISTRY_FILE_NAME]: '{}\n',
-  [PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME]: '{}\n',
   [PROJECT_DICTIONARY_FILE_NAME]: '{}\n',
 })
 
@@ -64,7 +64,6 @@ export function isProjectInternalRelativePath(path: string): boolean {
 const PROJECT_INDEX_SKIPPED_DIRECTORIES = Object.freeze([
   `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_FONT_DIRECTORY}`,
   `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_ICON_DIRECTORY}`,
-  `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_CUSTOM_BLOCK_DIRECTORY}`,
   '.git',
 ])
 

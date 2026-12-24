@@ -122,6 +122,30 @@ describe('CardDesignEditor issue navigation', () => {
     expect(structureTree.props('expandedKeys')).not.toContain('container-1')
   })
 
+  it('hides a block on the canvas only, leaving the document and the preview alone', async () => {
+    const wrapper = mountCde({
+      stubs: {
+        OcTree: cdeStub('OcTree', { props: { role: String, data: Object }, emits: ['action'] }),
+        CardViewport: cdeStub('CardViewport', { props: { face: Object } }),
+        CardFaceRenderer: cdeStub('CardFaceRenderer', { props: { face: Object } }),
+      },
+    })
+    const { structureTree } = editorTrees(wrapper)
+    const hiddenOnCanvas = () => [...wrapper.findComponent({ name: 'CardViewport' }).props('face').hiddenBlockIds ?? []]
+    const contentBefore = getTestSession(wrapper).state.draftContent
+
+    structureTree.vm.$emit('action', { key: 'container-1', actionKey: 'hide-block', source: 'tail' })
+    await nextTick()
+    expect(hiddenOnCanvas()).toEqual(['container-1'])
+    expect(wrapper.findComponent({ name: 'CardFaceRenderer' }).props('face').hiddenBlockIds).toBeUndefined()
+    expect(structureTree.props('data').items.get('container-1').tail[0].key).toBe('show-block')
+    expect(getTestSession(wrapper).state.draftContent).toBe(contentBefore)
+
+    structureTree.vm.$emit('action', { key: 'container-1', actionKey: 'show-block', source: 'tail' })
+    await nextTick()
+    expect(hiddenOnCanvas()).toEqual([])
+  })
+
   it('collapses a multiple structure selection to no single viewport block', async () => {
     const wrapper = mountCde({
       stubs: {

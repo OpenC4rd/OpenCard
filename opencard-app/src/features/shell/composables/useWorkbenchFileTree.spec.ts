@@ -194,4 +194,29 @@ describe('useWorkbenchFileTree', () => {
     await nextTick()
     expect(tree.selectedProjectEntryKeys.value).toEqual(['D:/project/a.png'])
   })
+
+  it('keeps a new entry selected while another file is being edited', async () => {
+    const indexedEntries = ref([{ name: 'a.png' }])
+    const session = { state: { id: 'a', name: 'a.png', resourceKind: 'workspace', path: 'D:/project/a.png' } } as EditorSession
+    const tree = useWorkbenchFileTree({
+      projectPath: ref('D:/project'),
+      indexedEntries,
+      sessions: ref<EditorSession[]>([session]),
+      formatSessionTitle: item => item.state.name,
+      activeSession: ref(session),
+      translate: key => key,
+      isDirectoryExpanded: () => false,
+      activateSession: () => undefined,
+      openPreviewFile: async () => undefined,
+    })
+    expect(tree.selectedProjectEntryKeys.value).toEqual(['D:/project/a.png'])
+    indexedEntries.value = [{ name: 'a.png' }, { name: 'a (2).png' }]
+    tree.selectedProjectEntryKeys.value = ['D:/project/a (2).png']
+    await nextTick()
+    expect(tree.selectedProjectEntryKeys.value).toEqual(['D:/project/a (2).png'])
+
+    indexedEntries.value = [{ name: 'a.png' }]
+    await nextTick()
+    expect(tree.selectedProjectEntryKeys.value).toEqual(['D:/project/a.png'])
+  })
 })

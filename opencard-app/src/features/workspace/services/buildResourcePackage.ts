@@ -1,15 +1,12 @@
 import {
   type ResourcePackagePublicFont,
   type ResourcePackagePublicIconSeries,
-  type ResourcePackagePublicBlockCollection,
 } from '../model/resourcePackage'
 import {
   parseProjectFontRegistryText,
   serializeProjectFontRegistry,
   type ProjectFont,
-  type ProjectFontRegistryDocument,
 } from '../model/projectFontRegistry'
-import type { ProjectIconRegistryDocument } from '../model/projectIconRegistry'
 import {
   PROJECT_FONT_REGISTRY_FILE_NAME,
   PROJECT_ICON_SET_FILE_NAME,
@@ -24,8 +21,6 @@ import { invoke } from '@tauri-apps/api/core'
 import { resolveFileType } from '../model/fileTypes'
 import { resolveResourcePath, type PackageScopeRoots } from '../model/scopedResourcePath'
 import { serializeProjectIconSetManifest, type ProjectIcon } from '../model/projectIcons'
-import { PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME } from '../model/projectStructure'
-import { parseCustomBlockRegistryText, serializeCustomBlockRegistry, type CustomBlockCollection } from '../model/customBlockRegistry'
 
 type ResourcePackageProjectBuildOptions = {
   fs: Pick<FileSystemService, 'readFile' | 'fileExists' | 'readDirectory'>
@@ -37,17 +32,9 @@ type ResourcePackageProjectBuildOptions = {
   title: string
   /** 项目的包解开在哪 —— 内化时要从那里取文件。 */
   packageRoots?: PackageScopeRoots
-  imageSelection?: {
-    paths: readonly string[]
-  }
-  fontSelection?: {
-    familyKeys: readonly string[]
-    compositionKeys: readonly string[]
-  }
-  iconSelection?: {
-    seriesKeys: readonly string[]
-  }
-  blockSelection?: { keys: readonly string[] }
+  imageSelection?: { paths: readonly string[] }
+  fontSelection?: { familyKeys: readonly string[], compositionKeys: readonly string[] }
+  iconSelection?: { seriesKeys: readonly string[] }
   otherSelection?: { paths: readonly string[] }
   outputPath: string
 }
@@ -71,60 +58,9 @@ function plannedFile(sourcePath: string, archivePath: string): ResourcePackagePl
   return { sourcePath, archivePath, stored: ALREADY_COMPRESSED_EXTENSIONS.has(extension) }
 }
 
-type ResourcePackageFontProjection = {
-  document: ProjectFontRegistryDocument | null
-  files: readonly ResourcePackagePlannedFile[]
-  publicFonts: readonly ResourcePackagePublicFont[]
-}
-
-type ResourcePackageIconProjection = {
-  document: ProjectIconRegistryDocument | null
-  files: readonly ResourcePackagePlannedFile[]
-  publicIconSeries: readonly ResourcePackagePublicIconSeries[]
-}
-
 type ResourcePackageProjectBuildResult = {
   outputPath: string
   fingerprint: string
-}
-
-type ResourcePackageBlockProjection = {
-  document: { collections: readonly CustomBlockCollection[] } | null
-  files: readonly ResourcePackagePlannedFile[]
-  publicBlockCollections: readonly ResourcePackagePublicBlockCollection[]
-}
-
-async function buildBlockProjection(options: ResourcePackageProjectBuildOptions, root: string): Promise<ResourcePackageBlockProjection> {
-  const selected = selectedIdentities(options.blockSelection?.keys ?? [])
-  if (!selected.size) return { document: null, files: [], publicBlockCollections: [] }
-  const registryPath = `${root}/${PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME}`
-  if (!await options.fs.fileExists(registryPath)) throw new Error('Project custom block registry is missing')
-  const source = parseCustomBlockRegistryText(await options.fs.readFile(registryPath))
-  if (!source) throw new Error('Project custom block registry is invalid')
-  const collections = (source.collections ?? []).filter(collection => selected.has(collection.key.toLocaleLowerCase()))
-  if (collections.length !== selected.size) throw new Error('Selected project custom block collection is unavailable')
-  const files = new Map<string, ResourcePackagePlannedFile>()
-  const projected: CustomBlockCollection[] = []
-  for (const collection of collections) {
-    const blocks = []
-    for (const entry of collection.blocks) {
-      const resolved = resolveBundledResource(options, root, entry.source)
-      if (!resolved.ok) throw new Error(`Project custom block path is invalid: ${entry.source}`)
-      if (!await options.fs.fileExists(resolved.value)) throw new Error(`Project custom block file is missing: ${entry.source}`)
-      const archivePath = archivedReferencePath(entry.source)
-      blocks.push({ ...entry, source: archivePath })
-      if (!files.has(archivePath.toLocaleLowerCase())) files.set(archivePath.toLocaleLowerCase(), plannedFile(resolved.value, archivePath))
-    }
-    projected.push({ ...collection, blocks })
-  }
-  return {
-    document: { collections: projected }, files: [...files.values()],
-    publicBlockCollections: projected.map(collection => ({
-      key: collection.key,
-      title: collection.name,
-      count: collection.blocks.length,
-    })),
-  }
 }
 
 export type ResourcePackageBuildRequest = {
@@ -138,7 +74,6 @@ export type ResourcePackageBuildRequest = {
   texts: readonly { archivePath: string, text: string }[]
   publicFonts: readonly ResourcePackagePublicFont[]
   publicIconSeries: readonly ResourcePackagePublicIconSeries[]
-  publicBlockCollections: readonly ResourcePackagePublicBlockCollection[]
 }
 
 /**
@@ -170,51 +105,41 @@ function projectRelativePath(root: string, value: string): string {
   return pathIdentity.startsWith(`${rootIdentity}/`) ? path.slice(rootIdentity.length + 1) : ''
 }
 
-function resolveSelectedImage(root: string, value: string): { absolutePath: string, relativePath: string } {
+const INTERNAL_DIRECTORIES = new Set(['.git', '.opencard'])
+
+function resolveSelectedImage(root: string, value: string): string {
   const path = value.trim().replace(/\\/g, '/')
   const absolute = path.startsWith('/') || /^[a-z]:\//i.test(path)
   const relativePath = absolute ? projectRelativePath(root, path) : path
   const segments = relativePath.split('/')
-  const identity = relativePath.toLocaleLowerCase()
-  if (!relativePath || /^[a-z]:/i.test(relativePath)
+  if (/^[a-z]:/i.test(relativePath)
     || segments.some(segment => !segment || segment === '.' || segment === '..'
     || /[\u0000-\u001f\u007f]/.test(segment))) {
     throw new Error(`Selected image path is outside the project or unsafe: ${value}`)
   }
-  if (identity === '.git' || identity.startsWith('.git/')
-    || identity === '.opencard' || identity.startsWith('.opencard/')) {
+  if (INTERNAL_DIRECTORIES.has(segments[0]!.toLocaleLowerCase())) {
     throw new Error(`Selected image path is managed or internal: ${value}`)
   }
   if (resolveFileType(relativePath, root).id !== 'image') {
     throw new Error(`Selected project file is not an image: ${value}`)
   }
-  return { absolutePath: `${root}/${relativePath}`, relativePath }
+  return relativePath
 }
 
-function selectedImages(root: string, paths: readonly string[]): { absolutePath: string, relativePath: string }[] {
-  const result = new Map<string, { absolutePath: string, relativePath: string }>()
-  for (const path of paths) {
-    const image = resolveSelectedImage(root, path)
-    const identity = image.relativePath.toLocaleLowerCase()
-    if (!result.has(identity)) result.set(identity, image)
+function resolveSelectedFile(value: string): string {
+  const relativePath = value.trim().replace(/\\/g, '/')
+  const segments = relativePath.split('/')
+  if (INTERNAL_DIRECTORIES.has(segments[0]!.toLocaleLowerCase())
+    || segments.some(segment => !segment || segment === '.' || segment === '..')) {
+    throw new Error(`Selected project file is internal or unsafe: ${value}`)
   }
-  return [...result.values()]
+  return relativePath
 }
 
-function selectedOtherFiles(root: string, paths: readonly string[]): { absolutePath: string, relativePath: string }[] {
-  const result = new Map<string, { absolutePath: string, relativePath: string }>()
-  for (const value of paths) {
-    const relativePath = value.trim().replace(/\\/g, '/')
-    const lower = relativePath.toLocaleLowerCase()
-    const segments = relativePath.split('/')
-    if (!relativePath || lower.startsWith('.opencard/') || lower === '.opencard' || lower.startsWith('.git/') || lower === '.git'
-      || segments.some(segment => !segment || segment === '.' || segment === '..')) {
-      throw new Error(`Selected project file is internal or unsafe: ${value}`)
-    }
-    const absolutePath = `${root}/${relativePath}`
-    if (!result.has(lower)) result.set(lower, { absolutePath, relativePath })
-  }
-  return [...result.values()]
+/** 不分大小写去重，留先出现的。 */
+function uniquePaths(paths: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return paths.filter(path => seen.size < seen.add(path.toLocaleLowerCase()).size)
 }
 
 function selectedIdentities(keys: readonly string[]): Set<string> {
@@ -234,28 +159,33 @@ function archivedReferencePath(source: string): string {
   return (hash < 0 ? source : source.slice(hash + 1)).trim()
 }
 
-/** 解析一条资源引用（可能指向项目，也可能指向某个已解开的包）。 */
-function resolveBundledResource(
+/** 把一条资源引用（可能指向项目，也可能指向某个已解开的包）的文件收进清单，返回它在包内的路径。 */
+async function bundleResource(
   options: ResourcePackageProjectBuildOptions,
   root: string,
+  files: Map<string, ResourcePackagePlannedFile>,
   reference: string,
-) {
-  return resolveResourcePath({
-    scopeRootPath: root,
-    projectRootPath: root,
-    reference,
-    packageRoots: options.packageRoots,
+  label: string,
+): Promise<string> {
+  const resolved = resolveResourcePath({
+    scopeRootPath: root, projectRootPath: root, reference, packageRoots: options.packageRoots,
   })
+  if (!resolved.ok) throw new Error(`${label} file path is invalid: ${reference}`)
+  if (!await options.fs.fileExists(resolved.value)) throw new Error(`${label} file is missing: ${reference}`)
+  const entryPath = archivedReferencePath(reference)
+  const identity = entryPath.toLocaleLowerCase()
+  if (!files.has(identity)) files.set(identity, plannedFile(resolved.value, entryPath))
+  return entryPath
 }
 
 async function buildFontProjection(
   options: ResourcePackageProjectBuildOptions,
   root: string,
-): Promise<ResourcePackageFontProjection> {
+) {
   const publicFamilyKeys = selectedIdentities(options.fontSelection?.familyKeys ?? [])
   const selectedCompositionKeys = selectedIdentities(options.fontSelection?.compositionKeys ?? [])
   if (publicFamilyKeys.size === 0 && selectedCompositionKeys.size === 0) {
-    return { document: null, files: [], publicFonts: [] }
+    return null
   }
 
   const registryPath = `${root}/${PROJECT_FONT_REGISTRY_FILE_NAME}`
@@ -295,25 +225,17 @@ async function buildFontProjection(
       const projectedStyles: { upright?: string, italic?: string } = {}
       for (const style of ['upright', 'italic'] as const) {
         const source = styles[style]
-        if (!source) continue
-        const entryPath = archivedReferencePath(source)
-        const resolved = resolveBundledResource(options, root, source)
-        if (!resolved.ok) throw new Error(`Project font file path is invalid: ${source}`)
-        if (!await options.fs.fileExists(resolved.value)) throw new Error(`Project font file is missing: ${source}`)
-        projectedStyles[style] = entryPath
-        const identity = entryPath.toLocaleLowerCase()
-        if (!files.has(identity)) files.set(identity, plannedFile(resolved.value, entryPath))
+        if (source) projectedStyles[style] = await bundleResource(options, root, files, source, 'Project font')
       }
       projectedFiles[weight as keyof ProjectFont['files']] = projectedStyles
     }
     projectedFamilies.push({ ...family, files: projectedFiles })
   }
-  const projectedDocument: ProjectFontRegistryDocument = {
-    ...(projectedFamilies.length ? { families: projectedFamilies } : {}),
-    ...(selectedCompositions.length ? { compositions: selectedCompositions } : {}),
-  }
   return {
-    document: projectedDocument,
+    document: {
+      ...(projectedFamilies.length ? { families: projectedFamilies } : {}),
+      ...(selectedCompositions.length ? { compositions: selectedCompositions } : {}),
+    },
     files: [...files.values()],
     publicFonts: [
       ...publicFamilies.map(family => ({ key: family.key, title: family.name })),
@@ -325,9 +247,9 @@ async function buildFontProjection(
 async function buildIconProjection(
   options: ResourcePackageProjectBuildOptions,
   root: string,
-): Promise<ResourcePackageIconProjection> {
+) {
   const selectedSeriesKeys = selectedIdentities(options.iconSelection?.seriesKeys ?? [])
-  if (selectedSeriesKeys.size === 0) return { document: null, files: [], publicIconSeries: [] }
+  if (selectedSeriesKeys.size === 0) return null
 
   const { document, errors } = await readProjectIconRegistry(options.fs, root)
   if (errors.length > 0) throw new Error(`Project icon registry is invalid: ${errors.join('; ')}`)
@@ -343,27 +265,14 @@ async function buildIconProjection(
   for (const entry of selectedSeries) {
     const icons: ProjectIcon[] = []
     for (const icon of entry.icons) {
-      const entryPath = archivedReferencePath(icon.source)
-      const resolved = resolveBundledResource(options, root, icon.source)
-      if (!resolved.ok) throw new Error(`Project icon path is invalid: ${icon.source}`)
-      if (!await options.fs.fileExists(resolved.value)) {
-        throw new Error(`Project icon file is missing: ${icon.source}`)
-      }
-      icons.push({ ...icon, source: entryPath })
-      const identity = entryPath.toLocaleLowerCase()
-      if (!files.has(identity)) files.set(identity, plannedFile(resolved.value, entryPath))
+      icons.push({ ...icon, source: await bundleResource(options, root, files, icon.source, 'Project icon') })
     }
     projectedSeries.push({ ...entry, icons })
   }
-  const projectedDocument: ProjectIconRegistryDocument = { iconSeries: projectedSeries }
   return {
-    document: projectedDocument,
+    series: projectedSeries,
     files: [...files.values()],
-    publicIconSeries: selectedSeries.map(entry => ({
-      key: entry.key,
-      title: entry.name,
-      count: entry.icons.length,
-    })),
+    publicIconSeries: selectedSeries.map(({ key, name, icons }) => ({ key, title: name, count: icons.length })),
   }
 }
 
@@ -372,63 +281,46 @@ export async function buildResourcePackageFromProject(
 ): Promise<ResourcePackageProjectBuildResult> {
   const root = options.projectRootPath.replace(/\\/g, '/').replace(/[\\/]+$/, '')
   if (!root) throw new Error('Project root path is required')
-  const images = selectedImages(root, options.imageSelection?.paths ?? [])
-  const otherFiles = selectedOtherFiles(root, options.otherSelection?.paths ?? [])
-  const fontProjection = await buildFontProjection(options, root)
-  const iconProjection = await buildIconProjection(options, root)
-  const blockProjection = await buildBlockProjection(options, root)
-  if (images.length === 0 && otherFiles.length === 0 && !fontProjection.document && !iconProjection.document && !blockProjection.document) {
+  const images = uniquePaths((options.imageSelection?.paths ?? []).map(path => resolveSelectedImage(root, path)))
+  const otherFiles = uniquePaths((options.otherSelection?.paths ?? []).map(resolveSelectedFile))
+  const fonts = await buildFontProjection(options, root)
+  const icons = await buildIconProjection(options, root)
+  if (images.length === 0 && otherFiles.length === 0 && !fonts && !icons) {
     throw new Error('Select at least one resource')
   }
-  const files: ResourcePackagePlannedFile[] = [...fontProjection.files, ...iconProjection.files]
-  files.push(...blockProjection.files)
-  for (const image of images) {
-    if (!await options.fs.fileExists(image.absolutePath)) {
-      throw new Error(`Selected project image is missing: ${image.relativePath}`)
+  const files: ResourcePackagePlannedFile[] = [...fonts?.files ?? [], ...icons?.files ?? []]
+  for (const [label, paths] of [['image', images], ['file', otherFiles]] as const) {
+    for (const path of paths) {
+      if (!await options.fs.fileExists(`${root}/${path}`)) throw new Error(`Selected project ${label} is missing: ${path}`)
+      files.push(plannedFile(`${root}/${path}`, path))
     }
-    files.push(plannedFile(image.absolutePath, image.relativePath))
-  }
-  for (const file of otherFiles) {
-    if (!await options.fs.fileExists(file.absolutePath)) throw new Error(`Selected project file is missing: ${file.relativePath}`)
-    files.push(plannedFile(file.absolutePath, file.relativePath))
   }
   const cover = await buildCoverProjection(options, root)
   if (cover && !files.some(file => file.archivePath.toLocaleLowerCase() === cover.toLocaleLowerCase())) {
     files.push(plannedFile(resolveCoverAbsolutePath(root, cover), cover))
   }
   const texts: { archivePath: string, text: string }[] = []
-  if (fontProjection.document) {
-    texts.push({ archivePath: PROJECT_FONT_REGISTRY_FILE_NAME, text: serializeProjectFontRegistry(fontProjection.document) })
-  }
-  if (iconProjection.document) {
-    // 包里的图标和项目里同一个布局：每套一个文件夹，清单与图标文件同夹。
-    for (const series of iconProjection.document.iconSeries ?? []) {
-      texts.push({
-        archivePath: `${projectIconSetDirectory(series.key)}/${PROJECT_ICON_SET_FILE_NAME}`,
-        text: serializeProjectIconSetManifest(series),
-      })
-    }
-  }
-  if (blockProjection.document) {
-    texts.push({ archivePath: PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, text: serializeCustomBlockRegistry(blockProjection.document) })
+  if (fonts) texts.push({ archivePath: PROJECT_FONT_REGISTRY_FILE_NAME, text: serializeProjectFontRegistry(fonts.document) })
+  // 包里的图标和项目里同一个布局：每套一个文件夹，清单与图标文件同夹。
+  for (const series of icons?.series ?? []) {
+    texts.push({
+      archivePath: `${projectIconSetDirectory(series.key)}/${PROJECT_ICON_SET_FILE_NAME}`,
+      text: serializeProjectIconSetManifest(series),
+    })
   }
   const localePath = `${root}/.opencard/locale.json`
   if (await options.fs.fileExists(localePath)) {
     texts.push({ archivePath: '.opencard/locale.json', text: await options.fs.readFile(localePath) })
   }
+  const { outputPath, author, name, version, title } = options
   // 包里没有依赖清单：用到的别人的资源已经内化成包内的普通文件。
   const request: ResourcePackageBuildRequest = {
-    outputPath: options.outputPath,
-    author: options.author,
-    name: options.name,
-    version: options.version,
-    title: options.title,
+    outputPath, author, name, version, title,
     ...(cover ? { cover } : {}),
     files,
     texts,
-    publicFonts: fontProjection.publicFonts,
-    publicIconSeries: iconProjection.publicIconSeries,
-    publicBlockCollections: blockProjection.publicBlockCollections,
+    publicFonts: fonts?.publicFonts ?? [],
+    publicIconSeries: icons?.publicIconSeries ?? [],
   }
   return await invoke<ResourcePackageProjectBuildResult>('build_resource_package', { request })
 }

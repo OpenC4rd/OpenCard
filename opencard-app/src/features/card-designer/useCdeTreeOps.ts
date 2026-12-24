@@ -35,6 +35,7 @@ import { getBlockPresentation } from './blockPresentation'
 import { createBlockActions, createLayerEntries, getAddedBlockType } from './cdeBlockActions'
 import { moveBlockLayer } from './cdeBlockLayers'
 export { createBlockAddActions } from './cdeBlockActions'
+import type { CdeCanvasHiding } from './useCdeCanvasHiding'
 import type { CdeDocumentChangeMode } from './useCdeDocumentState'
 import { cdeNodeName, type DisplayName } from './cdeDisplayName'
 
@@ -53,6 +54,7 @@ type UseCdeTreeOpsOptions = {
   documentRevision: Readonly<Ref<number>>
   parentLookup: Ref<ParentLookup>
   selectedBlockKeys: Ref<string[]>
+  canvasHiding: CdeCanvasHiding
   getDefaultBlockName: (type: CardBlock['type']) => string
   translate: (messageKey: string, parameters?: Record<string, unknown>) => string
   refreshDocumentState: (structural?: boolean) => void
@@ -90,9 +92,10 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
       const childKeys = container && !packaged
         ? block.children.map((child) => child.block.id)
         : []
-      const visibility = getBlockProperty<string>(block, 'visible') === 'false' ? 'hidden' : 'visible'
+      const hidden = options.canvasHiding.hiddenBlockIds.value.has(block.id)
+      const muted = hidden || getBlockProperty<string>(block, 'visible') === 'false'
       const presentation = getBlockPresentation(block.type)
-      const visibilityAction = visibility === 'hidden' ? actions.show : actions.hide
+      const visibilityAction = hidden ? actions.show : actions.hide
       const commands = container
         ? (packaged ? actions.packagedContainerCommands : actions.containerCommands)
         : actions.blockCommands
@@ -107,7 +110,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         visual: {
           type: 'icon',
           icon: packaged ? 'mdiPackageVariantClosed' : presentation.icon,
-          iconTone: visibility === 'hidden' ? 'muted' : presentation.iconTone,
+          iconTone: muted ? 'muted' : presentation.iconTone,
         },
         renamable: true,
         draggable: true,
@@ -260,10 +263,10 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         if (target) stepBlockLayer(target, actionKey.startsWith('bring') ? 1 : -1)
         return
       case 'hide-block':
-        if (target) setBlockVisibility(target, false)
+        if (target) options.canvasHiding.setBlockHidden(target.id, true)
         return
       case 'show-block':
-        if (target) setBlockVisibility(target, true)
+        if (target) options.canvasHiding.setBlockHidden(target.id, false)
         return
       case 'package':
         if (target && isBlockContainer(target)) setBlockPackaged(target, true)
@@ -283,14 +286,6 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     if (isBlockPackaged(block) === packaged) return
     if (packaged) block.packaged = 'true'
     else delete block.packaged
-    options.refreshDocumentState(true)
-    options.markDocumentChanged('action', 'structure-tree', true)
-  }
-
-  function setBlockVisibility(block: CardBlock, visible: boolean): void {
-    const nextValue = visible ? 'true' : 'false'
-    if (getBlockProperty<string>(block, 'visible') === nextValue) return
-    setBlockProperty(block, 'visible', nextValue)
     options.refreshDocumentState(true)
     options.markDocumentChanged('action', 'structure-tree', true)
   }

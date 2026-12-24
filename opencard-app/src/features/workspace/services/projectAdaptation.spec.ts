@@ -48,6 +48,9 @@ describe('planProjectAdaptation', () => {
     expect(planProjectAdaptation('0.4.9', scripts, '0.5.0-beta.2')).toMatchObject({ status: 'pending', scripts })
     expect(planProjectAdaptation('0.5.0-beta.2', scripts, '0.5.0-beta.2')).toEqual({ status: 'current' })
   })
+  it('does not ask for a structure this version has not released yet', () => {
+    expect(planProjectAdaptation('0.5.0-beta.1', scripts, '0.5.0-beta.1')).toEqual({ status: 'current' })
+  })
   it('treats an unrecorded, too old or newer project as outside the design, offering every script', () => {
     expect(planProjectAdaptation(undefined, scripts, '0.5.0-beta.2')).toMatchObject({ status: 'unknown', reason: 'missing', scripts })
     expect(planProjectAdaptation('0.4.7', scripts, '0.5.0-beta.2')).toMatchObject({ status: 'unknown', reason: 'older' })
@@ -90,26 +93,51 @@ describe('adaptation scripts', () => {
     expect((await json('.opencard/project.json')).name).toBe('Old')
   })
 
-  it('groups a flat block registry into a collection and points card references at it', async () => {
+  it('moves custom blocks out of .opencard and points every reference at the file', async () => {
+    await project({
+      '.opencard/blocks/blocks.json': JSON.stringify({ collections: [{ key: 'ui', name: 'UI', blocks: [
+        { key: 'badge', source: '.opencard/blocks/ui/Badge.ocblock' },
+        { key: 'own', source: 'parts/own.ocblock' },
+        { key: 'taken', source: '.opencard/blocks/taken.ocblock' },
+      ] }] }),
+      '.opencard/blocks/ui/Badge.ocblock': '{"source":"block:ui/own","image":"art/logo.png"}',
+      '.opencard/blocks/taken.ocblock': '{}',
+      'blocks/taken.ocblock': '{"mine":true}',
+      'parts/own.ocblock': '{"source":"#block:ui/badge"}',
+      'cards/a.ocdocument': JSON.stringify({
+        source: 'block:UI/badge', direct: '.opencard/blocks/ui/Badge.ocblock', renamed: 'block:ui/taken',
+        packaged: 'alice/pack@1.0.0#block:ui/badge', unknown: 'block:ui/gone', text: 'a "block:ui/badge" in prose',
+      }, null, 2),
+    })
+    const notes = await runProjectAdaptation(fs, root, PROJECT_ADAPTATION_SCRIPTS, '0.5.1')
+
+    expect(await exists(join(root, '.opencard/blocks'))).toBe(false)
+    expect(await json('blocks/ui/Badge.ocblock')).toEqual({ source: 'parts/own.ocblock', image: 'art/logo.png' })
+    expect(await json('blocks/taken.ocblock')).toEqual({ mine: true })
+    expect(await exists(join(root, 'blocks/taken (2).ocblock'))).toBe(true)
+    expect(await json('parts/own.ocblock')).toEqual({ source: '#blocks/ui/Badge.ocblock' })
+    expect(await json('cards/a.ocdocument')).toEqual({
+      source: 'blocks/ui/Badge.ocblock', direct: 'blocks/ui/Badge.ocblock', renamed: 'blocks/taken (2).ocblock',
+      packaged: 'alice/pack@1.0.0#block:ui/badge', unknown: 'block:ui/gone', text: 'a "block:ui/badge" in prose',
+    })
+    expect(notes).toEqual(['Custom block reference into a package could not be carried over: alice/pack@1.0.0#block:ui/badge (cards/a.ocdocument)'])
+  })
+
+  it('carries a flat 0.4.9 block registry all the way to paths', async () => {
     await project({
       '.opencard/blocks/blocks.json': JSON.stringify({ blocks: [{ key: 'badge', name: 'Badge', source: '.opencard/blocks/badge.ocblock' }] }),
-      'cards/a.ocdocument': JSON.stringify({ source: 'block:badge', other: 'alice/pack@1.0.0#block:badge', kept: 'block:ui/badge', text: 'a block:badge in prose' }),
+      '.opencard/blocks/badge.ocblock': '{}',
+      'cards/a.ocdocument': JSON.stringify({ source: 'block:badge', text: 'a block:badge in prose' }),
     })
-    await runProjectAdaptation(fs, root, PROJECT_ADAPTATION_SCRIPTS, '0.5.0-beta.2')
-
-    expect(await json('.opencard/blocks/blocks.json')).toEqual({
-      collections: [{ key: 'default', name: 'Custom Blocks', blocks: [{ key: 'badge', source: '.opencard/blocks/badge.ocblock' }] }],
-    })
-    expect(await json('cards/a.ocdocument')).toEqual({
-      source: 'block:default/badge', other: 'alice/pack@1.0.0#block:default/badge', kept: 'block:ui/badge', text: 'a block:badge in prose',
-    })
+    await runProjectAdaptation(fs, root, PROJECT_ADAPTATION_SCRIPTS, '0.5.1')
+    expect(await json('cards/a.ocdocument')).toEqual({ source: 'blocks/badge.ocblock', text: 'a block:badge in prose' })
   })
 
   it('leaves a project already in the current structure exactly as it was, so forcing it is safe', async () => {
     const current = {
       '.opencard/icons/outline/icon-set.json': '{\n  "name": "Outline",\n  "icons": []\n}\n',
-      '.opencard/blocks/blocks.json': '{"collections":[{"key":"ui","name":"UI","blocks":[]}]}',
-      'cards/a.ocdocument': '{"source":"block:ui/badge"}',
+      'blocks/ui/badge.ocblock': '{ "type": "ocblock" }',
+      'cards/a.ocdocument': '{ "source": "blocks/ui/badge.ocblock" }',
     }
     await project(current)
     await runProjectAdaptation(fs, root, PROJECT_ADAPTATION_SCRIPTS, '0.5.0-beta.2')

@@ -84,6 +84,22 @@ describe('computeSceneLayout', () => {
     const scene = computeSceneLayout(face(at(block('low', { zIndex: 5 })), at(block('high', { zIndex: 9 })), at(block('gone', { visible: false }))))
     expect(scene.paintOrderNodes.map((n) => n.id)).toEqual(['low', 'high'])
   })
+
+  it('skips canvas-hidden subtrees but keeps their place in a flow', () => {
+    const flowAt = (id: string, index: number) => ({
+      block: block(id, { width: '40', height: '20' }), location: { id: `l-${id}`, type: 'flow-container-location', index, align: 'start' },
+    })
+    const flow = block('flow', {
+      type: 'flow-container-block', width: '300', height: '100', direction: 'lr', gap: '10', clip: false,
+      children: [flowAt('first', 0), flowAt('second', 1)],
+    })
+    const shown = face(at(flow))
+    const scene = computeSceneLayout({ ...shown, hiddenBlockIds: new Set(['first']) })
+    expect(scene.paintOrderNodes.map(node => node.id)).toEqual(['flow', 'second'])
+    expect(scene.nodeMap.get('second')!.localRect.x).toBe(50)
+    expect(hitTestScene(scene, { x: 10, y: 10 })?.id).toBe('flow')
+    expect(computeSceneLayout({ ...shown, hiddenBlockIds: new Set(['flow']) }).paintOrderNodes).toEqual([])
+  })
 })
 
 describe('transform frame', () => {

@@ -93,8 +93,9 @@ async function describeProject(host: McpHost) {
       name,
       icons: icons.map(icon => `icon:${key}/${icon.iconKey}`),
     })),
-    customBlocks: Object.entries(project.projectCustomBlockRegistry.value)
-      .flatMap(([collection, blocks]) => Object.keys(blocks).map(key => `block:${collection}/${key}`)),
+    customBlocks: (await project.scanProjectEntries())
+      .filter(({ isFile, name }) => isFile && name.toLowerCase().endsWith('.ocblock'))
+      .map(({ name }) => normalizePath(name)),
     packages: [...project.projectResourcePackages.value.values()].map(({ coordinate }) => formatPackageCoordinate(coordinate)),
     exportProfiles: (await host.exports.listProfiles()).map(({ id, name, rule }) => ({ id, name, kind: rule.kind })),
     openEditors: host.sessions.value.map(({ state }) => ({

@@ -10,7 +10,6 @@ import { OBJECT_FOLDER_SUFFIX } from '../../../entities/ocstate/ocobject'
 import { globMatches } from '../../../shared/model/filePath'
 import {
   PROJECT_ICON_DIRECTORY,
-  PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
   PROJECT_ICON_REGISTRY_PATH,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   PROJECT_PACKAGE_DIRECTORY,
@@ -119,16 +118,6 @@ const fileTypes: FileTypeDefinition[] = [
     previewable: true,
   },
   {
-    id: 'opencard-custom-block-registry',
-    labelKey: 'fileTypes.opencardCustomBlockRegistry',
-    patterns: [PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME],
-    icon: 'mdiToyBrickOutline',
-    iconTone: iconTone.config,
-    language: 'json',
-    editorId: 'custom-block-registry',
-    previewable: true,
-  },
-  {
     id: 'opencard-dictionary',
     labelKey: 'fileTypes.opencardDictionary',
     patterns: ['.opencard/locale.json'],
@@ -187,7 +176,7 @@ const fileTypes: FileTypeDefinition[] = [
     extensions: ['ocblock'],
     icon: 'mdiToyBrickOutline',
     iconTone: 'block-simple-container',
-    editorId: 'unsupported-file',
+    editorId: 'custom-block-preview',
   },
   {
     id: 'json',

@@ -18,16 +18,9 @@ export type ResourcePackagePublicIconSeries = {
   count: number
 }
 
-export type ResourcePackagePublicBlockCollection = {
-  key: string
-  title: string
-  count: number
-}
-
 type ResourcePackagePublicResources = {
   fonts: readonly ResourcePackagePublicFont[]
   iconSeries: readonly ResourcePackagePublicIconSeries[]
-  blockCollections?: readonly ResourcePackagePublicBlockCollection[]
 }
 
 /**
@@ -128,34 +121,6 @@ function normalizePublicIconSeries(
   return result
 }
 
-function normalizePublicBlockCollections(
-  value: unknown,
-  issues: ResourcePackageManifestIssue[],
-): ResourcePackagePublicBlockCollection[] {
-  if (value === undefined) return []
-  if (!Array.isArray(value)) {
-    addIssue(issues, 'public.blockCollections', 'Expected an array; used an empty list')
-    return []
-  }
-  const result: ResourcePackagePublicBlockCollection[] = []
-  const identities = new Set<string>()
-  for (const [index, candidate] of value.entries()) {
-    const path = `public.blockCollections[${index}]`
-    if (!isRecord(candidate)) continue
-    const key = typeof candidate.key === 'string' ? normalizeKeySlug(candidate.key) : null
-    const title = typeof candidate.title === 'string' ? candidate.title.trim() : ''
-    const count = candidate.count
-    if (!key || !title || !Number.isInteger(count) || (count as number) < 0) {
-      addIssue(issues, path, 'Public block collection Key, title, and non-negative count are required; ignored the entry')
-      continue
-    }
-    if (identities.has(key)) continue
-    identities.add(key)
-    result.push({ key, title, count: count as number })
-  }
-  return result
-}
-
 /**
  * 身份的三个字段合用一份实现：把它们拼成坐标再交给 `packageCoordinate` 校验，
  * 小写、slug、精确 semver 的规则因此只有一处。
@@ -198,7 +163,6 @@ export function normalizeResourcePackageManifest(
       public: {
         fonts: normalizePublicFonts(publicSource.fonts, issues),
         iconSeries: normalizePublicIconSeries(publicSource.iconSeries, issues),
-        blockCollections: normalizePublicBlockCollections(publicSource.blockCollections ?? publicSource.blocks, issues),
       },
     },
     issues,

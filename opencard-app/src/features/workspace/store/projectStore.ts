@@ -8,7 +8,9 @@ import { computed, readonly, ref, shallowRef, shallowReactive, markRaw } from 'v
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { fileSystemService, takeDirectoryWalkMetrics, type ProjectDirectoryEntry } from '../services/fileSystemService'
 import {
+  copyEntriesIntoDirectory,
   copyEntryIntoDirectory,
+  duplicateEntry,
   findAvailableName,
   isValidEntryName,
   pathIdentity,
@@ -133,7 +135,6 @@ const dictionaryError = computed(() => projectResourceEnvironment.value.diagnost
 const projectResourcePackages = computed(() => projectResourceEnvironment.value.packages ?? new Map())
 const projectResourcePackageFiles = computed(() => projectResourceEnvironment.value.packageFiles ?? [])
 const unreadableProjectResourcePackages = computed(() => projectResourceEnvironment.value.unreadablePackages ?? [])
-const projectCustomBlockRegistry = computed(() => projectResourceEnvironment.value.customBlockRegistry ?? {})
 const renderEnvironment = computed<CardRenderEnvironment>(() => ({
   ...(resourceEnvironment.value?.renderEnvironment.value ?? { projectIconCatalog: EMPTY_PROJECT_ICON_CATALOG }),
   customBlockLimits: { maxDepth: settingsStore.settings.value.rendering.customBlockMaxDepth, maxNodes: settingsStore.settings.value.rendering.customBlockMaxNodes },
@@ -859,26 +860,17 @@ async function copyExternalEntriesIntoProject(
   const destinationDirectory = resolveDropDirectory(projectEntries, payload)
   if (!destinationDirectory) return { ok: false, reason: 'invalid-target' }
 
-  let copied = 0
-  let skipped = 0
-  let failed = 0
-  for (const path of payload.paths) {
-    const sourcePath = normalizePath(path)
-    if (!sourcePath) {
-      skipped += 1
-      continue
-    }
-    try {
-      if (await copyEntryIntoDirectory(fileSystemService, sourcePath, destinationDirectory)) copied += 1
-      else skipped += 1
-    } catch (error) {
-      failed += 1
-      reportAppError('OC-E2009', { path: sourcePath, error })
-    }
-  }
+  const { added, skipped, failed } = await copyEntriesIntoDirectory(fileSystemService, payload.paths, destinationDirectory,
+    (path, error) => reportAppError('OC-E2009', { path, error }))
+  if (added.length > 0) await refreshIndexedEntries([`${destinationDirectory}/_`])
+  return { ok: true, copied: added.length, skipped, failed }
+}
 
-  if (copied > 0) await refreshIndexedEntries([`${destinationDirectory}/_`])
-  return { ok: true, copied, skipped, failed }
+/** 在原处创建副本，返回副本的绝对路径。 */
+async function duplicateProjectEntry(path: string): Promise<string> {
+  const target = await duplicateEntry(fileSystemService, path)
+  await refreshIndexedEntries([target])
+  return target
 }
 
 export function useProjectStore() {
@@ -894,7 +886,6 @@ export function useProjectStore() {
     fontRegistryReady: readonly(fontRegistryReady),
     projectFontLoadErrors: readonly(projectFontLoadErrors),
     projectIconSeries: readonly(projectIconSeries),
-    projectCustomBlockRegistry: readonly(projectCustomBlockRegistry),
     iconRegistryError: readonly(iconRegistryError),
     projectIconCatalog: readonly(projectIconCatalog),
     renderEnvironment,
@@ -947,6 +938,7 @@ export function useProjectStore() {
     planEntryDrop,
     moveEntryTo,
     copyExternalEntriesIntoProject,
+    duplicateProjectEntry,
     renameEntry,
     disposeResources,
     resolveProjectPath,

@@ -47,19 +47,6 @@
         </template>
       </OcRow>
     </OcCard>
-
-    <OcCard :variant="cardVariant" :title="t('packageManifest.blocks')" icon="mdiToyBrickOutline">
-      <OcEmpty v-if="!(manifest.public.blockCollections?.length)" tone="muted" inset="compact">
-        {{ t('packageManifest.noBlocks') }}
-      </OcEmpty>
-      <OcRow v-for="collection in manifest.public.blockCollections ?? []" :key="collection.key">
-        <template #title><OcText>{{ collection.title }}</OcText></template>
-        <template #append>
-          <OcText tone="muted" size="sm">{{ t('packageManifest.blockCount', { count: collection.count }) }}</OcText>
-          <OcText size="sm" mono>{{ collection.key }}</OcText>
-        </template>
-      </OcRow>
-    </OcCard>
   </div>
 </template>
 

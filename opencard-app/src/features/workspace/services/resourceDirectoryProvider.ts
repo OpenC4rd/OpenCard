@@ -34,11 +34,11 @@ export function createScopeDirectoryProvider(
 
 export function createResourceFilePathScopes(
   rootPath: string,
-  environment: ProjectResourceEnvironment,
+  environment: ProjectResourceEnvironment | null | undefined,
   fs: Pick<FileSystemService, 'readDirectoryEntries' | 'fileExists'>,
   options: { hideDotFiles?: boolean; projectLabel?: string } = {},
 ): readonly FilePathScope[] {
-  const projectScopeRoot = environment.rootPath ?? rootPath
+  const projectScopeRoot = environment?.rootPath ?? rootPath
   const scopes: FilePathScope[] = [
     {
       key: 'project',
@@ -48,7 +48,7 @@ export function createResourceFilePathScopes(
       readDirectory: createScopeDirectoryProvider(projectScopeRoot, fs, options),
     },
   ]
-  for (const [, pkg] of environment.packages ?? []) {
+  for (const [, pkg] of environment?.packages ?? []) {
     const coordinate = formatPackageCoordinate(pkg.coordinate)
     const packageRootPath = pkg.rootPath
     scopes.push({

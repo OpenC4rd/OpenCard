@@ -21,7 +21,6 @@ export type ProjectPackageBuilderState = {
   fontFamilyKeys: string[]
   fontCompositionKeys: string[]
   iconSeriesKeys: string[]
-  customBlockKeys?: string[]
   imagePaths: string[]
   otherPaths?: string[]
 }
@@ -122,7 +121,6 @@ function normalizePackageBuilderState(value: unknown): ProjectPackageBuilderStat
     fontFamilyKeys: normalizeTextList(value.fontFamilyKeys),
     fontCompositionKeys: normalizeTextList(value.fontCompositionKeys),
     iconSeriesKeys: normalizeTextList(value.iconSeriesKeys),
-    customBlockKeys: normalizeTextList(value.customBlockKeys),
     imagePaths: normalizeTextList(value.imagePaths),
     otherPaths: normalizeTextList(value.otherPaths),
   }

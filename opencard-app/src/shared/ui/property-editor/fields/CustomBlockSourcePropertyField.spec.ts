@@ -17,47 +17,11 @@ function createCapabilities(): PropertyFieldCapabilities {
           { name: 'ignore.png', isDirectory: false },
         ]),
       },
-    ],
-    customBlocks: [
       {
-        key: 'project',
-        label: 'Current Project',
-        packageKey: null,
-        collections: [
-          {
-            key: 'headers',
-            name: 'Headers',
-            entries: [
-              {
-                key: 'headers/hero',
-                name: 'Hero Header',
-                collectionKey: 'headers',
-                blockKey: 'hero',
-                value: 'block:headers/hero',
-              },
-            ],
-          },
-        ],
-      },
-      {
-        key: 'pkg:alice/ui@1.0.0',
+        key: 'alice/ui@1.0.0',
         label: 'Alice UI',
-        packageKey: 'alice/ui@1.0.0',
-        collections: [
-          {
-            key: 'frames',
-            name: 'Frames',
-            entries: [
-              {
-                key: 'frames/gold',
-                name: 'Gold Frame',
-                collectionKey: 'frames',
-                blockKey: 'gold',
-                value: 'alice/ui@1.0.0#block:frames/gold',
-              },
-            ],
-          },
-        ],
+        prefix: 'alice/ui@1.0.0#',
+        readDirectory: vi.fn(async () => [{ name: 'gold.ocblock', isDirectory: false }]),
       },
     ],
   }
@@ -77,7 +41,7 @@ describe('CustomBlockSourcePropertyField', () => {
     document.body.innerHTML = ''
   })
 
-  it('finds a registered package block by its Key and emits its reference', async () => {
+  it('finds a block inside a package and emits its path behind the package', async () => {
     const wrapper = mount(CustomBlockSourcePropertyField, {
       attachTo: document.body,
       props: {
@@ -91,18 +55,18 @@ describe('CustomBlockSourcePropertyField', () => {
       await wrapper.get('.picker-field__trigger').trigger('click')
       await flushPromises()
       const filter = document.body.querySelector<HTMLInputElement>('[role="dialog"] input')!
-      filter.value = 'frames/gold'
+      filter.value = 'gold'
       filter.dispatchEvent(new Event('input', { bubbles: true }))
       await flushPromises()
 
       const pkgBlock = document.body.querySelector<HTMLElement>(
-        '[data-oc-tree-key="entry::alice/ui@1.0.0#block:frames/gold"] [role="treeitem"]',
+        '[data-oc-tree-key="file::alice/ui@1.0.0::gold.ocblock"] [role="treeitem"]',
       )
       expect(pkgBlock).not.toBeNull()
       pkgBlock!.click()
       await flushPromises()
 
-      expect(wrapper.emitted('update:value')).toEqual([['alice/ui@1.0.0#block:frames/gold']])
+      expect(wrapper.emitted('update:value')).toEqual([['alice/ui@1.0.0#gold.ocblock']])
     } finally {
       wrapper.unmount()
     }

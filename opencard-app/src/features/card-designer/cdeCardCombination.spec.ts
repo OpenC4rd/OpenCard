@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import type { CardDocument } from '../../entities/card/model'
-import { countCombinations, listCombinations } from './cdeCardCombination'
+import { countCombinations, createCombinedCard, listCombinations } from './cdeCardCombination'
 import { useCdeInstanceOps } from './useCdeInstanceOps'
 
 const card = (id: string, parents?: string[]) => ({
@@ -18,6 +18,14 @@ describe('card combinations', () => {
     expect(listCombinations([card('renamed', ['2', 'red'])], columns)
       .map(({ cards, exists }) => `${cards.map(item => item.name).join(' ')}${exists ? '*' : ''}`))
       .toEqual(['red 1', 'red 2*', 'blue 1', 'blue 2'])
+  })
+
+  it('multiplies the amounts of the parts, whatever the order of the columns', () => {
+    const cards = [card('red'), { ...card('two'), amount: '2' }, { ...card('gold'), amount: '3' }, { ...card('hidden'), amount: '0' }]
+    const amount = (...names: string[]) => createCombinedCard(column(...names), cards).amount
+    expect([amount('red', 'two'), amount('two', 'red'), amount('two', 'gold')]).toEqual(['2', '2', '6'])
+    // 来源填 0 是自己不印，窗口里新建的来源还没进文档，都按一张算。
+    expect([amount('hidden', 'two'), amount('new', 'two')]).toEqual(['2', '2'])
   })
 
   it('creates the missing cards in one change and keeps the parts out of export', () => {

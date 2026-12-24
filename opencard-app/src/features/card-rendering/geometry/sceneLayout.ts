@@ -53,7 +53,7 @@ export type CardSceneGraph = {
 
 type Size = { width: number; height: number }
 type Placed = { block: RenderReadyCardBlock; rect: Rect2D }
-type ParentFrame = { id: string | null; world: Matrix2D; visible: boolean; size: Size }
+type ParentFrame = { id: string | null; world: Matrix2D; visible: boolean; size: Size; hiddenIds?: ReadonlySet<string> }
 
 /** 节点所在父容器的内容尺寸；缩放手柄需要它把局部位置换回锚点偏移。 */
 const parentSizeByNode = new WeakMap<SceneNodeLayout, Size>()
@@ -173,9 +173,9 @@ function buildNode(
     block.scaleY,
   )
   const worldMatrix = multiplyMatrix(parent.world, localMatrix)
-  const visible = parent.visible && block.visible
+  const visible = parent.visible && block.visible && !parent.hiddenIds?.has(block.id)
   const size = { width: rect.width, height: rect.height }
-  const frame: ParentFrame = { id: block.id, world: worldMatrix, visible, size }
+  const frame: ParentFrame = { id: block.id, world: worldMatrix, visible, size, hiddenIds: parent.hiddenIds }
   const children = placeChildren(block, size).map((placed) => buildNode(placed, frame, nodeMap))
 
   const corners = [
@@ -230,7 +230,7 @@ function collectPaintOrder(nodes: readonly SceneNodeLayout[], out: SceneNodeLayo
 export function computeSceneLayout(face: RenderReadyCardFace): CardSceneGraph {
   const size = { width: face.width, height: face.height }
   const nodeMap = new Map<string, SceneNodeLayout>()
-  const root: ParentFrame = { id: null, world: identityMatrix(), visible: true, size }
+  const root: ParentFrame = { id: null, world: identityMatrix(), visible: true, size, hiddenIds: face.hiddenBlockIds }
   const rootNodes = placeSimpleChildren(face, size).map((placed) => buildNode(placed, root, nodeMap))
   const paintOrderNodes: SceneNodeLayout[] = []
   collectPaintOrder(rootNodes, paintOrderNodes)

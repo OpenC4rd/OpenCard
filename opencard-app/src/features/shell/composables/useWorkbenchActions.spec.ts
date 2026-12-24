@@ -58,4 +58,28 @@ describe('useWorkbenchActions', () => {
     expect(remapSessionPaths.mock.calls).toEqual([['/p/a', '/p/cards/a']])
     expect(titleBarNotices.value[titleBarNotices.value.length - 1]?.message).toContain('1')
   })
+
+  it('duplicates every selected entry once, selects the copies, and renames a single one', async () => {
+    const selectedProjectEntryKeys = ref<string[]>(['/p/cards', '/p/cards/fire.ocdocument', '/p/a'])
+    const beginRename = vi.fn(async () => undefined)
+    let actions!: ReturnType<typeof useWorkbenchActions>
+    mount(defineComponent({
+      setup() {
+        actions = useWorkbenchActions({
+          projectPath: ref('/p'), beginRename: ref({ beginRename }),
+          tree: { selectedProjectEntryKeys, findProjectEntryByKey: (key: string) => ({ key }) },
+          project: { duplicateProjectEntry: async (path: string) => `${path} (2)` },
+        } as unknown as Parameters<typeof useWorkbenchActions>[0])
+        return () => null
+      },
+    }), { global: { plugins: [i18n] } })
+
+    const duplicate = (key: string) => actions.handleProjectAction({ key, actionKey: 'project-entry-duplicate', source: 'context' })
+    await duplicate('/p/a')
+    expect(selectedProjectEntryKeys.value).toEqual(['/p/cards (2)', '/p/a (2)'])
+    expect(beginRename).not.toHaveBeenCalled()
+    await duplicate('/p/b')
+    expect(selectedProjectEntryKeys.value).toEqual(['/p/b (2)'])
+    expect(beginRename).toHaveBeenCalledWith('/p/b (2)')
+  })
 })

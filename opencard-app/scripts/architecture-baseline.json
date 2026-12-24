@@ -76,17 +76,14 @@
     "src/features/card-rendering/resolveCardBindings.ts": 633,
     "src/features/project-templates/services/projectTemplateService.ts": 650,
     "src/features/settings/components/SettingsPageContent.vue": 661,
-    "src/features/settings/model/appSettings.ts": 655,
+    "src/features/settings/model/appSettings.ts": 652,
     "src/features/shell/components/ShellBottomPanel.vue": 655,
     "src/features/shell/composables/createWorkbenchPage.ts": 672,
-    "src/features/workspace/store/projectStore.ts": 827
+    "src/features/workspace/store/projectStore.ts": 820
   },
   "wideLines": {
     "src/components/editors/DictionaryEditor.vue": 3,
     "src/components/editors/MonacoEditor.vue": 2,
-    "src/components/editors/ProjectCustomBlockCollectionSettingsDialog.vue": 4,
-    "src/components/editors/ProjectCustomBlockRegistryFileEditor.vue": 5,
-    "src/components/editors/ProjectCustomBlockRegistryWorkbench.vue": 5,
     "src/components/editors/ProjectFontCompositionDialog.vue": 1,
     "src/components/editors/ProjectFontInspector.vue": 1,
     "src/components/editors/ProjectFontRegistrationDialog.vue": 19,
@@ -155,7 +152,7 @@
     "src/features/shell/composables/useWorkbenchActions.ts": 3,
     "src/features/shell/composables/useWorkbenchCloseCoordinator.ts": 1,
     "src/features/shell/composables/useWorkbenchEditorHost.ts": 3,
-    "src/features/shell/composables/useWorkbenchFileTree.ts": 4,
+    "src/features/shell/composables/useWorkbenchFileTree.ts": 3,
     "src/features/shell/composables/useWorkbenchVersionActions.ts": 1,
     "src/features/shell/sections/collaborationSection.ts": 1,
     "src/features/shell/shellCatalogProjections.ts": 11,

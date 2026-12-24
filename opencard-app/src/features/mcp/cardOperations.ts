@@ -1,6 +1,6 @@
 /** 批量编辑一份卡牌文档：要么全部做完，要么在第一处错误停下，原文档不变。 */
 import { inheritFrom, stopInheriting } from '../card-designer/cdeInstanceInheritance'
-import { combinedName, countCombinations, createCard, listCombinations, MAX_COMBINATIONS } from '../card-designer/cdeCardCombination'
+import { countCombinations, createCard, createCombinedCard, listCombinations, MAX_COMBINATIONS } from '../card-designer/cdeCardCombination'
 import { isInstanceBlockFieldOverridable } from '../../entities/card/instance'
 import {
   createBlock,
@@ -269,7 +269,7 @@ class Editor {
     this.insertCards(
       listCombinations(this.document.instances, sources)
         .filter(combination => !combination.exists)
-        .map(({ cards }) => createCard(combinedName(cards), cards)),
+        .map(({ cards }) => createCombinedCard(cards, this.document.instances)),
     )
     if (excludeSources) for (const card of sources.flat()) card.excludeFromExport = 'true'
   }
@@ -445,8 +445,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     (editor, { ids }) => editor.removeCards(ids),
   ),
   combine_cards: operation<{ columns: string[][]; excludeSources?: boolean }>(
-    'Multiply groups of cards: one new card per combination, extending one card of each group. ' +
-    'Existing combinations are skipped.',
+    'Multiply groups of cards: one new card per combination, extending one card of each group. Its amount is ' +
+    'the product of their amounts. Existing combinations are skipped.',
     {
       columns: {
         type: 'array',

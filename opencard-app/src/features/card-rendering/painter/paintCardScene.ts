@@ -13,21 +13,19 @@ import {
   type CardSceneGraph,
   type SceneNodeLayout,
 } from '../geometry'
-import { parseCardMarkup } from '../markup'
 import {
   createCanvasTextMeasurer,
   createMockTextMeasurer,
-  layoutTextBlock,
   type PositionedIconRun,
   type PositionedTextRun,
   type PositionedImageRun,
 } from '../text-layout'
+import { formatMarkupIconReference, layoutBlockText } from './layoutBlockText'
 import { parsePaintStyle, resolveBlockFontFamily, roundRectPath } from './paintStyle'
 import type { CanvasAssetStore, LoadedAsset } from './canvasAssetStore'
-import { formatProjectIconPath } from '../../../shared/rich-text/projectIconReference'
 import { createDeviceLayer } from './deviceBuffer'
 import { paintSilhouetteOutline, paintSilhouetteShadow } from './paintSilhouette'
-import { iconSize, iconSourceRect, type IconShape } from '../../../shared/model/iconGeometry'
+import { iconSourceRect, type IconShape } from '../../../shared/model/iconGeometry'
 import {
   hasGlyphOutline,
   paintGlyphDecorations,
@@ -465,19 +463,6 @@ function drawImageFitted(
   }
 }
 
-function formatMarkupIconReference(icon: PositionedIconRun['icon']): string {
-  const packageKey = icon.scope === 'host'
-    ? ''
-    : icon.pkg
-      ? (icon.version ? `${icon.pkg}@${icon.version}` : icon.pkg)
-      : null
-  return formatProjectIconPath({
-    packageKey,
-    seriesKey: icon.key.includes('/') ? icon.key.split('/')[0]! : '',
-    iconKey: icon.key.includes('/') ? icon.key.split('/')[1]! : icon.key,
-  })
-}
-
 /**
  * 绘制富文本块（多通道绘制字元与内联元素）。
  */
@@ -491,57 +476,10 @@ function paintTextBlock(
 ): void {
   if (!block.content) return
 
-  const parsed = parseCardMarkup(block.content)
-  const baseSize = evaluateRenderLength(block.fontSize, h, 3.5)
-  const baseFontFamily = resolveBlockFontFamily(block.fontFamily, block.id, 'fontFamily', options.resourceContext)
-  const rawMeasurer = typeof document !== 'undefined'
-    ? createCanvasTextMeasurer(ctx)
-    : createMockTextMeasurer()
-
-  const measurer = {
-    measureText(text: string, fontSpec: Parameters<typeof rawMeasurer.measureText>[1]) {
-      const resolvedFamily = fontSpec.fontFamily === baseFontFamily
-        ? baseFontFamily
-        : resolveBlockFontFamily(fontSpec.fontFamily, block.id, 'content', options.resourceContext)
-      return rawMeasurer.measureText(text, {
-        ...fontSpec,
-        fontFamily: resolvedFamily,
-      })
-    },
-    resolveIconAspectRatio(icon: PositionedIconRun['icon']): number {
-      if (!options.resourceContext) return 1
-      const res = resolveCardResource({
-        value: formatMarkupIconReference(icon),
-        expect: 'asset',
-        blockId: block.id,
-        fieldKey: 'content',
-      }, options.resourceContext)
-      if (res.kind === 'icon') {
-        const dims = iconSize(res.entry, options.resourceContext.resolveIconDimensions?.(res.entry))
-        if (dims && dims.width > 0 && dims.height > 0) {
-          return dims.width / dims.height
-        }
-      }
-      return 1
-    },
-  }
-
-  const textLayout = layoutTextBlock(
-    {
-      document: parsed.document,
-      boxWidth: w,
-      boxHeight: h,
-      baseFontFamily,
-      baseFontSize: baseSize,
-      baseFontWeight: block.fontWeight ?? 'normal',
-      baseColor: block.color || '#000000',
-      textAlign: block.textAlign ?? 'start',
-      verticalAlign: block.verticalAlign ?? 'top',
-      lineHeight: evaluateRenderLength(block.lineHeight, baseSize, baseSize * 1.2),
-      writingMode: block.writingMode ?? 'horizontal-tb',
-    },
-    measurer,
+  const textLayout = layoutBlockText(
+    block, w, h, typeof document !== 'undefined' ? createCanvasTextMeasurer(ctx) : createMockTextMeasurer(), options.resourceContext,
   )
+  const baseFontFamily = resolveBlockFontFamily(block.fontFamily, block.id, 'fontFamily', options.resourceContext)
 
   // 1. 通道一：背景高亮（backgroundColor）
   for (const run of textLayout.runs) {

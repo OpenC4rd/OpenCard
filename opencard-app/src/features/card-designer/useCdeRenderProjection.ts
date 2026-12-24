@@ -2,7 +2,7 @@
  * Projects the current raw Card document through the single render pipeline.
  * Diagnostics, selection, UI information, and viewport geometry stay with the caller.
  */
-import { computed, type Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
 import type {
   CardDocument,
   CardFaceKey,
@@ -18,6 +18,7 @@ import {
   type CardRenderEnvironment,
   type PreparedCardRender,
 } from '../card-rendering/renderPipeline'
+import { validateTextFit } from '../card-rendering/validateTextFit'
 
 type UseCdeRenderProjectionOptions = {
   cardDoc: Readonly<Ref<CardDocument | null>>
@@ -42,6 +43,19 @@ export function useCdeRenderProjection(options: UseCdeRenderProjectionOptions) {
       environment: options.renderEnvironment.value,
     })
   })
+  // 字体常在文档打开之后才加载好，那时宽度会变，要重新量一遍
+  const loadedFonts = shallowRef(0)
+  const countLoadedFonts = () => { loadedFonts.value += 1 }
+  document.fonts?.addEventListener?.('loadingdone', countLoadedFonts)
+  onScopeDispose(() => document.fonts?.removeEventListener?.('loadingdone', countLoadedFonts))
+  /** 只有编辑器把问题列给人看，所以文字放不放得下在这里查，不拖慢导出。 */
+  const renderPipelineResult = computed<PreparedCardRender | null>(() => {
+    loadedFonts.value
+    const render = preparedRender.value
+    if (!render) return null
+    const overflow = validateTextFit(render.document, options.instance.value?.id ?? null, render.resources)
+    return { ...render, issues: [...render.issues, ...overflow] }
+  })
   const viewDocument = computed<RenderReadyCardDocument | null>(() => (
     preparedRender.value?.document ?? null
   ))
@@ -57,7 +71,7 @@ export function useCdeRenderProjection(options: UseCdeRenderProjectionOptions) {
 
   return {
     findViewBlock,
-    renderPipelineResult: preparedRender,
+    renderPipelineResult,
     renderResources,
     viewDocument,
     viewFace,

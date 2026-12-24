@@ -33,9 +33,9 @@
                   @render-readiness-change="handleRenderReadinessChange" />
               </div>
               <template v-else>
-                <CardViewport ref="cardViewportRef" v-if="viewFace && renderResources"
+                <CardViewport ref="cardViewportRef" v-if="canvasFace && renderResources"
                   class="card-design-editor__viewport" :class="{ 'is-data-table-mode': workspaceMode === 'data-table' }"
-                  :face="viewFace" :resource-context="renderResources" :readonly="workspaceMode !== 'design'"
+                  :face="canvasFace" :resource-context="renderResources" :readonly="workspaceMode !== 'design'"
                   :restore-key="filePath" :transform="viewportTransform"
                   :selected-block-id="workspaceMode !== 'design' ? null : selectedBlock?.id ?? null"
                   :selected-location-type="workspaceMode !== 'design' ? null : selectedLocationType"
@@ -185,8 +185,8 @@
                   :selection-expansion-mode="forceStructureTreeReveal ? 'expand' : settingsStore.settings.value.workspace.structureTreeSelectionBehavior ?? 'expand-exclusive'"
                   :scroll-to-selection="forceStructureTreeReveal || (settingsStore.settings.value.workspace.structureTreeScrollToSelection ?? true)"
                   selection-mode="multiple" activation-mode="double-click"
-                  @selection-change="handleStructureTreeSelection" @expansion-change="handleStructureTreeExpansion"
-                  @expansion-sync="handleStructureTreeExpansionSync" @node-activate="handleStructureTreeNodeActivate"
+                  @selection-change="handleStructureTreeSelection" @expansion-change="toggleBlockExpansion($event.key, $event.expanded)"
+                  @expansion-sync="expandedBlockKeys = $event.expandedKeys" @node-activate="handleStructureTreeNodeActivate"
                   @action="handleStructureTreeAction" @rename-commit="handleBlockRenameCommit"
                   :drop-rule="resolveBlockDrop" @move="handleBlockMove" />
               </OcPanel>
@@ -298,6 +298,7 @@ import {
   type CdeAdditionalFieldType,
   type CdePropertySortMode,
 } from './useCdePropertyPanelState'
+import { useCdeCanvasHiding } from './useCdeCanvasHiding'
 import { createBlockAddActions, useCdeTreeOps } from './useCdeTreeOps'
 import CardDataTable from './CardDataTable.vue'
 import DataTableWorkbookImportDialog from './DataTableWorkbookImportDialog.vue'
@@ -308,9 +309,7 @@ import { useAppSettingsStore } from '../settings/store/appSettingsStore'
 import { useCdeRenderProjection } from './useCdeRenderProjection'
 import { useCdeViewportCardInfo } from './useCdeViewportCardInfo'
 import {
-  createOcBlockDocument,
   createOcBlockPublicFields,
-  serializeOcBlock,
 } from '../card-rendering/customBlockRuntime'
 import {
   useCdeViewportController,
@@ -331,8 +330,6 @@ import { isBlueprintTutorialDocument, useCdeBlueprintTutorial } from './useCdeBl
 import type {
   OcNodeActionEvent,
   OcNodeActivateEvent,
-  OcNodeExpansionEvent,
-  OcNodeExpansionSyncEvent,
   OcNodeSelectionEvent,
 } from '../../shared/ui/node/node.types'
 import OcCard, { type OcCardAction } from '../../components/standard/OcCard.vue'
@@ -347,6 +344,7 @@ import {
   getClipboardBlockPayloads,
 } from '../../shared/model/clipboard/cardBlockClipboard'
 import { readOcClipboard, writeOcClipboard } from '../../shared/model/clipboard/ocClipboardService'
+import { saveCustomBlock } from './saveCustomBlock'
 import { fileSystemService } from '../workspace/services/fileSystemService'
 import { notifyError } from '../notifications/titlebarNotices'
 import { createResourcePropertyCapabilities } from '../workspace/services/propertyResourceCapabilities'
@@ -701,18 +699,15 @@ function exportContainerAsCustomBlock(block: CardBlock): void {
 async function confirmExportCustomBlock(fieldKeys: readonly string[]): Promise<void> {
   const block = exportCustomBlockTarget.value
   if (block?.type !== 'simple-container-block' && block?.type !== 'flow-container-block') return
-  const path = await fileSystemService.pickSavePath({
-    title: t('cardDesigner.treeActions.exportCustomBlock'),
-    defaultPath: `${getBlockProperty<string>(block, 'name')?.trim() || 'custom-block'}.ocblock`,
-    fileTypeName: t('cardDesigner.customBlock.fileTypeName'),
-    extensions: ['ocblock'],
-  })
-  if (!path) return
   const publicFields = Object.fromEntries(fieldKeys
     .map(fieldKey => [fieldKey, exportCustomBlockFields.value[fieldKey]])
     .filter(([, definition]) => definition !== undefined))
-  await fileSystemService.writeFile(path, serializeOcBlock(createOcBlockDocument(block, publicFields)))
-  exportCustomBlockTarget.value = null
+  const saved = await saveCustomBlock(block, publicFields, {
+    projectRoot: props.resourceRootPath,
+    title: t('cardDesigner.treeActions.exportCustomBlock'),
+    fileTypeName: t('cardDesigner.customBlock.fileTypeName'),
+  })
+  if (saved) exportCustomBlockTarget.value = null
 }
 
 const {
@@ -928,6 +923,12 @@ function handlePropertyCardAction(payload: { key: string }) {
   }
 }
 
+const { canvasFace, ...canvasHiding } = useCdeCanvasHiding({
+  sessionView,
+  updateSessionView: patch => props.session.updateViewState('card-designer', patch),
+  getViewFace: () => viewFace.value,
+})
+
 // 结构树与块编辑协议。
 const {
   blockTreeData,
@@ -951,6 +952,7 @@ const {
   documentRevision,
   parentLookup,
   selectedBlockKeys,
+  canvasHiding,
   getDefaultBlockName: type => t(`cardDesigner.blockNames.${type}`),
   displayName,
   translate: (messageKey, parameters) => t(messageKey, parameters ?? {}),
@@ -1012,14 +1014,6 @@ async function handleStructureTreeAction(event: OcNodeActionEvent): Promise<void
 function handleStructureTreeSelection(event: OcNodeSelectionEvent): void {
   if (editorState.value.mode === 'diff') diffSelectedBlockKeys.value = event.selectedKeys
   else handleBlockSelection(event)
-}
-
-function handleStructureTreeExpansion(event: OcNodeExpansionEvent): void {
-  toggleBlockExpansion(event.key, event.expanded)
-}
-
-function handleStructureTreeExpansionSync(event: OcNodeExpansionSyncEvent): void {
-  expandedBlockKeys.value = event.expandedKeys
 }
 
 function handleStructureTreeNodeActivate(event: OcNodeActivateEvent): void {

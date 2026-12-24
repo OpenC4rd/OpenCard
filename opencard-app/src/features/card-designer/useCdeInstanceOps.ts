@@ -22,7 +22,7 @@ import {
   stopInheriting,
 } from './cdeInstanceInheritance'
 import {
-  combinedName, createCard, createCardId, listCombinations, type CombinationCard, type CombinationRequest,
+  combinedName, createCard, createCardId, createCombinedCard, listCombinations, type CombinationCard, type CombinationRequest,
 } from './cdeCardCombination'
 import { cdeNodeAction } from './cdeNodeAction'
 import { cdeNodeName } from './cdeDisplayName'
@@ -368,7 +368,7 @@ export function useCdeInstanceOps(options: UseCdeInstanceOpsOptions) {
     if (!document) return
     const combined = listCombinations(document.instances, columns)
       .filter(combination => !combination.exists)
-      .map(({ cards }) => createCard(combinedName(cards), cards))
+      .map(({ cards }) => createCombinedCard(cards, document.instances))
     const parts = columns.flat()
     const created = parts
       .filter(part => !document.instances.some(instance => instance.id === part.id))

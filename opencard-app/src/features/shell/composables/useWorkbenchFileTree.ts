@@ -15,11 +15,10 @@ import {
   PROJECT_FONT_REGISTRY_FILE_NAME,
   PROJECT_ICON_DIRECTORY,
   PROJECT_ICON_REGISTRY_PATH,
-  PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME,
-  PROJECT_CUSTOM_BLOCK_DIRECTORY,
   PROJECT_INTERNAL_DIRECTORY_NAME,
   PROJECT_PROFILE_FILE_NAME,
   PROJECT_PACKAGE_DIRECTORY,
+  isProjectInternalRelativePath,
 } from '../../workspace/model/projectStructure'
 
 export const OPENED_EDITOR_CLOSE_ACTION_KEY = 'close-editor'
@@ -27,6 +26,7 @@ export const PROJECT_ENTRY_RENAME_ACTION_KEY = 'project-entry-rename'
 export const PROJECT_ENTRY_REVEAL_ACTION_KEY = 'project-entry-reveal'
 export const PROJECT_ENTRY_COPY_RELATIVE_PATH_ACTION_KEY = 'project-entry-copy-relative-path'
 export const PROJECT_ENTRY_COPY_ABSOLUTE_PATH_ACTION_KEY = 'project-entry-copy-absolute-path'
+export const PROJECT_ENTRY_DUPLICATE_ACTION_KEY = 'project-entry-duplicate'
 const PROJECT_ENTRY_DELETE_ACTION_KEY = 'project-entry-delete'
 export const PROJECT_ENTRY_CONFIRM_DELETE_ACTION_KEY = 'project-entry-confirm-delete'
 export const PROJECT_PACKAGE_ADD_ACTION_KEY = 'project-package-add'
@@ -43,7 +43,6 @@ const PROJECT_MANAGEMENT_ENTRIES: readonly ProjectManagementEntry[] = [
   { path: PROJECT_DICTIONARY_FILE_NAME, labelKey: 'fileTypes.opencardDictionary' },
   { path: PROJECT_FONT_REGISTRY_FILE_NAME, labelKey: 'fileTypes.opencardFontRegistry', assetDirectory: PROJECT_FONT_DIRECTORY },
   { path: PROJECT_ICON_REGISTRY_PATH, labelKey: 'fileTypes.opencardIconRegistry', assetDirectory: PROJECT_ICON_DIRECTORY },
-  { path: PROJECT_CUSTOM_BLOCK_REGISTRY_FILE_NAME, labelKey: 'fileTypes.opencardCustomBlockRegistry', assetDirectory: PROJECT_CUSTOM_BLOCK_DIRECTORY },
   {
     path: `${PROJECT_INTERNAL_DIRECTORY_NAME}/${PROJECT_PACKAGE_DIRECTORY}`,
     labelKey: 'fileTypes.opencardResourcePackage',
@@ -195,6 +194,7 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
 
   const projectEntryLabels = computed(() => ({
     rename: options.translate('sidebar.fileActions.rename'),
+    duplicate: options.translate('sidebar.fileActions.duplicate'),
     reveal: options.translate('sidebar.fileActions.reveal'),
     copyRelativePath: options.translate('sidebar.fileActions.copyRelativePath'),
     copyAbsolutePath: options.translate('sidebar.fileActions.copyAbsolutePath'),
@@ -211,6 +211,11 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
       title: projectEntryLabels.value.rename,
       icon: 'mdiPencilOutline',
       disabled: selectionCount > 1,
+    }
+    const duplicate: OcNodeAction = {
+      key: PROJECT_ENTRY_DUPLICATE_ACTION_KEY,
+      title: projectEntryLabels.value.duplicate,
+      icon: 'mdiNumeric2BoxMultipleOutline',
     }
     const reveal: OcNodeAction = {
       key: PROJECT_ENTRY_REVEAL_ACTION_KEY,
@@ -243,7 +248,9 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
 
       // 行尾只放最常用的两个，完整的一套在右键菜单里。
       return { inline: [rename, moveToTrash],
-        context: [rename, reveal, copyRelativePath, copyAbsolutePath, { type: 'divider' as const, key: 'project-entry-delete-divider' }, moveToTrash] }
+        // 资源包等由应用管理的文件不能有两份。
+        context: [rename, ...(isProjectInternalRelativePath(entry.relativePath) ? [] : [duplicate]), reveal, copyRelativePath,
+          copyAbsolutePath, { type: 'divider' as const, key: 'project-entry-delete-divider' }, moveToTrash] }
     }
     /** 节点会跨次重建沿用，数量要从当前的投影里取。 */
     const currentEntry = () => projectProjection.value.byKey.get(entry.key)
@@ -496,9 +503,10 @@ export function useWorkbenchFileTree(options: UseWorkbenchFileTreeOptions) {
       return session ? `${session.state.id}\0${session.state.resourceKind}\0${session.state.path ?? ''}` : ''
     }, () => projectProjection.value.byKey, () => projectManagementProjection.value.nodeKeyByTargetPath],
     (next, previous) => {
-      if (previous && next[0] === previous[0] && selectedProjectEntryKeys.value.length > 1) {
-        setSelectedKeys(selectedProjectEntryKeys, selectedProjectEntryKeys.value.filter(key => projectProjection.value.byKey.has(key)))
-      } else syncSelectionFromActiveSession(options.activeSession.value)
+      // 只是文件列表刷新时留住选中的条目，新建或复制出来的才不会被拉回当前编辑器的文件
+      const kept = selectedProjectEntryKeys.value.filter(key => projectProjection.value.byKey.has(key))
+      if (previous && next[0] === previous[0] && kept.length > 0) setSelectedKeys(selectedProjectEntryKeys, kept)
+      else syncSelectionFromActiveSession(options.activeSession.value)
     },
     { immediate: true },
   )

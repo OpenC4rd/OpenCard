@@ -6,7 +6,7 @@ import type {
   EditorItemEditorPart,
   EditorItemMeterPart,
 } from '../../../shared/ui/property-editor/propertyEditor.types'
-import { createDefaultAppSettings, type SettingsCategoryKey } from '../model/appSettings'
+import { SETTINGS_CATEGORY_KEYS, createDefaultAppSettings, type SettingsCategoryKey } from '../model/appSettings'
 import { useSettingsViewModel, type SettingsCategoryViewModel } from './useSettingsViewModel'
 
 const cacheUsage = ref({ snapshots: 1.5 * 1024 ** 3, network: 2048, staged: 0 })
@@ -37,7 +37,7 @@ describe('useSettingsViewModel', () => {
     settings.cache.packageLimitGb = 4
     const category = useSettingsViewModel({
       settings: ref(settings),
-      categoryKey: ref('general'),
+      categoryKey: ref('storage'),
       projectOpen: ref(false),
       cacheUsage,
       appLocales,
@@ -85,12 +85,12 @@ describe('useSettingsViewModel', () => {
         .actions.find(action => action.key === actionKey)!
     }
 
-    expect(actionOf('general', 'cache', 'cache.clear').disabled).toBe(false)
+    expect(actionOf('storage', 'cache', 'cache.clear').disabled).toBe(false)
     expect(actionOf('workspace', 'file-tree', 'project-workspace.reset').disabled).toBe(true)
 
     projectOpen.value = true
 
-    expect(actionOf('general', 'cache', 'cache.clear').disabled).toBe(true)
+    expect(actionOf('storage', 'cache', 'cache.clear').disabled).toBe(true)
     expect(actionOf('workspace', 'file-tree', 'project-workspace.reset').disabled).toBe(false)
   })
 
@@ -116,5 +116,22 @@ describe('useSettingsViewModel', () => {
         { key: 'Noto Sans SC', value: 'Noto Sans SC', label: 'Noto Sans SC', cssFamily: 'Noto Sans SC' },
       ],
     }])
+  })
+
+  it('shows every row in exactly one category, and finds it for a jump', () => {
+    const categoryKey = ref<SettingsCategoryKey>('general')
+    const model = useSettingsViewModel({
+      settings: ref(createDefaultAppSettings()), categoryKey, projectOpen: ref(false), cacheUsage, appLocales,
+      translate: (_key, fallback) => fallback,
+    })
+    const rows = SETTINGS_CATEGORY_KEYS.flatMap((key) => {
+      categoryKey.value = key
+      const { cards } = model.activeCategory.value
+      expect(cards.length).toBeGreaterThan(0)
+      return cards.filter(card => !card.key.startsWith('theme:')).flatMap(card => card.items.map(item => item.key))
+    })
+    expect(new Set(rows).size).toBe(rows.length)
+    expect(model.settingsAnchorFor('exporting.openCdeWorkbookAfterExport')).toMatchObject({ category: 'cardDesign', cardKey: 'data-table' })
+    expect(model.settingsAnchorFor('shell.mcpEnabled')?.category).toBe('assistants')
   })
 })

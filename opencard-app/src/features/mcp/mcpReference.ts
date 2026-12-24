@@ -13,7 +13,7 @@ Model
 - A document has a blueprint (front and back faces made of blocks) and cards. A card is the blueprint plus its overrides of block \
 fields. Put what all cards share in the blueprint and only the differences in cards.
 - Cards can extend other cards to layer overrides, e.g. a "fire" card that sets colors. combine_cards multiplies groups such as suits \
-and ranks.
+and ranks, and their amounts.
 - Give data its own custom fields (add_field) and show it with bindings like {{self:cost}}, so one value can drive several blocks.
 
 Workflow
@@ -49,8 +49,8 @@ pkg=author/package.
 @img(src=path.png,w=5mm,h=5mm,fit=contain|cover|fill,align=start|center|end)
 Tags can nest: @align(center){@bold{Attack} @icon(key=combat/sword)}
 
-Resource references: fonts "font:key", icons "icon:set/icon" (as an image source), custom blocks \
-"block:collection/key"; prefix "author/package#" for resources of an installed package. \
+Resource references: fonts "font:key", icons "icon:set/icon" (as an image source), custom blocks by the \
+project-relative path of their .ocblock file; prefix "author/package#" for resources of an installed package. \
 get_project lists what the project has.`
 
 function describeField(definition: EditorPropertyDefinition): string {

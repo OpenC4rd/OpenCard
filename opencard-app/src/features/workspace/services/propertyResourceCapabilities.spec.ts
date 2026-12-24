@@ -12,7 +12,7 @@ const iconSeries: ProjectIconSeries[] = [{
 }]
 
 describe('createResourcePropertyCapabilities', () => {
-  it('projects project and package scopes for fonts, icons, custom blocks, and files', async () => {
+  it('projects project and package scopes for fonts, icons, and files', async () => {
     const coordinate = { author: 'demo', name: 'pack', version: '1.0.0' }
     const packageKey = 'demo/pack@1.0.0'
     const packageEnvironment: ProjectResourceEnvironment = {
@@ -29,11 +29,6 @@ describe('createResourcePropertyCapabilities', () => {
       },
       iconDocument: {},
       iconCatalog: buildProjectIconCatalog(iconSeries, source => `asset://${source}`),
-      customBlockRegistry: {
-        cards: {
-          header: { key: 'header', source: 'blocks/header.ocblock' },
-        },
-      },
     }
     const resourceEnvironment: ProjectResourceEnvironment = {
       kind: 'project',
@@ -49,11 +44,6 @@ describe('createResourcePropertyCapabilities', () => {
       },
       iconDocument: {},
       iconCatalog: buildProjectIconCatalog(iconSeries, source => `asset://project/${source}`),
-      customBlockRegistry: {
-        layout: {
-          banner: { key: 'banner', source: 'blocks/banner.ocblock' },
-        },
-      },
       packages: new Map([['content-fingerprint', {
         coordinate,
         fingerprint: 'content-fingerprint',
@@ -104,43 +94,6 @@ describe('createResourcePropertyCapabilities', () => {
     }))).toEqual([
       { key: 'project', label: 'Current Project', values: ['icon:status/warning'] },
       { key: packageKey, label: 'Demo Pack', values: [`${packageKey}#icon:status/warning`] },
-    ])
-
-    expect(capabilities.customBlocks).toEqual([
-      {
-        key: 'project',
-        label: 'Current Project',
-        packageKey: null,
-        collections: [{
-          key: 'layout',
-          name: 'layout',
-          entries: [{
-            key: 'layout/banner',
-            name: 'banner',
-            collectionKey: 'layout',
-            blockKey: 'banner',
-            value: 'block:layout/banner',
-            source: 'blocks/banner.ocblock',
-          }],
-        }],
-      },
-      {
-        key: packageKey,
-        label: 'Demo Pack',
-        packageKey,
-        collections: [{
-          key: 'cards',
-          name: 'cards',
-          entries: [{
-            key: 'cards/header',
-            name: 'header',
-            collectionKey: 'cards',
-            blockKey: 'header',
-            value: `${packageKey}#block:cards/header`,
-            source: 'blocks/header.ocblock',
-          }],
-        }],
-      },
     ])
 
     expect(capabilities.files?.map(scope => ({ key: scope.key, prefix: scope.prefix }))).toEqual([

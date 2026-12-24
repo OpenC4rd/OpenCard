@@ -159,6 +159,8 @@ export type RenderReadyCardFace = {
   bleed?: number
   dpi?: number
   background: string
+  /** 编辑画布上临时藏起的块：不画也点不中，但照常占位；导出的卡面没有这一项。 */
+  hiddenBlockIds?: ReadonlySet<string>
   children: RenderReadySimpleContainerChild[]
 }
 

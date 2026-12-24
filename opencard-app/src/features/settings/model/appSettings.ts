@@ -35,14 +35,11 @@ export const MAX_CUSTOM_BLOCK_NODES = 100_000
 export type { AppLocale }
 type AppThemePreference = OcThemeId | 'system'
 type StructureTreeSelectionBehavior = 'none' | 'expand' | 'expand-exclusive'
-export type SettingsCategoryKey = 'general' | 'appearance' | 'workspace' | 'versionControl'
 /** 设置页分类的唯一清单：侧栏树、分类投影与跳转都从这里取，避免各处各抄一份。 */
-export const SETTINGS_CATEGORY_KEYS: readonly SettingsCategoryKey[] = [
-  'general',
-  'appearance',
-  'workspace',
-  'versionControl',
-]
+export const SETTINGS_CATEGORY_KEYS = [
+  'general', 'appearance', 'workspace', 'cardDesign', 'versionControl', 'assistants', 'storage',
+] as const
+export type SettingsCategoryKey = typeof SETTINGS_CATEGORY_KEYS[number]
 export function isSettingsCategoryKey(value: unknown): value is SettingsCategoryKey {
   return typeof value === 'string' && (SETTINGS_CATEGORY_KEYS as readonly string[]).includes(value)
 }

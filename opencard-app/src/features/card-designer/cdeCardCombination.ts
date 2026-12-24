@@ -1,4 +1,5 @@
 /** 生成组合：几列卡牌相乘，每种搭配得到一张继承它们的卡牌。 */
+import { amountOf } from '../../entities/card/instance'
 import type { CardInstanceRecord } from '../../entities/card/model'
 
 /** 列里的一张卡牌；新建的也先有 id，生成时才真正加进文档。 */
@@ -42,6 +43,12 @@ export function createCard(name: string, parents: readonly CombinationCard[] = [
     ...(parents.length > 0 ? { extends: parents.map(parent => parent.id) } : {}),
     data: {},
   }
+}
+
+/** 组合出来的卡牌：张数是各来源张数相乘；来源填 0 只是自己不印，不该让整组都没有。 */
+export function createCombinedCard(cards: readonly CombinationCard[], instances: readonly CardInstanceRecord[]): CardInstanceRecord {
+  const amount = cards.reduce((total, { id }) => total * (amountOf(instances.find(instance => instance.id === id) ?? null) || 1), 1)
+  return { ...createCard(combinedName(cards), cards), amount: String(amount) }
 }
 
 export function createCardId(): string {

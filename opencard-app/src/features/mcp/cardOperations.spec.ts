@@ -36,7 +36,7 @@ describe('applyCardOperations', () => {
     const { document, created } = edit(design,
       { op: 'add_card', id: 'red', name: 'Red', data: { title: { color: '#FF0000' } } },
       { op: 'add_card', id: 'one', name: 'One', data: { main: { power: 1 } } },
-      { op: 'add_card', id: 'two', name: 'Two', data: { main: { power: 2 } } },
+      { op: 'add_card', id: 'two', name: 'Two', amount: 2, data: { main: { power: 2 } } },
       { op: 'combine_cards', columns: [['red'], ['one', 'two']], excludeSources: true },
     )
     const combined = document.instances.slice(3)
@@ -44,7 +44,7 @@ describe('applyCardOperations', () => {
     expect(combined).toHaveLength(2)
     expect(created[created.length - 1]).toEqual({
       operation: 3,
-      cards: [{ id: combined[0]!.id, name: 'Red One', amount: '1' }, { id: combined[1]!.id, name: 'Red Two', amount: '1' }],
+      cards: [{ id: combined[0]!.id, name: 'Red One', amount: '1' }, { id: combined[1]!.id, name: 'Red Two', amount: '2' }],
     })
     expect(document.instances[0]!.excludeFromExport).toBe('true')
     expect(applyInstance(document, combined[1]!).faces.front.children[0]!.block).toMatchObject({

@@ -1,3 +1,4 @@
+import { isBlockContainer } from '../../entities/card/tree'
 import {
   createSimpleContainerBlock,
   getBlockProperty,
@@ -14,18 +15,20 @@ import {
   type EditorPropertyDefinition,
 } from '../../entities/card/schema'
 import { isRecord } from '../../shared/model/record'
-import { packageScopeRoots, projectResourceScopeIdentity, resolveProjectResourcePackage, type ProjectResourceEnvironment } from '../workspace/services/projectResourceEnvironment'
-import { parseResourceReference } from '../workspace/services/resourceReference'
-import { formatPackageCoordinate, parsePackageQualifier, type PackageQualifier } from '../workspace/model/packageCoordinate'
-import { resolveResourcePath } from '../workspace/model/scopedResourcePath'
+import { projectResourceScopeIdentity, resolveProjectResourcePackage, type ProjectResourceEnvironment } from '../workspace/services/projectResourceEnvironment'
+import { formatPackageCoordinate, parsePackageQualifier } from '../workspace/model/packageCoordinate'
+import { referenceSyntaxIsValid } from '../workspace/model/scopedResourcePath'
 
 export const CUSTOM_BLOCK_MAX_DEPTH = 32
 const CUSTOM_BLOCK_MAX_NODES = 10_000
 
+type ContainerBlock = SimpleContainerBlock | FlowContainerBlock
+type PublicFields = Readonly<Record<string, EditorPropertyDefinition>>
+
 export type OcBlockDocument = {
   type: 'ocblock'
-  block: SimpleContainerBlock | FlowContainerBlock
-  publicFields: Readonly<Record<string, EditorPropertyDefinition>>
+  block: ContainerBlock
+  publicFields: PublicFields
 }
 
 export type CustomBlockSource = {
@@ -38,80 +41,37 @@ export type CustomBlockSourceCatalog = {
   resolve: (source: string, scope: string) => CustomBlockSource | null
 }
 
-function relativeSourcePath(root: string, target: string): string | null {
-  const normalizedRoot = root.replace(/\\/g, '/').replace(/\/+$/, '')
-  const normalizedTarget = target.replace(/\\/g, '/')
-  const comparableRoot = normalizedRoot.toLocaleLowerCase()
-  const comparableTarget = normalizedTarget.toLocaleLowerCase()
-  if (!comparableTarget.startsWith(`${comparableRoot}/`)) return null
-  return normalizedTarget.slice(normalizedRoot.length + 1)
-}
-
 export function createProjectCustomBlockCatalog(
   environment: ProjectResourceEnvironment,
 ): CustomBlockSourceCatalog {
-  const scopes = new Map<string, ProjectResourceEnvironment>([[environment.namespace, environment]])
-  for (const child of environment.packageEnvironments?.values() ?? []) scopes.set(child.namespace, child)
+  const scopes = new Map([environment, ...environment.packageEnvironments?.values() ?? []]
+    .map(scope => [scope.namespace, scope] as const))
 
-  function packageEnvironment(qualifier: PackageQualifier | undefined): ProjectResourceEnvironment | null {
-    if (!qualifier) return null
-    const pkg = resolveProjectResourcePackage(environment, qualifier)
-    return pkg ? environment.packageEnvironments?.get(formatPackageCoordinate(pkg.coordinate)) ?? null : null
-  }
-
-  function resolveInScope(source: string, current: ProjectResourceEnvironment): CustomBlockSource | null {
-    const parsed = parseResourceReference(source)
-    const reference = parsed.reference
-    if (reference?.kind === 'block') {
-      const target = reference.scope === 'current'
-        ? current
-        : reference.scope === 'host'
-          ? environment
-          : packageEnvironment(reference.qualifier)
-      const [collectionKey, blockKey] = reference.key.split('/')
-      const collection = target?.customBlockRegistry
-        ? Object.entries(target.customBlockRegistry)
-          .find(([key]) => key.toLocaleLowerCase() === (collectionKey ?? '').toLocaleLowerCase())?.[1]
-        : undefined
-      const entry = collection
-        ? Object.entries(collection)
-          .find(([key]) => key.toLocaleLowerCase() === (blockKey ?? '').toLocaleLowerCase())?.[1]
-        : undefined
-      return target && entry ? resolveInScope(entry.source, target) : null
-    }
-
-    const scopeRoot = current.rootPath
-    const projectRoot = environment.rootPath
-    if (!scopeRoot || !projectRoot) return null
-    const resolved = resolveResourcePath({
-      scopeRootPath: scopeRoot,
-      projectRootPath: projectRoot,
-      reference: source,
-      packageRoots: packageScopeRoots(environment.packages),
-    })
-    if (!resolved.ok) return null
+  function targetEnvironment(source: string, current: ProjectResourceEnvironment) {
     const separator = source.indexOf('#')
-    const target = separator === 0 ? environment : separator > 0 ? packageEnvironment(parsePackageQualifier(source.slice(0, separator)) ?? undefined) : current
-    if (!target?.rootPath) return null
-    const relative = relativeSourcePath(target.rootPath, resolved.value)
-    const document = relative ? (target.customBlockSources?.get(relative) ?? target.readCustomBlockSource?.(relative)) : undefined
-    return document ? { scope: target.namespace, document } : null
+    if (separator <= 0) return separator < 0 ? current : environment
+    const qualifier = parsePackageQualifier(source.slice(0, separator))
+    const pkg = qualifier && resolveProjectResourcePackage(environment, qualifier)
+    return pkg ? environment.packageEnvironments?.get(formatPackageCoordinate(pkg.coordinate)) : undefined
   }
 
   return {
     scopes,
     resolve(source, scope) {
-      return resolveInScope(source, scopes.get(scope) ?? environment)
+      if (!referenceSyntaxIsValid(source)) return null
+      const target = targetEnvironment(source, scopes.get(scope) ?? environment)
+      if (!target?.rootPath) return null
+      const path = source.trim().replace(/^[^#]*#/, '').replace(/^\//, '')
+      const document = target.readCustomBlockSource?.(path)
+      return document ? { scope: target.namespace, document } : null
     },
   }
 }
 
-type CustomBlockRuntimeState = 'ready' | 'source-unavailable' | 'limited'
-
 export type CustomBlockRuntimeDescriptor = {
   id: string
   source: string
-  state: CustomBlockRuntimeState
+  state: 'ready' | 'source-unavailable' | 'limited'
 }
 
 type MaterializeCustomBlocksOptions = {
@@ -120,13 +80,9 @@ type MaterializeCustomBlocksOptions = {
   maxNodes?: number
 }
 
-type MaterializeCustomBlocksResult = {
-  resourceScopes: ReadonlyMap<string, ProjectResourceEnvironment>
-  document: CardDocument
-  descriptors: ReadonlyMap<string, CustomBlockRuntimeDescriptor>
-}
-
 const publicFieldForbidden = new Set(['type', 'id', 'children', 'additionalfielddefinition'])
+
+const hasField = (block: object, fieldKey: string) => Object.prototype.hasOwnProperty.call(block, fieldKey)
 
 function clone<T>(value: T): T {
   function unwrap(input: unknown): unknown {
@@ -140,78 +96,53 @@ function clone<T>(value: T): T {
   return structuredClone(unwrap(value)) as T
 }
 
-function normalizePublicFields(
-  value: unknown,
-  root: SimpleContainerBlock | FlowContainerBlock,
-): Readonly<Record<string, EditorPropertyDefinition>> {
-  if (!isRecord(value)) return {}
-  const native = resolvePropertyEditorSchema(root as unknown as Record<string, unknown>).fields
-  const result: Record<string, EditorPropertyDefinition> = {}
-  for (const [fieldKey, candidate] of Object.entries(value)) {
-    if (publicFieldForbidden.has(fieldKey.toLocaleLowerCase())
-      || !Object.prototype.hasOwnProperty.call(root, fieldKey)
-      || !isRecord(candidate)) continue
-    const base = native[fieldKey]
-    if (!base || base.nonOverridable) continue
-    result[fieldKey] = { ...base, ...candidate } as EditorPropertyDefinition
-  }
-  return result
-}
-
-function normalizeOcBlock(value: unknown): OcBlockDocument | null {
-  if (!isRecord(value) || value.type !== 'ocblock' || !isRecord(value.block)) return null
-  const type = value.block.type
-  if (type !== 'simple-container-block' && type !== 'flow-container-block') return null
-  const block = clone(value.block) as SimpleContainerBlock | FlowContainerBlock
-  return {
-    type: 'ocblock',
-    block,
-    publicFields: normalizePublicFields(value.publicFields, block),
-  }
+/** 容器自己能公开的字段。 */
+export function createOcBlockPublicFields(block: ContainerBlock): PublicFields {
+  const { fields } = resolvePropertyEditorSchema(block as unknown as Record<string, unknown>)
+  return Object.fromEntries(Object.entries(fields).filter(([fieldKey, definition]) => (
+    hasField(block, fieldKey) && !publicFieldForbidden.has(fieldKey.toLocaleLowerCase()) && !definition.nonOverridable
+  )))
 }
 
 export function parseOcBlock(value: unknown): OcBlockDocument | null {
-  return normalizeOcBlock(value)
+  if (!isRecord(value) || value.type !== 'ocblock' || !isRecord(value.block)) return null
+  if (value.block.type !== 'simple-container-block' && value.block.type !== 'flow-container-block') return null
+  const block = clone(value.block) as ContainerBlock
+  const native = createOcBlockPublicFields(block)
+  return {
+    type: 'ocblock',
+    block,
+    publicFields: Object.fromEntries(Object.entries(isRecord(value.publicFields) ? value.publicFields : {})
+      .filter(([fieldKey, candidate]) => hasField(native, fieldKey) && isRecord(candidate))
+      .map(([fieldKey, candidate]) => [fieldKey, { ...native[fieldKey], ...candidate as object } as EditorPropertyDefinition])),
+  }
 }
 
 export function resolveCustomBlockPublicFields(
   block: CustomBlock,
   catalog: CustomBlockSourceCatalog | undefined,
   scope = 'project',
-): Readonly<Record<string, EditorPropertyDefinition>> {
-  if (!catalog) return {}
-  return catalog.resolve(block.source, scope)?.document.publicFields ?? {}
+): PublicFields {
+  return catalog?.resolve(block.source, scope)?.document.publicFields ?? {}
 }
 
-export function createOcBlockDocument(
-  block: SimpleContainerBlock | FlowContainerBlock,
-  publicFields: Readonly<Record<string, EditorPropertyDefinition>>,
-): OcBlockDocument {
-  return {
-    type: 'ocblock',
-    block: clone(block),
-    publicFields: clone(publicFields),
-  }
-}
-
-export function createOcBlockPublicFields(
-  block: SimpleContainerBlock | FlowContainerBlock,
-): Readonly<Record<string, EditorPropertyDefinition>> {
-  const fields = resolvePropertyEditorSchema(block as unknown as Record<string, unknown>).fields
-  return Object.fromEntries(Object.entries(fields).filter(([fieldKey, definition]) => (
-    Object.prototype.hasOwnProperty.call(block, fieldKey)
-      && !publicFieldForbidden.has(fieldKey.toLocaleLowerCase())
-      && !definition.nonOverridable
-  )))
+export function createOcBlockDocument(block: ContainerBlock, publicFields: PublicFields): OcBlockDocument {
+  return { type: 'ocblock', block: clone(block), publicFields: clone(publicFields) }
 }
 
 export function serializeOcBlock(document: OcBlockDocument): string {
   return `${JSON.stringify(document, null, 2)}\n`
 }
 
+/** 没有前缀就是宿主文档自己的块，id 原样保留。 */
 function runtimeId(prefix: string, id: string, fallback: string): string {
-  const local = id.trim() || fallback
-  return prefix ? `${prefix}/${local}` : local
+  return prefix ? `${prefix}/${id.trim() || fallback}` : id
+}
+
+function copyFields(target: object, source: object, fieldKeys: readonly string[]): void {
+  for (const fieldKey of fieldKeys) {
+    ;(target as Record<string, unknown>)[fieldKey] = clone((source as Record<string, unknown>)[fieldKey])
+  }
 }
 
 function fallbackContainer(block: CustomBlock): SimpleContainerBlock {
@@ -219,14 +150,8 @@ function fallbackContainer(block: CustomBlock): SimpleContainerBlock {
     id: block.id,
     name: getBlockProperty<string>(block, 'name') ?? 'Custom Block',
   })
-  const schema = getTypePropertyEditorSchema('simple-container-block')
-  const source = block as unknown as Record<string, unknown>
-  for (const fieldKey of Object.keys(schema)) {
-    if (fieldKey === 'children' || fieldKey === 'type' || fieldKey === 'id') continue
-    if (Object.prototype.hasOwnProperty.call(source, fieldKey)) {
-      ;(fallback as unknown as Record<string, unknown>)[fieldKey] = source[fieldKey]
-    }
-  }
+  copyFields(fallback, block, Object.keys(getTypePropertyEditorSchema('simple-container-block'))
+    .filter(fieldKey => !['children', 'type', 'id'].includes(fieldKey) && hasField(block, fieldKey)))
   return fallback
 }
 
@@ -254,77 +179,58 @@ function materializeBlock(
   depth: number,
   state: MaterializeState,
 ): CardBlock {
-  if (state.nodes >= state.maxNodes) {
-    if (block.type === 'custom-block') {
-      const id = prefix ? runtimeId(prefix, block.id, 'custom-block') : block.id
-      state.descriptors.set(id, { id, source: block.source, state: 'limited' })
-      return fallbackContainer({ ...block, id })
-    }
-    return clone(block)
-  }
-  state.nodes += 1
+  const overLimit = state.nodes >= state.maxNodes
+  if (!overLimit) state.nodes += 1
 
   if (block.type === 'custom-block') {
-    const customId = prefix ? runtimeId(prefix, block.id, 'custom-block') : block.id
-    const source = state.catalog.resolve(block.source, scope)
-    if (!source) {
-      const fallback = fallbackContainer({ ...block, id: customId })
-      state.descriptors.set(customId, { id: customId, source: block.source, state: 'source-unavailable' })
-      return fallback
-    }
-    if (depth >= state.maxDepth) {
-      const fallback = fallbackContainer({ ...block, id: customId })
-      state.descriptors.set(customId, { id: customId, source: block.source, state: 'limited' })
-      return fallback
+    const id = runtimeId(prefix, block.id, 'custom-block')
+    const describe = (status: CustomBlockRuntimeDescriptor['state']) => state.descriptors.set(id, { id, source: block.source, state: status })
+    // 超出数量上限就不再去找来源：找一次就会去读一次文件。
+    const source = overLimit ? null : state.catalog.resolve(block.source, scope)
+    if (!source || depth >= state.maxDepth) {
+      describe(source || overLimit ? 'limited' : 'source-unavailable')
+      return fallbackContainer({ ...block, id })
     }
 
-    const template = clone(source.document.block)
+    const template = source.document.block
     const next = {
       ...template,
-      id: customId,
+      id,
       name: getBlockProperty<string>(block, 'name')?.trim() || getBlockProperty<string>(template, 'name'),
-    } as unknown as SimpleContainerBlock | FlowContainerBlock
-    const sourceValues = block as unknown as Record<string, unknown>
-    const publicFields = source.document.publicFields
-    for (const fieldKey of Object.keys(publicFields)) {
-      if (Object.prototype.hasOwnProperty.call(sourceValues, fieldKey)) {
-        ;(next as unknown as Record<string, unknown>)[fieldKey] = clone(sourceValues[fieldKey])
-      }
-    }
-    state.descriptors.set(customId, { id: customId, source: block.source, state: 'ready' })
-    const result = materializeContainer(next, source.scope, customId, depth + 1, state, false)
-    bindFields(result, scope, state, Object.keys(publicFields).filter(field => Object.prototype.hasOwnProperty.call(sourceValues, field)))
+    } as unknown as ContainerBlock
+    const overrides = Object.keys(source.document.publicFields).filter(fieldKey => hasField(block, fieldKey))
+    copyFields(next, block, overrides)
+    describe('ready')
+    const result = materializeContainer(next, source.scope, id, depth + 1, state)
+    bindFields(result, scope, state, overrides)
     return result
   }
 
-  if (block.type !== 'simple-container-block' && block.type !== 'flow-container-block') {
-    const result = prefix ? { ...clone(block), id: runtimeId(prefix, block.id, 'block') } : clone(block)
-    bindFields(result, scope, state)
-    return result
+  if (overLimit) return clone(block)
+  if (isBlockContainer(block)) {
+    return materializeContainer({ ...block, id: runtimeId(prefix, block.id, 'container') }, scope, prefix, depth, state)
   }
-  return materializeContainer(block, scope, prefix, depth, state, Boolean(prefix))
+  const result = { ...clone(block), id: runtimeId(prefix, block.id, 'block') }
+  bindFields(result, scope, state)
+  return result
 }
 
-function materializeContainer<T extends SimpleContainerBlock | FlowContainerBlock>(
+function materializeContainer<T extends ContainerBlock>(
   block: T,
   scope: string,
   prefix: string,
   depth: number,
   state: MaterializeState,
-  rewriteSelf: boolean,
 ): T {
   const result = clone(block)
-  if (rewriteSelf && prefix) result.id = runtimeId(prefix, block.id, 'container')
   bindFields(result, scope, state)
   result.children = []
   for (const [index, child] of block.children.entries()) {
     if (state.nodes >= state.maxNodes) break
-    const childPrefix = prefix
-    const childId = childPrefix ? runtimeId(childPrefix, child.block.id, `child-${index}`) : child.block.id
-    const nextBlock = materializeBlock(child.block, scope, childPrefix, depth, state)
-    const nextLocation = clone(child.location)
-    if (childPrefix) nextLocation.id = runtimeId(childPrefix, child.location.id, `location-${index}`)
-    result.children.push({ block: { ...nextBlock, id: nextBlock.id || childId }, location: nextLocation } as never)
+    result.children.push({
+      block: materializeBlock(child.block, scope, prefix, depth, state),
+      location: { ...clone(child.location), id: runtimeId(prefix, child.location.id, `location-${index}`) },
+    } as never)
   }
   return result
 }
@@ -333,7 +239,7 @@ export function materializeCustomBlocks(
   document: CardDocument,
   options: MaterializeCustomBlocksOptions,
   scope = 'project',
-): MaterializeCustomBlocksResult {
+) {
   const state: MaterializeState = {
     catalog: options.catalog, hostScope: scope,
     maxDepth: options.maxDepth ?? CUSTOM_BLOCK_MAX_DEPTH,
@@ -343,10 +249,7 @@ export function materializeCustomBlocks(
   }
   const nextDocument = clone(document)
   for (const face of Object.values(nextDocument.faces)) {
-    face.children = face.children.map((child) => ({
-      location: clone(child.location),
-      block: materializeBlock(child.block, scope, '', 0, state),
-    }))
+    for (const child of face.children) child.block = materializeBlock(child.block, scope, '', 0, state)
   }
   return { document: nextDocument, descriptors: state.descriptors, resourceScopes: state.resourceScopes }
 }
