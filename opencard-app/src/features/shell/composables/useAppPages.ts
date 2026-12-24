@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onUnmounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SpacePage } from '../spacePage'
 import type { ShellPage } from '../shellLocation'
@@ -18,6 +18,7 @@ import { createExportTemplatePage } from './createExportTemplatePage'
 import { createAboutPage } from './createAboutPage'
 import { useAppProjectActions } from '../services/appProjectActions'
 import { resolveConfirmation } from '../services/appConfirmation'
+import { useMcpServer } from './useMcpServer'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
 
 /** Initialize each page once in the application scope; selecting a page only selects its VM. */
@@ -47,6 +48,8 @@ function createAppPages(destroyWindow: () => Promise<void>) {
   })
   creation = createCreateProjectPage(application.lifecycle)
   templateExport = createExportTemplatePage(workbench.templateTree)
+  const exportProfilesRevision = ref(0)
+  useMcpServer({ workbench, lifecycle: application.lifecycle, onExportProfilesChange: () => { exportProfilesRevision.value += 1 } })
   function placeholder(key: 'market' | 'test', icon: ShellSpaceDefinition['icon']): SpacePage {
     return {
       key, navigation: { key, icon, labelKey: `app.shell.space.${key}` }, content: ComingSoonPageContent,
@@ -61,7 +64,7 @@ function createAppPages(destroyWindow: () => Promise<void>) {
         header: workbench.page.header, bottomPanel: workbench.page.bottomPanel, handleKeydown: workbench.page.handleKeydown },
       version: workbench.versionControl, activateChange: workbench.handleChangesNodeActivate, openFile: workbench.open,
     }),
-    export: createExportPage(workbench.projectExport),
+    export: createExportPage({ ...workbench.projectExport, profilesRevision: exportProfilesRevision }),
     market: { ...placeholder('market', 'mdiStorefront'), navigation: { key: 'market', icon: 'mdiStorefront', labelKey: 'app.shell.space.market', railGroup: 'secondary' } },
     settings: settings.page,
     test: placeholder('test', 'mdiCheckerboard'),

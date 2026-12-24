@@ -176,6 +176,18 @@ export function useSettingsViewModel(
             }, settings.shell.tipsIntervalMinutes,
             options.translate('settings.descriptions.tipsInterval', 'How often a tip shows up in the title bar.')),
           ], { icon: 'mdiLightbulbOnOutline' }),
+          card('mcp', options.translate('settings.cards.mcp', 'MCP server'), [
+            fieldItem('shell.mcpEnabled', {
+              title: options.translate('settings.fields.mcpEnabled', 'Enabled'), fieldType: 'boolean',
+            }, settings.shell.mcpEnabled,
+            options.translate('settings.descriptions.mcpEnabled', 'Lets AI assistants on this computer read and change projects.')),
+          ], {
+            icon: 'mdiCubeUnfolded',
+            actions: [cardAction(
+              'mcp.copy-url', options.translate('settings.actions.copyMcpUrl', 'Copy server address'),
+              'mdiContentCopy', !settings.shell.mcpEnabled,
+            )],
+          }),
           card('updates', options.translate('settings.cards.updates', 'Updates'), [
             fieldItem('updates.showReleaseNotesAfterUpdate', {
               title: options.translate('settings.fields.showReleaseNotesAfterUpdate', 'Show release notes'),

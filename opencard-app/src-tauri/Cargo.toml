@@ -33,10 +33,11 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 git2 = "0.21"
 futures-util = "0.3"
 reqwest = { version = "0.13", features = ["stream"] }
-tokio = { version = "1", features = ["fs", "io-util", "rt-multi-thread"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 sha2 = "0.10"
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
 unicode-normalization = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -934,7 +934,12 @@ export default {
       workspace: '工作区',
       versionControl: '协作',
     },
+    mcp: {
+      copied: '已复制 {url}',
+      startFailed: 'MCP 服务器没有启动：{reason}',
+    },
     cards: {
+      mcp: 'MCP 服务器',
       tutorials: '教程',
       tips: '小贴士',
       interface: '界面',
@@ -951,6 +956,7 @@ export default {
       dataTable: '数据表',
     },
     fields: {
+      mcpEnabled: '启用',
       seenTutorials: '看过的教程',
       language: '语言',
       titleBarNoticeHistoryLimit: '即时信息',
@@ -1000,6 +1006,7 @@ export default {
       customBlockMaxNodes: '自定义块最大展开节点数',
     },
     descriptions: {
+      mcpEnabled: '允许本机的 AI 助手查看和修改项目；复制地址后添加到助手的 MCP 设置里。',
       seenTutorials: '移除标签并保存后，下次进入对应页面时会再次展示教程。',
       cachePackages: '超出上限时下次启动清理',
       cacheNetwork: '超出上限时下次启动清理',
@@ -1068,6 +1075,7 @@ export default {
       },
     },
     actions: {
+      copyMcpUrl: '复制服务器地址',
       copyThemePreset: '复制这套主题预设',
       readThemePreset: '从剪贴板读取主题预设',
       deleteThemePreset: '删除导入的主题',

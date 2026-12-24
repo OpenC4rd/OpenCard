@@ -3,6 +3,7 @@ import type { PositionedGlyphRun, PositionedTextRun } from '../text-layout'
 import type { CanvasAssetStore, LoadedAsset } from './canvasAssetStore'
 import type { IconShape } from '../../../shared/model/iconGeometry'
 import { paintSilhouetteShadow } from './paintSilhouette'
+import { resolveBlockFontFamily } from './paintStyle'
 
 const GLYPH_SHADOW_MASK_COLOR = '#000000'
 /**
@@ -10,26 +11,6 @@ const GLYPH_SHADOW_MASK_COLOR = '#000000'
  * 只要画布带一点旋转就改用亚像素定位。这个角度绕每段文字的中心转，500 像素宽的一段两端只偏约 0.1 像素。
  */
 const GLYPH_UNSNAP_ANGLE = 5e-4
-
-export function resolveBlockFontFamily(
-  fontReference: string | undefined,
-  blockId: string,
-  fieldKey: 'fontFamily' | 'content',
-  resourceContext?: CardRenderResourceContext,
-): string {
-  const raw = (fontReference ?? '').trim()
-  if (!raw) return 'sans-serif'
-  if (resourceContext) {
-    const res = resolveCardResource({
-      value: raw,
-      expect: 'font',
-      blockId,
-      fieldKey,
-    }, resourceContext)
-    if (res.kind === 'font' && res.cssFamily) return res.cssFamily
-  }
-  return raw
-}
 
 function resolveGlyphFillStyle(
   ctx: CanvasRenderingContext2D,

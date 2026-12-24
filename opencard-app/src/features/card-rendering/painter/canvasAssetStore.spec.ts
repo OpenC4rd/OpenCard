@@ -45,6 +45,20 @@ describe('preloadSceneAssets', () => {
     expect(wait.mock.calls.length).toBeGreaterThan(0)
     expect(wait.mock.calls.length).toBeLessThan(10)
   })
+
+  it('loads the weights and slants the text really uses, not only the regular one', async () => {
+    const load = vi.fn(async () => [])
+    vi.stubGlobal('document', { fonts: { load } })
+    const text = { type: 'text-block', id: 'text', fontFamily: 'Serif', fontWeight: 'normal', content: 'a @bold{b @italic{c}}' }
+
+    await createCanvasAssetStore().preloadSceneAssets(
+      { paintOrderNodes: [{ block: text }] } as unknown as CardSceneGraph, contextWith({}),
+    )
+
+    expect(load.mock.calls.map(([font]: unknown[]) => font)).toEqual([
+      '400 16px Serif', 'italic 400 16px Serif', '700 16px Serif', 'italic 700 16px Serif',
+    ])
+  })
 })
 
 describe('decoded images', () => {

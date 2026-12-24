@@ -934,7 +934,12 @@ export default {
       workspace: 'Workspace',
       versionControl: 'Collaboration',
     },
+    mcp: {
+      copied: 'Copied {url}',
+      startFailed: 'The MCP server did not start: {reason}',
+    },
     cards: {
+      mcp: 'MCP server',
       tutorials: 'Tutorials',
       tips: 'Tips',
       interface: 'Interface',
@@ -951,6 +956,7 @@ export default {
       dataTable: 'Data table',
     },
     fields: {
+      mcpEnabled: 'Enabled',
       seenTutorials: 'Viewed tutorials',
       language: 'Language',
       titleBarNoticeHistoryLimit: 'Instant messages',
@@ -1000,6 +1006,7 @@ export default {
       customBlockMaxNodes: 'Custom block maximum nodes',
     },
     descriptions: {
+      mcpEnabled: 'Lets AI assistants on this computer view and change projects. Copy the address into the MCP settings of your assistant.',
       seenTutorials: 'Remove a tag and save to show that guide again on its next entry.',
       cachePackages: 'Cleared on the next start once it is over the limit.',
       cacheNetwork: 'Cleared on the next start once it is over the limit.',
@@ -1068,6 +1075,7 @@ export default {
       },
     },
     actions: {
+      copyMcpUrl: 'Copy server address',
       save: 'Save settings',
       openFile: 'Open settings file',
       copyThemePreset: 'Copy this theme preset',

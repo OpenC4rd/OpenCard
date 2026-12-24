@@ -17,6 +17,7 @@ mod app_storage;
 mod external_open;
 mod file_type_icons;
 mod git_service;
+mod mcp;
 mod network_resource;
 mod resource_package;
 mod resource_package_builder;
@@ -373,7 +374,8 @@ fn source_icon_path(_file_name: &str) -> Option<PathBuf> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(project_directory::DirectoryScans::default())
-        .manage(external_open::ExternalOpenState::from_current_process());
+        .manage(external_open::ExternalOpenState::from_current_process())
+        .manage(mcp::McpServer::default());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -476,6 +478,9 @@ pub fn run() {
             resource_package::recover_resource_package_cache,
             app_storage::measure_directories_bytes,
             resource_package_builder::build_resource_package,
+            mcp::start_mcp_server,
+            mcp::stop_mcp_server,
+            mcp::reply_mcp_request,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -119,6 +119,7 @@ export function createAppSettingsStore(
     else if (key === 'shell.tipsEnabled') candidate.shell.tipsEnabled = value === true
     else if (key === 'shell.tipsIntervalMinutes') candidate.shell.tipsIntervalMinutes = value as number
     else if (key === 'shell.dragHints') candidate.shell.dragHints = value === true
+    else if (key === 'shell.mcpEnabled') candidate.shell.mcpEnabled = value === true
     else if (key === 'updates.showReleaseNotesAfterUpdate') {
       candidate.updates.showReleaseNotesAfterUpdate = value === true
     } else if (key === 'exporting.openCdeWorkbookAfterExport') {

@@ -1,5 +1,5 @@
 /** 导出空间：侧栏是配置树，内容区编辑当前配置并运行。 */
-import { computed, watch } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ExportPageContent from '../../exporting/components/ExportPageContent.vue'
 import type { OcNode, OcNodeAction, OcNodeActionEvent, OcNodeCollection, OcNodeSelectionEvent } from '../../../shared/ui/node/node.types'
@@ -27,6 +27,8 @@ type ExportPageOptions = Omit<ExportSpaceOptions, 'newProfileName'> & {
   planPreview: ExportPreviewOptions['plan']
   renderPreviewPage: ExportPreviewOptions['renderPage']
   releasePreview: ExportPreviewOptions['release']
+  /** 配置在别处改过就加一，这里跟着重读。 */
+  profilesRevision: Readonly<Ref<number>>
 }
 
 export function createExportPage(options: ExportPageOptions) {
@@ -45,7 +47,7 @@ export function createExportPage(options: ExportPageOptions) {
     release: options.releasePreview,
   })
 
-  watch([navigation.isExport, project.projectPath], ([active, path]) => {
+  watch([navigation.isExport, project.projectPath, options.profilesRevision], ([active, path]) => {
     if (active && path) void space.load()
   }, { immediate: true })
 

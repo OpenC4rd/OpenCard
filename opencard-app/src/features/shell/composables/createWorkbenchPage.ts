@@ -722,8 +722,8 @@ export function createWorkbenchPage(options: {
       planPreview: planProjectExportPreview, renderPreviewPage: renderProjectExportPreviewPage, releasePreview: releaseProjectExportPreview,
     },
     closeWorkspaceSessions, requestProjectClose, requestApplicationClose, cancelExportsAndWait,
-    newDocument: createUntitledOpenCard, addResourcePackageToProject,
+    newDocument: createUntitledOpenCard, addResourcePackageToProject, sessions,
     openIconRegistry: async () => { await handleProjectManagementSelect([resolveProjectPath(PROJECT_ICON_REGISTRY_PATH)]) },
-    templateTree: { projectTreeData, selectedProjectEntryKeys },
+    templateTree: { projectTreeData, selectedProjectEntryKeys }, closeSessionsByPath, remapSessionPaths,
   }
 }

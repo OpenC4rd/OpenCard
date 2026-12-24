@@ -162,6 +162,7 @@ export type AppSettingKey =
   | 'shell.tipsEnabled'
   | 'shell.tipsIntervalMinutes'
   | 'shell.dragHints'
+  | 'shell.mcpEnabled'
   | 'updates.showReleaseNotesAfterUpdate'
   | 'exporting.openCdeWorkbookAfterExport'
   | 'cache.packageLimitGb'
@@ -212,6 +213,8 @@ export interface AppSettings {
     tipsIntervalMinutes: number
     /** 拖动列表条目时，说明松手后会发生什么、为什么不能放。 */
     dragHints: boolean
+    /** 在本机开一个 MCP 服务器，让 AI 助手操作项目。 */
+    mcpEnabled: boolean
   }
   updates: {
     /** 更新后是否自动弹出版本说明。 */
@@ -279,13 +282,8 @@ export type SettingsIntent =
   | { type: 'theme-font.change'; themeId: OcThemeId; value: string }
   | { type: 'theme.copy' | 'theme.read'; themeId: OcThemeId }
   | { type: 'theme-name.change'; themeId: OcThemeId; name: string }
-  | { type: 'identity.regenerate' }
-  | { type: 'locale.refresh' }
-  | { type: 'locale-folder.open' }
-  | {
-      type: 'project-workspace.reset'
-    }
-  | { type: 'cache.clear' | 'project.adapt' }
+  | { type: 'identity.regenerate' | 'locale.refresh' | 'locale-folder.open' }
+  | { type: 'project-workspace.reset' | 'cache.clear' | 'project.adapt' | 'mcp.copy-url' }
 
 const DEFAULT_PUBLISHER_KEY = createPublisherKey()
 export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
@@ -315,6 +313,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
     tipsEnabled: true,
     tipsIntervalMinutes: 5,
     dragHints: true,
+    mcpEnabled: false,
   }),
   updates: Object.freeze({
     showReleaseNotesAfterUpdate: true,
@@ -686,6 +685,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       tipsEnabled: booleanOr(shell.tipsEnabled, defaults.shell.tipsEnabled),
       tipsIntervalMinutes: clampTipsIntervalMinutes(shell.tipsIntervalMinutes),
       dragHints: booleanOr(shell.dragHints, defaults.shell.dragHints),
+      mcpEnabled: booleanOr(shell.mcpEnabled, defaults.shell.mcpEnabled),
     },
     updates: {
       showReleaseNotesAfterUpdate: booleanOr(updates.showReleaseNotesAfterUpdate, defaults.updates.showReleaseNotesAfterUpdate),

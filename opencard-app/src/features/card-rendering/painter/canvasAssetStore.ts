@@ -2,6 +2,7 @@ import { resolveCardResource, type CardRenderResourceContext } from '../cardRend
 import type { CardSceneGraph } from '../geometry'
 import type { RenderReadyImageBlock, RenderReadyTextBlock } from '../render.types'
 import { parseCardMarkup, type CardMarkupBlockNode, type CardMarkupInlineNode } from '../markup'
+import { resolveBlockFontFamily } from './paintStyle'
 import { formatProjectIconPath } from '../../../shared/rich-text/projectIconReference'
 
 export type LoadedAsset = HTMLImageElement | ImageBitmap
@@ -15,6 +16,13 @@ export type CanvasAssetStore = {
 }
 
 const MAX_RESOURCE_WAITS = 4
+const FONT_WEIGHTS = { light: 300, normal: 400, bold: 700 }
+
+/** 浏览器只在用到时才读字体文件，画之前不要来，第一次画出的就是替代字体。加载不了时照样用替代字体画。 */
+async function loadFont(font: string, text: string): Promise<void> {
+  if (typeof document === 'undefined') return
+  try { await document.fonts?.load?.(font, text) } catch { /* 字体环境自己会报告加载失败 */ }
+}
 
 /**
  * 解码后的图片整个应用共用一份：同一张图被设计画布、图层视图和导出各问一遍时只解码一次。
@@ -108,9 +116,18 @@ export function createCanvasAssetStore(): CanvasAssetStore {
       } else if (block.type === 'text-block') {
         const textBlock = block as RenderReadyTextBlock
         if (!textBlock.content) continue
-        extractInlineAssets(parseCardMarkup(textBlock.content).document.blocks, (ref) => {
+        const families = new Set([resolveBlockFontFamily(textBlock.fontFamily, textBlock.id, 'fontFamily', resourceContext)])
+        const weights = new Set([FONT_WEIGHTS[textBlock.fontWeight ?? 'normal'] ?? 400])
+        const slants = new Set([''])
+        visitInlineNodes(parseCardMarkup(textBlock.content).document.blocks, (ref) => {
           if (ref.type === 'img') request(ref.src, textBlock.id, 'content')
-          else if (ref.type === 'icon') {
+          else if (ref.type === 'span') {
+            const { fontFamily, bold, italic, fillSource } = ref.style
+            if (fontFamily) families.add(resolveBlockFontFamily(fontFamily, textBlock.id, 'content', resourceContext))
+            if (bold) weights.add(FONT_WEIGHTS.bold)
+            if (italic) slants.add('italic ')
+            if (fillSource) request(fillSource, textBlock.id, 'content')
+          } else if (ref.type === 'icon') {
             request(formatProjectIconPath({
               packageKey: ref.pkg ?? null,
               seriesKey: ref.key.includes('/') ? ref.key.split('/')[0]! : '',
@@ -118,6 +135,9 @@ export function createCanvasAssetStore(): CanvasAssetStore {
             }), textBlock.id, 'content')
           }
         })
+        for (const family of families) for (const weight of weights) for (const slant of slants) {
+          loads.push(loadFont(`${slant}${weight} 16px ${family}`, textBlock.content))
+        }
       }
     }
 
@@ -319,14 +339,10 @@ async function prepareSvgSource(src: string): Promise<string> {
   }
 }
 
-function extractInlineAssets(
-  blocks: readonly CardMarkupBlockNode[],
-  onAsset: (node: { type: 'icon'; key: string; pkg?: string | null } | { type: 'img'; src: string }) => void,
-) {
+function visitInlineNodes(blocks: readonly CardMarkupBlockNode[], visit: (node: CardMarkupInlineNode) => void) {
   function visitInline(node: CardMarkupInlineNode) {
-    if (node.type === 'icon') onAsset(node)
-    else if (node.type === 'img') onAsset(node)
-    else if (node.type === 'span') node.children.forEach(visitInline)
+    visit(node)
+    if (node.type === 'span') node.children.forEach(visitInline)
   }
 
   for (const block of blocks) {

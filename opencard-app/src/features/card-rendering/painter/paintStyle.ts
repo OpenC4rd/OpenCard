@@ -1,3 +1,5 @@
+import { resolveCardResource, type CardRenderResourceContext } from '../cardRenderResources'
+
 export type PaintStyle = string | CanvasGradient | CanvasPattern
 
 type RectArea = {
@@ -113,4 +115,24 @@ export function roundRectPath(
   ctx.arcTo(x, y + height, x, y, r)
   ctx.arcTo(x, y, x + width, y, r)
   ctx.closePath()
+}
+
+export function resolveBlockFontFamily(
+  fontReference: string | undefined,
+  blockId: string,
+  fieldKey: 'fontFamily' | 'content',
+  resourceContext?: CardRenderResourceContext,
+): string {
+  const raw = (fontReference ?? '').trim()
+  if (!raw) return 'sans-serif'
+  if (resourceContext) {
+    const res = resolveCardResource({
+      value: raw,
+      expect: 'font',
+      blockId,
+      fieldKey,
+    }, resourceContext)
+    if (res.kind === 'font' && res.cssFamily) return res.cssFamily
+  }
+  return raw
 }

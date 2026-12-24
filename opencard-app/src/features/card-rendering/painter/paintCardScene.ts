@@ -22,7 +22,7 @@ import {
   type PositionedTextRun,
   type PositionedImageRun,
 } from '../text-layout'
-import { parsePaintStyle, roundRectPath } from './paintStyle'
+import { parsePaintStyle, resolveBlockFontFamily, roundRectPath } from './paintStyle'
 import type { CanvasAssetStore, LoadedAsset } from './canvasAssetStore'
 import { formatProjectIconPath } from '../../../shared/rich-text/projectIconReference'
 import { createDeviceLayer } from './deviceBuffer'
@@ -34,7 +34,6 @@ import {
   paintGlyphPass,
   paintGlyphShape,
   paintRunShadow,
-  resolveBlockFontFamily,
 } from './paintGlyphRun'
 
 export type PaintSceneOptions = {

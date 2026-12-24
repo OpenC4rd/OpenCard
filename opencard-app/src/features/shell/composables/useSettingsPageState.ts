@@ -9,6 +9,7 @@ import { fileSystemService } from '../../workspace/services/fileSystemService'
 import { describeError } from '../../../shared/model/error'
 import { createPublisherKey, isSettingsCategoryKey, resolveCommitterIdentity, parseAppTheme, serializeAppTheme, type SettingsCategoryKey, type SettingsIntent } from '../../settings/model/appSettings'
 import { createSettingsSection } from '../sections/settingsSection'
+import { MCP_URL } from '../../mcp/mcpServer'
 import { useSettingsViewModel } from '../../settings/composables/useSettingsViewModel'
 import { useProjectStore } from '../../workspace/store/projectStore'
 import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
@@ -94,6 +95,10 @@ export function useSettingsPageState(options: {
       case 'identity.regenerate': return store.updateSetting('identity.publisherKey', createPublisherKey())
       case 'locale.refresh': return reloadLocales()
       case 'locale-folder.open': return openLocaleFolder()
+      case 'mcp.copy-url':
+        try { await navigator.clipboard.writeText(MCP_URL); notifySuccess(t('settings.mcp.copied', { url: MCP_URL }), 'mdiContentCopy') }
+        catch (error) { notifyError(describeError(error)) }
+        return
       case 'project.adapt': {
         const root = useProjectStore().projectPath.value
         if (!root) return
