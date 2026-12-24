@@ -1,9 +1,11 @@
 import type { CardDocument, CardFaceKey, CardInstanceRecord } from '../../entities/card/model'
-import { OBJECT_FOLDER_SUFFIX } from '../../entities/ocstate/ocstate'
+import { OBJECT_FILE_NAME, OBJECT_FOLDER_SUFFIX } from '../../entities/ocstate/ocobject'
+import { getPathDirectory } from '../../shared/model/filePath'
 import { prepareCardRender } from '../card-rendering/renderPipeline'
 import {
   type ExportDocumentSnapshot,
   type ExportObjectFile,
+  type ExportObjectTarget,
   type ExportPlan,
   type ExportPlanEntry,
   type ExportTaskValidationIssue,
@@ -16,7 +18,8 @@ import { imposeCards, type ExportPdfPage, type ExportSheetCard } from './exportI
 import { createExportPageOverlay } from './exportPageRegions'
 import { createExportFileVariables, expandExportRegions, expandExportRichText, expandExportTemplate, findExportVariable, sanitizeSegment } from './exportVariables'
 import { createExportWatermarkChildren } from './exportWatermark'
-import { createObjectFile } from './exportObjects'
+import { amountOf } from '../../entities/card/instance'
+import { cardFingerprint, createObjectFile, objectInstances } from './exportObjects'
 import type { ExportFaces, ExportImagesRule, ExportPdfRule, ExportProfile } from '../workspace/model/projectExportProfile'
 
 function joinPath(directory: string, fileName: string): string {
@@ -25,9 +28,8 @@ function joinPath(directory: string, fileName: string): string {
 }
 
 function projectionsFor(snapshot: ExportDocumentSnapshot, { rule, selection: selectionMode }: ExportProfile): (CardInstanceRecord | null)[] {
+  if (rule.kind === 'objects') return objectInstances(snapshot.document)
   const instances = snapshot.document.instances.filter(instance => instance.excludeFromExport !== 'true')
-  // 有卡牌时母版只是模板，不是桌上的东西；没有卡牌的文档（比如桌面）自己就是一个物体。
-  if (rule.kind === 'objects') return snapshot.document.instances.length ? instances : [null]
   return [
     ...(selectionMode !== 'instances' ? [null] : []),
     ...(selectionMode !== 'blueprint' ? instances : []),
@@ -51,12 +53,6 @@ function uniqueFileName(stem: string, extension: string, used: Set<string>): str
   }
   used.add(candidate.toLocaleLowerCase())
   return candidate
-}
-
-function copiesOf(instance: CardInstanceRecord | null, rule: ExportPdfRule): number {
-  if (!rule.useAmount || !instance) return 1
-  const amount = Math.floor(Number(instance.amount))
-  return Number.isFinite(amount) && amount >= 0 ? amount : 1
 }
 
 type PlannedCard = {
@@ -85,29 +81,46 @@ function planImages(
   return entries
 }
 
-/** 每个物体是一个 `.ocobject` 文件夹，装着定义和各面的图片。牌桌按路径引用物体，所以重名直接报错，不像图片那样自动加后缀。 */
-function planObjects(
-  options: PrepareExportTaskOptions,
+const isTarget = ({ source }: ExportObjectTarget, sourcePath: string, instance: CardInstanceRecord | null): boolean =>
+  source.document === sourcePath && source.card === instance?.id
+
+/**
+ * 每个物体是一个 `.ocobject` 文件夹，装着定义和各面的图片。牌桌按路径引用物体，所以重名直接报错，不像图片那样自动加后缀。
+ * 指定了 `targets` 就写回它们原来的文件夹，牌改了名也不换地方。
+ */
+async function planObjects(
+  { profile, environment, targets }: PrepareExportTaskOptions,
   cards: readonly PlannedCard[],
   rule: ExportImagesRule,
-): Pick<ExportPlan, 'entries' | 'objects'> | ExportTaskValidationIssue {
+): Promise<Pick<ExportPlan, 'entries' | 'objects'> | ExportTaskValidationIssue> {
   const used = new Set<string>()
   const entries: ExportPlanEntry[] = []
   const objects: ExportObjectFile[] = []
   for (const { document, instance, sourcePath, render } of cards) {
-    const variables = createExportFileVariables(document, instance, sourcePath, null, options.environment.dictionary ?? null)
-    const expanded = expandExportTemplate(rule.fileName, variables)
-    const token = findExportVariable(expanded)
-    if (token) return { code: 'unknown-variable', path: token }
-    const name = sanitizeSegment(expanded, 'card')
-    if (used.has(name.toLocaleLowerCase())) return { code: 'duplicate-object', path: name }
-    used.add(name.toLocaleLowerCase())
+    let folders = targets?.filter(target => isTarget(target, sourcePath, instance)).map(target => target.folder)
+    if (!folders) {
+      const variables = createExportFileVariables(document, instance, sourcePath, null, environment.dictionary ?? null)
+      const expanded = expandExportTemplate(rule.fileName, variables)
+      const token = findExportVariable(expanded)
+      if (token) return { code: 'unknown-variable', path: token }
+      const name = sanitizeSegment(expanded, 'card')
+      if (used.has(name.toLocaleLowerCase())) return { code: 'duplicate-object', path: name }
+      used.add(name.toLocaleLowerCase())
+      folders = [joinPath(profile.output.directory, `${name}${OBJECT_FOLDER_SUFFIX}`)]
+    }
     const images = facesOf(rule).map(faceKey => [faceKey, `${faceKey}.${rule.format === 'jpeg' ? 'jpg' : 'png'}`] as const)
-    const file = createObjectFile(render.document, images)
-    if ('invalidSlot' in file) return { code: 'invalid-slot', path: `${sourcePath} · ${file.invalidSlot}` }
-    const directory = joinPath(options.profile.output.directory, `${name}${OBJECT_FOLDER_SUFFIX}`)
-    entries.push(...images.map(([faceKey, image]) => ({ sourcePath, outputPath: joinPath(directory, image), faceKey, render })))
-    objects.push({ sourcePath, outputPath: joinPath(directory, 'object.json'), text: file.text })
+    const file = createObjectFile(render.document, images, {
+      source: {
+        document: sourcePath, ...(instance && { card: instance.id }), profile: profile.id,
+        fingerprint: await cardFingerprint(document, instance, environment),
+      },
+      amount: amountOf(instance),
+    })
+    if ('invalidSlot' in file) return { code: 'invalid-slot', path: `${sourcePath}: ${file.invalidSlot}` }
+    for (const folder of folders) {
+      entries.push(...images.map(([faceKey, image]) => ({ sourcePath, outputPath: joinPath(folder, image), faceKey, render })))
+      objects.push({ sourcePath, outputPath: joinPath(folder, OBJECT_FILE_NAME), text: file.text })
+    }
   }
   return { entries, objects }
 }
@@ -149,7 +162,7 @@ function planPdf(
     const bleed = face.bleed ?? 0
     return { key: entries.length - 1, width: face.width + bleed * 2, height: face.height + bleed * 2, bleed }
   }
-  const printed = cards.flatMap(card => Array<PlannedCard>(copiesOf(card.instance, rule)).fill(card))
+  const printed = cards.flatMap(card => Array<PlannedCard>(rule.useAmount ? amountOf(card.instance) : 1).fill(card))
   const duplex = rule.faces === 'both' && rule.paper.duplex !== 'none'
   const fronts = printed.flatMap(card => (duplex ? ['front' as const] : FACE_KEYS[rule.faces]).map(face => place(card, face)))
   const backs = duplex ? printed.map(card => place(card, 'back')) : null
@@ -184,7 +197,7 @@ function planPdf(
 }
 
 export async function prepareExportTask(options: PrepareExportTaskOptions): Promise<ExportPreparationResult> {
-  const { profile } = options
+  const { profile, targets } = options
   const issues = validateExportProfile(profile)
   if (issues.length > 0) return { ok: false, issues }
 
@@ -209,6 +222,7 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
   for (const snapshot of snapshots) {
     try {
       for (const instance of projectionsFor(snapshot, profile)) {
+        if (targets && !targets.some(target => isTarget(target, snapshot.sourcePath, instance))) continue
         const document = withImageWatermark(snapshot, instance, profile, options.environment.dictionary ?? null)
         if ('code' in document) {
           planningIssues.push(document)
@@ -238,14 +252,14 @@ export async function prepareExportTask(options: PrepareExportTaskOptions): Prom
   }
   if (planningIssues.length > 0) return { ok: false, issues: planningIssues }
 
-  const outputDirectory = profile.output.directory
+  const outputDirectory = targets?.length ? getPathDirectory(targets[0].folder) : profile.output.directory
   if (profile.rule.kind === 'pdf') {
     const planned = planPdf(options, cards, profile.rule)
     if ('code' in planned) return { ok: false, issues: [planned] }
     return { ok: true, plan: { profile, outputDirectory, ...planned } }
   }
   if (profile.rule.kind === 'objects') {
-    const planned = planObjects(options, cards, profile.rule)
+    const planned = await planObjects(options, cards, profile.rule)
     if ('code' in planned) return { ok: false, issues: [planned] }
     if (planned.entries.length === 0) return { ok: false, issues: [{ code: 'empty-plan' }] }
     return { ok: true, plan: { profile, outputDirectory, ...planned } }

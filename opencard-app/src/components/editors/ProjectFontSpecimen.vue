@@ -212,7 +212,7 @@ watch(() => props.family ?? props.composition, () => { fontInfoOpen.value = fals
 function faceLabel(weight: FontSlot['weight'], style: FontSlot['style']): string {
   const weightKey = { light: 'weightLight', normal: 'weightNormal', bold: 'weightBold' }[weight]
   const weightLabel = t(`projectConfig.fonts.${weightKey}`)
-  return style === 'italic' ? `${weightLabel} · ${t('projectConfig.fonts.styleItalic')}` : weightLabel
+  return style === 'italic' ? `${weightLabel} ${t('projectConfig.fonts.styleItalic')}` : weightLabel
 }
 function findSlot(familyKey: string | null, key: string | null): FontSlot | null {
   if (!familyKey) return null

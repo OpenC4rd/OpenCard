@@ -143,7 +143,7 @@ export type CustomBlock = BlockIdentity & {
 export type SlotBlock = BlockIdentity & {
     type: "slot-block"
     slot: string
-    arrange?: "stack" | "row"
+    arrange?: "stack" | "row" | "free"
 }
 
 export type CardBlock =

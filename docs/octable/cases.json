@@ -1,0 +1,210 @@
+{
+  "cases": [
+    {
+      "name": "新建：不写 index 放到最上面（末尾），不写 face 用第一个面",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"card","to":{"owner":"table","slot":"deck"}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2","n1"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40},"n1":{"object":"card","face":"front"}}}
+    },
+    {
+      "name": "新建：写了 face 和 rotation，index 0 排到最下面",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"card","face":"back","rotation":90,"to":{"owner":"table","slot":"deck","index":0}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["n1","c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40},"n1":{"object":"card","face":"back","rotation":90}}}
+    },
+    {
+      "name": "新建：放进 free 槽位时带上坐标",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"card","to":{"owner":"table","slot":"area","x":5,"y":6}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2","n1"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40},"n1":{"object":"card","face":"front","x":5,"y":6}}}
+    },
+    {
+      "name": "新建：物体没有面时不写 face",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"token":{}},"entities":{"table":{"object":"table","slots":{"deck":["c1"]}},"c1":{"object":"token"}}},
+      "do": [{"type":"create","id":"n1","object":"token","to":{"owner":"table","slot":"deck"}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"token":{}},"entities":{"table":{"object":"table","slots":{"deck":["c1","n1"]}},"c1":{"object":"token"},"n1":{"object":"token"}}}
+    },
+    {
+      "name": "同一批里先新建再拿下桌，新建的东西留在桌外",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"card","to":{"owner":"table","slot":"deck"}}, {"type":"move","id":"n1","to":null}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40},"n1":{"object":"card","face":"front"}}}
+    },
+    {
+      "name": "从箱子里挪到牌堆中间（index 1）",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c3","to":{"owner":"table","slot":"deck","index":1}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c3","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed"},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "换到别的槽位不写 index 时放到最上面",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"discard"}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c2"],"discard":["b1","c1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "index 超出长度按末尾处理",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"deck","index":99}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c2","c1"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "换槽位时清掉原来的坐标",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"f1","to":{"owner":"table","slot":"deck"}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2","f1"],"discard":["b1"],"area":["f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back"},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "同槽位挪动且没写坐标时保留原坐标",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"f1","to":{"owner":"table","slot":"area","index":0}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "同槽位挪动时写了坐标就更新坐标",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"f1","to":{"owner":"table","slot":"area","index":1,"x":11,"y":21}}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f2","f1"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":11,"y":21},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "拿下桌后容器里的槽位被删掉，东西仍在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c3","to":null}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed"},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "旋转为 0 时删掉 rotation 字段",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"rotate","id":"c1","rotation":90}, {"type":"rotate","id":"c1","rotation":0}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "旋转角度可以是小数",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"rotate","id":"c1","rotation":45.5}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back","rotation":45.5},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "换面：新面在物体的面里，旋转保持不变",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back","rotation":90},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"face","id":"c1","face":"front"}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"front","rotation":90},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "删除容器后，里面的东西留在桌外",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"delete","id":"b1"}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"area":["f1","f2"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "不能把东西放进它自己",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"b1","to":{"owner":"b1","slot":"inside"}}],
+      "error": "cycle",
+      "nameInvolved": "b1"
+    },
+    {
+      "name": "不能把东西放进它自己的子孙里",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["b2"]}},"b2":{"object":"box","face":"open","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"b1","to":{"owner":"b2","slot":"inside"}}],
+      "error": "cycle",
+      "nameInvolved": "b1"
+    },
+    {
+      "name": "根（桌子）不能移动",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"table","to":{"owner":"b1","slot":"inside"}}],
+      "error": "root",
+      "nameInvolved": "table"
+    },
+    {
+      "name": "根（桌子）不能删除",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"delete","id":"table"}],
+      "error": "root",
+      "nameInvolved": "table"
+    },
+    {
+      "name": "目标槽位在物体里没有定义",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"nope"}}],
+      "error": "slot-unknown",
+      "nameInvolved": "nope"
+    },
+    {
+      "name": "目标 entity 不存在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"ghost","slot":"deck"}}],
+      "error": "entity-missing",
+      "nameInvolved": "ghost"
+    },
+    {
+      "name": "要删除的 entity 不存在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"delete","id":"ghost"}],
+      "error": "entity-missing",
+      "nameInvolved": "ghost"
+    },
+    {
+      "name": "新建时 id 已经存在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"c1","object":"card","to":{"owner":"table","slot":"deck"}}],
+      "error": "entity-exists",
+      "nameInvolved": "c1"
+    },
+    {
+      "name": "新建时 id 含有不允许的字符",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"a/b","object":"card","to":{"owner":"table","slot":"deck"}}],
+      "error": "name-invalid",
+      "nameInvolved": "a/b"
+    },
+    {
+      "name": "新建时物体定义不存在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"nothing","to":{"owner":"table","slot":"deck"}}],
+      "error": "object-missing",
+      "nameInvolved": "nothing"
+    },
+    {
+      "name": "新建时指定的面不在物体里",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"create","id":"n1","object":"card","face":"side","to":{"owner":"table","slot":"deck"}}],
+      "error": "face-unknown",
+      "nameInvolved": "side"
+    },
+    {
+      "name": "换面时新面不在物体里",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"face","id":"c1","face":"side"}],
+      "error": "face-unknown",
+      "nameInvolved": "side"
+    },
+    {
+      "name": "槽位索引为负数",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"deck","index":-1}}],
+      "error": "number-invalid"
+    },
+    {
+      "name": "槽位索引不是整数",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"deck","index":1.5}}],
+      "error": "number-invalid"
+    },
+    {
+      "name": "多条里中途失败，整批作废（报第一条失败的原因）",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"move","id":"c1","to":{"owner":"table","slot":"discard"}}, {"type":"create","id":"n1","object":"nothing","to":{"owner":"table","slot":"deck"}}, {"type":"delete","id":"c2"}],
+      "error": "object-missing",
+      "nameInvolved": "nothing"
+    },
+    {
+      "name": "多条里中途换面失败（前面的旋转已做，后面的删除不执行）",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"rotate","id":"c1","rotation":90}, {"type":"face","id":"c1","face":"side"}, {"type":"delete","id":"c2"}],
+      "error": "face-unknown",
+      "nameInvolved": "side"
+    }
+  ]
+}

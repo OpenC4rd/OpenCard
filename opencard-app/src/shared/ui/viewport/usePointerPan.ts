@@ -1,7 +1,7 @@
 import { ref, type Ref } from 'vue'
 
 /** 鼠标点出来的焦点不画焦点环；`focusVisible` 还没进 TS 的 DOM 类型。 */
-const POINTER_FOCUS: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: false }
+export const POINTER_FOCUS: FocusOptions & { focusVisible?: boolean } = { preventScroll: true, focusVisible: false }
 
 interface PointerPanOptions {
   panBy: (deltaX: number, deltaY: number) => void

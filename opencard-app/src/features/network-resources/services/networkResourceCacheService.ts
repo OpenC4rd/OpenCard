@@ -10,6 +10,7 @@
  */
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { basename, join } from '@tauri-apps/api/path'
+import { sha256Hex } from '../../../shared/model/hash'
 import { toKeySlug } from '../../../shared/model/keySlug'
 import {
   APP_CACHE_NETWORK_DIRECTORY_NAME,
@@ -78,11 +79,6 @@ async function defaultDownload(
     cacheRoot,
     onProgress: new Channel(),
   })
-}
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /**

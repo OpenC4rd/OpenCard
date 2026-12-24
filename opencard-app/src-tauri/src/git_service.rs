@@ -19,6 +19,7 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 /exports/
+/records/
 ";
 static REVISION_SNAPSHOTS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 static REPOSITORY_LOCKS: Mutex<BTreeMap<String, Arc<RwLock<()>>>> = Mutex::new(BTreeMap::new());
@@ -103,7 +104,10 @@ pub type GitServiceResult<T> = Result<T, GitServiceError>;
  * 把这条线程让出去：一次慢的克隆后面排多少个读取，下载、读目录这些异步命令都照常有线程可用。
  */
 fn repository_lock(project_root: &str) -> Arc<RwLock<()>> {
-    let key = project_root.replace('\\', "/").trim_end_matches('/').to_owned();
+    let key = project_root
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_owned();
     REPOSITORY_LOCKS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -113,7 +117,10 @@ fn repository_lock(project_root: &str) -> Arc<RwLock<()>> {
 }
 
 // 持锁线程 panic 只污染锁本身，取回内层值继续用，别让一次失败让这个仓库的 git 命令永久不可用。
-fn run_shared<T>(project_root: &str, operation: impl FnOnce() -> GitServiceResult<T>) -> GitServiceResult<T> {
+fn run_shared<T>(
+    project_root: &str,
+    operation: impl FnOnce() -> GitServiceResult<T>,
+) -> GitServiceResult<T> {
     tokio::task::block_in_place(|| {
         let lock = repository_lock(project_root);
         let _guard = lock.read().unwrap_or_else(PoisonError::into_inner);
@@ -121,7 +128,10 @@ fn run_shared<T>(project_root: &str, operation: impl FnOnce() -> GitServiceResul
     })
 }
 
-fn run_exclusive<T>(project_root: &str, operation: impl FnOnce() -> GitServiceResult<T>) -> GitServiceResult<T> {
+fn run_exclusive<T>(
+    project_root: &str,
+    operation: impl FnOnce() -> GitServiceResult<T>,
+) -> GitServiceResult<T> {
     tokio::task::block_in_place(|| {
         let lock = repository_lock(project_root);
         let _guard = lock.write().unwrap_or_else(PoisonError::into_inner);
@@ -795,17 +805,17 @@ fn commit_changed_files(
     commit: &git2::Commit<'_>,
 ) -> GitServiceResult<Vec<CommitChangedFile>> {
     let tree = commit.tree().map_err(GitServiceError::from_git)?;
-    let parent_tree = commit
-        .parent(0)
-        .ok()
-        .and_then(|parent| parent.tree().ok());
+    let parent_tree = commit.parent(0).ok().and_then(|parent| parent.tree().ok());
     let diff = repository
         .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), None)
         .map_err(GitServiceError::from_git)?;
     let mut files = diff
         .deltas()
         .filter_map(|delta| {
-            let path = delta.new_file().path().or_else(|| delta.old_file().path())?;
+            let path = delta
+                .new_file()
+                .path()
+                .or_else(|| delta.old_file().path())?;
             let status = match delta.status() {
                 git2::Delta::Added | git2::Delta::Untracked => "added",
                 git2::Delta::Deleted => "deleted",
@@ -975,9 +985,7 @@ pub fn discard_paths(
         let mut changed = false;
         for path in &unstaged {
             if index.get_path(path, 0).is_some() {
-                index
-                    .remove_path(path)
-                    .map_err(GitServiceError::from_git)?;
+                index.remove_path(path).map_err(GitServiceError::from_git)?;
                 changed = true;
             }
         }
@@ -1657,7 +1665,15 @@ fn revision_snapshot_cache_root(project_root: &Path, revision: Oid) -> PathBuf {
         .join("opencard")
         .join("git-snapshots")
         .join(format!("{:016x}", hasher.finish()))
-        .join(format!("{}-{}-{}", revision, std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()))
+        .join(format!(
+            "{}-{}-{}",
+            revision,
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ))
 }
 
 fn materialize_tree(
@@ -1736,7 +1752,11 @@ pub fn materialize_revision(
             return Err(GitServiceError::from_io(error));
         }
     }
-    REVISION_SNAPSHOTS.get_or_init(|| Mutex::new(HashSet::new())).lock().unwrap().insert(destination.clone());
+    REVISION_SNAPSHOTS
+        .get_or_init(|| Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap()
+        .insert(destination.clone());
     Ok(RevisionSnapshot {
         revision: revision.to_string(),
         root_path: normalized_path_string(&destination),
@@ -1748,8 +1768,16 @@ pub fn materialize_revision(
 pub fn git_release_revision_snapshot(root_path: String) -> Result<(), String> {
     let path = PathBuf::from(root_path);
     let snapshots = REVISION_SNAPSHOTS.get_or_init(|| Mutex::new(HashSet::new()));
-    if !snapshots.lock().unwrap().contains(&path) { return Err("Snapshot is not owned by this application".to_string()); }
-    tokio::task::block_in_place(|| if path.exists() { std::fs::remove_dir_all(&path).map_err(|error| error.to_string()) } else { Ok(()) })?;
+    if !snapshots.lock().unwrap().contains(&path) {
+        return Err("Snapshot is not owned by this application".to_string());
+    }
+    tokio::task::block_in_place(|| {
+        if path.exists() {
+            std::fs::remove_dir_all(&path).map_err(|error| error.to_string())
+        } else {
+            Ok(())
+        }
+    })?;
     snapshots.lock().unwrap().remove(&path);
     Ok(())
 }
@@ -2305,14 +2333,18 @@ pub fn git_initialize(
     project_root: String,
     identity: GitIdentity,
 ) -> GitCommandResult<RepositorySummary> {
-    run_exclusive(&project_root, || initialize_repository(&project_root, &identity)).into()
+    run_exclusive(&project_root, || {
+        initialize_repository(&project_root, &identity)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
 pub fn git_status(project_root: String) -> GitCommandResult<GitStatusResult> {
-    command_result_with_conflicts(run_shared(&project_root, || read_status(&project_root)), |value| {
-        value.repository.has_conflicts
-    })
+    command_result_with_conflicts(
+        run_shared(&project_root, || read_status(&project_root)),
+        |value| value.repository.has_conflicts,
+    )
 }
 
 #[tauri::command(async)]
@@ -2372,7 +2404,10 @@ pub fn git_commit_summary(
     project_root: String,
     request: RevisionRequest,
 ) -> GitCommandResult<CommitSummary> {
-    run_shared(&project_root, || read_commit_summary(&project_root, &request)).into()
+    run_shared(&project_root, || {
+        read_commit_summary(&project_root, &request)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
@@ -2494,7 +2529,10 @@ pub fn git_restore_path(
     project_root: String,
     request: RevisionFileRequest,
 ) -> GitCommandResult<RepositorySummary> {
-    run_exclusive(&project_root, || restore_path_at_revision(&project_root, &request)).into()
+    run_exclusive(&project_root, || {
+        restore_path_at_revision(&project_root, &request)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
@@ -2576,7 +2614,10 @@ pub fn git_write_config(
     project_root: String,
     request: ConfigRequest,
 ) -> GitCommandResult<ConfigEntry> {
-    run_exclusive(&project_root, || write_repository_config(&project_root, &request)).into()
+    run_exclusive(&project_root, || {
+        write_repository_config(&project_root, &request)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
@@ -2592,7 +2633,10 @@ pub fn git_read_file_at_revision(
     project_root: String,
     request: RevisionFileRequest,
 ) -> GitCommandResult<RevisionFileContent> {
-    run_shared(&project_root, || read_file_at_revision(&project_root, &request)).into()
+    run_shared(&project_root, || {
+        read_file_at_revision(&project_root, &request)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
@@ -2600,14 +2644,18 @@ pub fn git_materialize_revision(
     project_root: String,
     request: MaterializeRevisionRequest,
 ) -> GitCommandResult<RevisionSnapshot> {
-    run_shared(&project_root, || materialize_revision(&project_root, &request)).into()
+    run_shared(&project_root, || {
+        materialize_revision(&project_root, &request)
+    })
+    .into()
 }
 
 #[tauri::command(async)]
 pub fn git_conflicts(project_root: String) -> GitCommandResult<Vec<ConflictEntry>> {
-    command_result_with_conflicts(run_shared(&project_root, || read_conflicts(&project_root)), |value| {
-        !value.is_empty()
-    })
+    command_result_with_conflicts(
+        run_shared(&project_root, || read_conflicts(&project_root)),
+        |value| !value.is_empty(),
+    )
 }
 
 #[tauri::command(async)]
@@ -2631,9 +2679,10 @@ pub fn git_rebase_start(
 
 #[tauri::command(async)]
 pub fn git_rebase_continue(project_root: String) -> GitCommandResult<OperationState> {
-    command_result_with_conflicts(run_exclusive(&project_root, || continue_rebase(&project_root)), |value| {
-        value.repository.has_conflicts
-    })
+    command_result_with_conflicts(
+        run_exclusive(&project_root, || continue_rebase(&project_root)),
+        |value| value.repository.has_conflicts,
+    )
 }
 
 #[tauri::command(async)]
@@ -3012,7 +3061,13 @@ mod tests {
             std::fs::read(snapshot_root.join("assets/icon.bin")).unwrap(),
             [0_u8, 159, 255]
         );
-        let second = materialize_revision(root, &MaterializeRevisionRequest { revision: commit.id.clone() }).unwrap();
+        let second = materialize_revision(
+            root,
+            &MaterializeRevisionRequest {
+                revision: commit.id.clone(),
+            },
+        )
+        .unwrap();
         assert_ne!(snapshot.root_path, second.root_path);
         assert!(git_release_revision_snapshot(root.to_string()).is_err());
         git_release_revision_snapshot(snapshot.root_path).unwrap();
@@ -3297,21 +3352,34 @@ mod tests {
     fn waiting_git_commands_leave_the_runtime_free() {
         // 运行时只有一条工作线程：它要是被一个 git 命令占死，后面那个任务永远轮不到，
         // 也就没人来放行这个 git 命令。
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).build().unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .unwrap();
         let (release, wait_release) = std::sync::mpsc::channel::<()>();
         let (finished, wait_finished) = std::sync::mpsc::channel::<()>();
         runtime.spawn(async move {
-            run_exclusive("/runtime", || { wait_release.recv().unwrap(); Ok(()) }).unwrap();
+            run_exclusive("/runtime", || {
+                wait_release.recv().unwrap();
+                Ok(())
+            })
+            .unwrap();
             finished.send(()).unwrap();
         });
         runtime.spawn(async move { release.send(()).unwrap() });
-        assert!(wait_finished.recv_timeout(std::time::Duration::from_secs(5)).is_ok());
+        assert!(wait_finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok());
     }
 
     /// 在 `first` 里等 `second` 进来：两者能同时持锁就返回 true，被排在后面就超时返回 false。
     fn overlaps(
-        first: impl FnOnce(&mut dyn FnMut() -> GitServiceResult<()>) -> GitServiceResult<()> + Send + 'static,
-        second: impl FnOnce(&mut dyn FnMut() -> GitServiceResult<()>) -> GitServiceResult<()> + Send + 'static,
+        first: impl FnOnce(&mut dyn FnMut() -> GitServiceResult<()>) -> GitServiceResult<()>
+            + Send
+            + 'static,
+        second: impl FnOnce(&mut dyn FnMut() -> GitServiceResult<()>) -> GitServiceResult<()>
+            + Send
+            + 'static,
     ) -> bool {
         let (entered, wait_entered) = std::sync::mpsc::channel::<()>();
         let (joined, wait_joined) = std::sync::mpsc::channel::<()>();
@@ -3319,7 +3387,9 @@ mod tests {
             let mut overlapped = false;
             first(&mut || {
                 entered.send(()).unwrap();
-                overlapped = wait_joined.recv_timeout(std::time::Duration::from_millis(300)).is_ok();
+                overlapped = wait_joined
+                    .recv_timeout(std::time::Duration::from_millis(300))
+                    .is_ok();
                 Ok(())
             })
             .unwrap();
@@ -3327,7 +3397,11 @@ mod tests {
         });
         wait_entered.recv().unwrap();
         // 被排在后面的那一个要等 `first` 超时放手才进得来，那时已经没人在听了。
-        second(&mut || { let _ = joined.send(()); Ok(()) }).unwrap();
+        second(&mut || {
+            let _ = joined.send(());
+            Ok(())
+        })
+        .unwrap();
         holder.join().unwrap()
     }
 
@@ -3336,10 +3410,22 @@ mod tests {
         // 命令是并发执行的：同时发起的 git 操作都必须成功，撞上了排队，不报"另一个操作正在运行"。
         // 只读的不互相等（界面打开项目时就是并行读状态、历史、文件历史）；
         // 改仓库的独占；别的仓库不受影响。
-        assert!(overlaps(|run| run_shared("/a", run), |run| run_shared("/a", run)));
-        assert!(!overlaps(|run| run_exclusive("/a", run), |run| run_shared("/a", run)));
-        assert!(!overlaps(|run| run_exclusive("/a", run), |run| run_exclusive("/a/", run)));
-        assert!(overlaps(|run| run_exclusive("/a", run), |run| run_exclusive("/b", run)));
+        assert!(overlaps(
+            |run| run_shared("/a", run),
+            |run| run_shared("/a", run)
+        ));
+        assert!(!overlaps(
+            |run| run_exclusive("/a", run),
+            |run| run_shared("/a", run)
+        ));
+        assert!(!overlaps(
+            |run| run_exclusive("/a", run),
+            |run| run_exclusive("/a/", run)
+        ));
+        assert!(overlaps(
+            |run| run_exclusive("/a", run),
+            |run| run_exclusive("/b", run)
+        ));
     }
 
     #[test]

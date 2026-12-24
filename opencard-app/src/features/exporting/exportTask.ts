@@ -1,4 +1,5 @@
 import type { CardDocument, CardFaceKey } from '../../entities/card/model'
+import type { OcobjectSource } from '../../entities/ocstate/ocobject'
 import type { CardRenderEnvironment, PreparedCardRender } from '../card-rendering/renderPipeline'
 import type { CardPipelineIssue } from '../card-rendering/cardPipelineIssue'
 import type { ExportProfile } from '../workspace/model/projectExportProfile'
@@ -136,8 +137,16 @@ export interface ExportDestination {
   write(path: string, bytes: Uint8Array): Promise<void>
 }
 
+/** 重新导出一个物体：来源是哪张牌，写回哪个文件夹（绝对路径）。 */
+export type ExportObjectTarget = {
+  folder: string
+  source: Pick<OcobjectSource, 'document' | 'card'>
+}
+
 export type PrepareExportTaskOptions = {
   profile: ExportProfile
+  /** 只重新导出这些物体；`profile` 的规则得是 `objects`。 */
+  targets?: readonly ExportObjectTarget[]
   source: ExportDocumentSource
   destination: ExportDestination
   environment: Readonly<CardRenderEnvironment>

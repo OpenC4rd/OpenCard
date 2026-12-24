@@ -15,6 +15,7 @@ import { runExportPlan } from '../../exporting/exportRunner'
 import type {
   ExportDocumentSnapshot,
   ExportFaceRenderer,
+  ExportObjectTarget,
   ExportPlan,
   ExportPreparationResult,
   ExportProgressEvent,
@@ -89,11 +90,16 @@ export function useProjectExport(options: UseProjectExportOptions) {
     return /^(?:[a-z]:[\\/]|[\\/])/i.test(directory) ? directory : options.resolveProjectPath(directory)
   }
 
-  async function planProfile(source: ExportProfile, signal: AbortSignal): Promise<ExportPreparationResult> {
+  async function planProfile(
+    source: ExportProfile,
+    signal: AbortSignal,
+    targets?: readonly ExportObjectTarget[],
+  ): Promise<ExportPreparationResult> {
     const environment = options.renderEnvironment.value
     const expanded = expandExportVariables(source, options.projectInfo(), new Date())
     const profile = { ...expanded, output: { ...expanded.output, directory: resolveOutputDirectory(expanded.output.directory.trim()) } }
-    const paths = await options.listDocuments(signal)
+    // 重新导出时来源文档都是点名的，不用扫项目
+    const paths = targets ? profile.documents : await options.listDocuments(signal)
     const snapshots = new Map<string, ExportDocumentSnapshot>()
     for (const path of matchExportDocuments(profile.documents, paths)) {
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
@@ -103,6 +109,7 @@ export function useProjectExport(options: UseProjectExportOptions) {
     if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
     const request = {
       profile,
+      targets,
       source: {
         list: async () => paths,
         load: async (path: string) => snapshots.get(normalizePath(path).toLowerCase()) ?? await loadDocumentSnapshot(path),
@@ -116,12 +123,12 @@ export function useProjectExport(options: UseProjectExportOptions) {
     return await prepareExportTask(request)
   }
 
-  async function prepare(source: ExportProfile): Promise<ExportPreparationResult> {
+  async function prepare(source: ExportProfile, targets?: readonly ExportObjectTarget[]): Promise<ExportPreparationResult> {
     if (isRunning.value) throw new Error('Export renderer is busy')
     isRunning.value = true
     start()
     try {
-      return await planProfile(source, controller.value!.signal)
+      return await planProfile(source, controller.value!.signal, targets)
     } finally { controller.value = null; isRunning.value = false; settle?.(); settle = undefined }
   }
 

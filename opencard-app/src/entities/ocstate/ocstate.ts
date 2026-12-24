@@ -3,10 +3,10 @@
  * 读取只对名字严格：名字不合法整份报错；其余问题留给场景构建时兜底并给出警告。
  */
 
-/** 一种物体是一个带这个后缀的文件夹，里面是 `object.json` 和图片。 */
-export const OBJECT_FOLDER_SUFFIX = '.ocobject'
+import { isRecord } from '../../shared/model/record'
 
-export type OcstateArrange = 'stack' | 'row'
+/** `stack` 叠成一摞，`row` 排成一行，`free` 按各自的坐标自由摆放。 */
+export type OcstateArrange = 'stack' | 'row' | 'free'
 
 export interface OcstateLayoutSlot {
   x: number
@@ -32,9 +32,13 @@ export interface OcstateEntity {
   object?: string
   face?: string
   rotation?: number
+  /** 中心点离所在槽位左上角多远（毫米）；只在自由摆放的槽位里有用。 */
+  x?: number
+  y?: number
   slots?: Record<string, string[]>
 }
 
+/** 引用都换成了定义的牌桌；场景、操作、结构树和属性面板都只认它。 */
 export interface OcstateDocument {
   format: 'ocstate'
   version: 1
@@ -43,23 +47,23 @@ export interface OcstateDocument {
   entities: Record<string, OcstateEntity>
 }
 
+/** 文件里写的内容：物体可以内嵌定义，也可以是一条指向 `.ocobject` 文件夹的引用。 */
+export interface OcstateFile extends Omit<OcstateDocument, 'objects'> {
+  objects: Record<string, OcstateObject | string>
+}
+
 export type OcstateReadError =
   | { code: 'invalid-json'; message: string }
   | { code: 'invalid-document' }
   | { code: 'invalid-name'; names: string[] }
 
-export type OcstateReadResult = { ok: true; document: OcstateDocument } | { ok: false; error: OcstateReadError }
+export type OcstateReadResult = { ok: true; file: OcstateFile } | { ok: false; error: OcstateReadError }
 
 const NAME = /^[A-Za-z0-9_-]+$/
-export const isOcstateName = (name: string): boolean => NAME.test(name)
+/** `__proto__` 当键会改掉对象本身，不能用。 */
+export const isOcstateName = (name: string): boolean => NAME.test(name) && name !== '__proto__'
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
-
-/** 每一项都规整成对象，读到奇怪的值时场景构建照常兜底。 */
-const recordValues = (value: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(value).map(([key, item]) => [key, record(item)]))
 
 export const hasOwn = (source: object, key: string): boolean => Object.prototype.hasOwnProperty.call(source, key)
 
@@ -67,29 +71,34 @@ export const hasOwn = (source: object, key: string): boolean => Object.prototype
 export const ownEntry = <T>(source: Record<string, T> | undefined, key: unknown): T | undefined =>
   (source && typeof key === 'string' && hasOwn(source, key) ? source[key] : undefined)
 
-/** 文档里所有定义出来的名字：object、entity、槽位、面、layout 的键。 */
-function definedNames(objects: Record<string, unknown>, entities: Record<string, unknown>): string[] {
-  const names = [...Object.keys(objects), ...Object.keys(entities)]
-  for (const object of Object.values(objects)) {
-    names.push(...Object.keys(record(record(object).slots)))
-    for (const [faceName, face] of Object.entries(record(record(object).faces))) {
-      names.push(faceName, ...Object.keys(record(record(face).layout)))
-    }
+/** 被放在别的东西里的所有 entity；其余的要么是根，要么不在桌上。 */
+export function containedEntities(entities: Readonly<Record<string, OcstateEntity>>): Set<string> {
+  return new Set(Object.values(entities).flatMap(({ slots }) => Object.values(slots ?? {}).flatMap(ids => (Array.isArray(ids) ? ids : []))))
+}
+
+/** 一个物体定义里的所有名字：槽位、面、layout 的键。 */
+export function objectNames(object: unknown): string[] {
+  const names = Object.keys(record(record(object).slots))
+  for (const [faceName, face] of Object.entries(record(record(object).faces))) {
+    names.push(faceName, ...Object.keys(record(record(face).layout)))
   }
-  for (const entity of Object.values(entities)) names.push(...Object.keys(record(record(entity).slots)))
   return names
 }
 
-/** 新建文件的内容：一张没有图的空桌子。 */
+/** 新建文件的内容：一张没有图的空桌子，整个桌面都能随意摆放。 */
 export function createDefaultOcstateContent(): string {
-  const document: OcstateDocument = {
+  const size = { w: 600, h: 400 }
+  const file: OcstateFile = {
     format: 'ocstate',
     version: 1,
     root: 'table',
-    objects: { table: { faces: { default: { w: 600, h: 400 } } } },
+    objects: { table: {
+      slots: { area: {} },
+      faces: { default: { ...size, layout: { area: { x: 0, y: 0, ...size, arrange: 'free' } } } },
+    } },
     entities: { table: { object: 'table' } },
   }
-  return `${JSON.stringify(document, null, 2)}\n`
+  return `${JSON.stringify(file, null, 2)}\n`
 }
 
 export function readOcstate(text: string): OcstateReadResult {
@@ -102,24 +111,25 @@ export function readOcstate(text: string): OcstateReadResult {
   return normalizeOcstate(parsed)
 }
 
-/**
- * 从解析好的 JSON 得到文档。entity 和 object 沿用原对象（不复制），
- * 所以对它们的修改会落回原 JSON，写回时未知字段原样保留。
- */
+/** 容器里的每一项都规整成对象（`keep` 认得的原样留着），读到奇怪的值时场景构建照常兜底。 */
+function normalizeEntries<T>(parsed: Record<string, unknown>, key: string, keep: (item: unknown) => boolean): Record<string, T> {
+  const entries = record(parsed[key])
+  parsed[key] = entries
+  for (const [name, item] of Object.entries(entries)) if (!keep(item)) entries[name] = {}
+  return entries as Record<string, T>
+}
+
+/** 规整解析好的 JSON 并原样返回它（不复制）：之后的修改和增删都落在这份 JSON 上，写回时未知字段原样保留。 */
 export function normalizeOcstate(parsed: unknown): OcstateReadResult {
   if (!isRecord(parsed)) return { ok: false, error: { code: 'invalid-document' } }
-  const objects = record(parsed.objects)
-  const entities = record(parsed.entities)
-  const invalid = [...new Set(definedNames(objects, entities).filter((name) => !isOcstateName(name)))]
+  const objects = normalizeEntries<OcstateObject | string>(parsed, 'objects', item => isRecord(item) || typeof item === 'string')
+  const entities = normalizeEntries<OcstateEntity>(parsed, 'entities', isRecord)
+  const names = [
+    ...Object.keys(objects), ...Object.keys(entities),
+    ...Object.values(objects).flatMap(objectNames),
+    ...Object.values(entities).flatMap(entity => Object.keys(record(entity.slots))),
+  ]
+  const invalid = [...new Set(names.filter(name => !isOcstateName(name)))]
   if (invalid.length) return { ok: false, error: { code: 'invalid-name', names: invalid } }
-  return {
-    ok: true,
-    document: {
-      format: 'ocstate',
-      version: 1,
-      ...(typeof parsed.root === 'string' && { root: parsed.root }),
-      objects: recordValues(objects) as Record<string, OcstateObject>,
-      entities: recordValues(entities) as Record<string, OcstateEntity>,
-    },
-  }
+  return { ok: true, file: parsed as Record<string, unknown> & OcstateFile }
 }

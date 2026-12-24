@@ -53,8 +53,8 @@ type WorkbenchVersionControlOptions = {
   locale: Ref<string>
   /** i18n 翻译函数；第二参可以是插值参数，也可以是缺省文案。 */
   translate: (key: string, paramsOrFallback?: Record<string, unknown> | string) => string
-  /** 项目文件变化版本号；变化后刷新版本库状态。 */
-  fileChangeRevision: Readonly<Ref<number>>
+  /** 每来一批项目文件变化就换一个值；变化后刷新版本库状态。 */
+  fileChanges: Readonly<Ref<unknown>>
   /** 工作区绝对路径转项目相对路径。 */
   getRelativeProjectPath: (path: string) => string
   /** 把项目相对路径移入回收站：放弃新增内容时用它，磁盘上的文件还留得下来。 */
@@ -123,7 +123,7 @@ export function useWorkbenchVersionControl(options: WorkbenchVersionControlOptio
     activeSession,
     locale,
     translate: t,
-    fileChangeRevision,
+    fileChanges,
     getRelativeProjectPath,
     moveProjectEntryToTrash,
     settings,
@@ -220,7 +220,7 @@ export function useWorkbenchVersionControl(options: WorkbenchVersionControlOptio
     if (data.rootKeys.length === 0) return
     versionGraphExpandedKeys.value = versionGraphExpandedKeys.value.filter(key => data.children.has(key))
   })
-  watch(fileChangeRevision, () => {
+  watch(fileChanges, () => {
     if (projectPath.value) void refreshTimelineStatus()
   })
   const timelineFileName = computed(() => activeSession.value?.state.name ?? timelineFilePath.value?.split(/[\\/]/).pop() ?? 'ocdocument')

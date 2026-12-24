@@ -2,8 +2,8 @@ use notify::{Event, EventKind, RecursiveMode, Watcher};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use tauri::{Emitter, State};
 
 #[cfg(target_os = "windows")]
@@ -19,9 +19,11 @@ mod file_type_icons;
 mod git_service;
 mod mcp;
 mod network_resource;
+mod project_directory;
 mod resource_package;
 mod resource_package_builder;
-mod project_directory;
+pub mod table_host;
+mod table_host_commands;
 
 /// 文件变化合并窗口：这段时间内的变化合成一次通知，避免一次提交/装包产生成百上千次前端回调。
 const FILE_CHANGE_BATCH_MS: u64 = 120;
@@ -55,7 +57,12 @@ fn display_family(face: &fontdb::FaceInfo) -> Option<&str> {
         .filter(|(_, language)| *language != fontdb::Language::English_UnitedStates)
         .map(|(name, _)| name.trim())
         .find(usable)
-        .or_else(|| face.families.iter().map(|(name, _)| name.trim()).find(usable))
+        .or_else(|| {
+            face.families
+                .iter()
+                .map(|(name, _)| name.trim())
+                .find(usable)
+        })
 }
 
 #[tauri::command]
@@ -155,22 +162,40 @@ fn watch_directory(
             match rx.recv_timeout(std::time::Duration::from_millis(FILE_CHANGE_BATCH_MS)) {
                 Ok(Ok(event)) => {
                     let kind = match event.kind {
-                        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_)) => "structure",
+                        EventKind::Create(_)
+                        | EventKind::Remove(_)
+                        | EventKind::Modify(notify::event::ModifyKind::Name(_)) => "structure",
                         EventKind::Modify(notify::event::ModifyKind::Data(_)) => "content",
                         EventKind::Modify(_) | EventKind::Any | EventKind::Other => "unknown",
                         _ => continue,
                     };
-                    let renamed = matches!(event.kind, EventKind::Modify(notify::event::ModifyKind::Name(_))) && event.paths.len() == 2;
+                    let renamed = matches!(
+                        event.kind,
+                        EventKind::Modify(notify::event::ModifyKind::Name(_))
+                    ) && event.paths.len() == 2;
                     for (index, path) in event.paths.iter().enumerate() {
-                        if renamed && index == 0 { continue; }
+                        if renamed && index == 0 {
+                            continue;
+                        }
                         let path = path.to_string_lossy().to_string();
-                        if is_ignored_change(&path) { continue; }
-                        let strongest = if pending.get(&path).is_some_and(|change| change["kind"] != "content") { "structure" } else { kind };
+                        if is_ignored_change(&path) {
+                            continue;
+                        }
+                        let strongest = if pending
+                            .get(&path)
+                            .is_some_and(|change| change["kind"] != "content")
+                        {
+                            "structure"
+                        } else {
+                            kind
+                        };
                         let mut change = serde_json::json!({ "path": path, "kind": strongest });
-                        if renamed { change["oldPath"] = event.paths[0].to_string_lossy().to_string().into(); }
+                        if renamed {
+                            change["oldPath"] = event.paths[0].to_string_lossy().to_string().into();
+                        }
                         pending.insert(path, change);
                     }
-                },
+                }
                 Ok(Err(e)) => eprintln!("监听错误: {}", e),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     emit(&mut pending);
@@ -183,7 +208,8 @@ fn watch_directory(
             }
             if pending.len() >= FILE_CHANGE_BATCH_MAX
                 || (!pending.is_empty()
-                    && last_emit.elapsed() >= std::time::Duration::from_millis(FILE_CHANGE_BATCH_MS))
+                    && last_emit.elapsed()
+                        >= std::time::Duration::from_millis(FILE_CHANGE_BATCH_MS))
             {
                 emit(&mut pending);
                 last_emit = std::time::Instant::now();
@@ -362,7 +388,11 @@ fn file_type_icon_path(app: &tauri::AppHandle, file_name: &str) -> Option<PathBu
 
 #[cfg(debug_assertions)]
 fn source_icon_path(file_name: &str) -> Option<PathBuf> {
-    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("icons").join(file_name))
+    Some(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("icons")
+            .join(file_name),
+    )
 }
 
 #[cfg(not(debug_assertions))]
@@ -375,7 +405,8 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(project_directory::DirectoryScans::default())
         .manage(external_open::ExternalOpenState::from_current_process())
-        .manage(mcp::McpServer::default());
+        .manage(mcp::McpServer::default())
+        .manage(table_host::TableHost::default());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -397,14 +428,28 @@ pub fn run() {
         .setup(|app| {
             // 文件类型图标是尽力而为的一步：注册失败只影响资源管理器里的图标，不应拦住启动。
             for (file_name, register, label) in [
-                ("ocblock.ico", file_type_icons::register_custom_block_icon as fn(&Path) -> Result<bool, String>, "custom block"),
-                ("ocpack.ico", file_type_icons::register_resource_package_icon as fn(&Path) -> Result<bool, String>, "resource package"),
+                (
+                    "ocblock.ico",
+                    file_type_icons::register_custom_block_icon
+                        as fn(&Path) -> Result<bool, String>,
+                    "custom block",
+                ),
+                (
+                    "ocpack.ico",
+                    file_type_icons::register_resource_package_icon
+                        as fn(&Path) -> Result<bool, String>,
+                    "resource package",
+                ),
             ] {
                 match file_type_icon_path(app.handle(), file_name) {
                     Some(path) => match register(&path) {
-                        Ok(true) => println!("Registered the {label} file icon: {}", path.display()),
+                        Ok(true) => {
+                            println!("Registered the {label} file icon: {}", path.display())
+                        }
                         Ok(false) => {}
-                        Err(error) => eprintln!("Could not register the {label} file icon: {error}"),
+                        Err(error) => {
+                            eprintln!("Could not register the {label} file icon: {error}")
+                        }
                     },
                     None => eprintln!("The {label} icon asset is missing"),
                 }
@@ -481,10 +526,23 @@ pub fn run() {
             mcp::start_mcp_server,
             mcp::stop_mcp_server,
             mcp::reply_mcp_request,
+            table_host_commands::start_table_host,
+            table_host_commands::update_table_host,
+            table_host_commands::share_table_host,
+            table_host_commands::stop_table_host,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            if let tauri::RunEvent::Exit = _event {
+                use tauri::Manager;
+                // 等牌桌的记录写完、通知到在线的人；主机自己限了时，再兜一层免得卡住退出
+                let host = _app.state::<table_host::TableHost>();
+                tauri::async_runtime::block_on(async {
+                    let limit = std::time::Duration::from_secs(5);
+                    let _ = tokio::time::timeout(limit, host.stop()).await;
+                });
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
                 let paths = urls

@@ -143,7 +143,7 @@ const contractsByType: Readonly<Record<string, Readonly<Record<string, RenderFie
   'slot-block': {
     ...baseBlockContracts('slot-block'),
     slot: { kind: 'string', defaultValue: '' },
-    arrange: { kind: 'option', defaultValue: 'stack', options: ['stack', 'row'] },
+    arrange: { kind: 'option', defaultValue: 'stack', options: ['stack', 'row', 'free'] },
   },
   'simple-container-block': {
     ...baseBlockContracts('simple-container-block'),

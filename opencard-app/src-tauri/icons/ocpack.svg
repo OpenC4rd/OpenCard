@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   .ocpack 的文件类型图标：单个自足的 SVG，没有外部引用。
-  · 包箱体就是你给的那条 mdi 路径（package-variant-closed），logo 位置先挖出圆形占位区，
+  - 包箱体就是你给的那条 mdi 路径（package-variant-closed），logo 位置先挖出圆形占位区，
     再叠加 4o 标志，箱体轮廓本身不做形变。
     上色：没有描边，只填灰色 #808080，透明度 10%（fill-opacity 0.9）。
-  · 右下角放 OpenCard 的 4o 标志（形状取自 src/assets/opencard-logo-solid.svg，半径 300、环宽 200），
+  - 右下角放 OpenCard 的 4o 标志（形状取自 src/assets/opencard-logo-solid.svg，半径 300、环宽 200），
     占原来叉子那个 7x7 徽标框并放大到 140%：translate(14.1 14.1) scale(0.007)，即 9.8x9.8、
     中心仍在 (19,19)（原来那个叉子的中心），整块都在 0–24 画布内，不会被裁。
     上色与箱体一致：灰色 #808080、透明度 10%（stroke-opacity 0.9）——整张图只有一个灰色。
-  · 环4 让开环1 的让位遮罩按源文件原样搬来（区域放大，免得描边外缘正好压在区域边界上被切糊）。
+  - 环4 让开环1 的让位遮罩按源文件原样搬来（区域放大，免得描边外缘正好压在区域边界上被切糊）。
   重新生成 .ico：用 tauri icon 指向本文件并指定输出目录，取输出里的 icon.ico。
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1024" height="1024">

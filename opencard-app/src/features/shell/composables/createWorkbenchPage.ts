@@ -10,7 +10,6 @@ import { useTutorialStore } from '../../tutorials/tutorialStore'
 import { useStoredResourcePackageStore } from '../../workspace/store/storedResourcePackageStore'
 import type { AppSettingKey } from '../../settings/model/appSettings'
 import { getPathDirectory } from '../../../shared/model/filePath'
-import { isMacPlatform } from '../../../shared/model/platform'
 import { fileSystemService } from '../../workspace/services/fileSystemService'
 import { notifyAppError, notifyError, notifySuccess } from '../../notifications/titlebarNotices'
 import { editorHistoryManager } from '../../editor-runtime/history/editorHistoryManager'
@@ -19,6 +18,7 @@ import { resolveFileType } from '../../workspace/model/fileTypes'
 import { resolveSessionLabel } from '../../workspace/model/sessionLabel'
 import { PROJECT_ICON_REGISTRY_PATH } from '../../workspace/model/projectStructure'
 import { formatPackageCoordinate } from '../../workspace/model/packageCoordinate'
+import { createObjectSources } from './createObjectSources'
 import { useProjectExport } from './useProjectExport'
 import { useWorkbenchCloseCoordinator } from './useWorkbenchCloseCoordinator'
 import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
@@ -40,6 +40,7 @@ import { requestConfirmation } from '../services/appConfirmation'
 import { useAppProjectActions } from '../services/appProjectActions'
 import WorkbenchPageContent from '../components/WorkbenchPageContent.vue'
 import WorkbenchOverlays from '../components/WorkbenchOverlays.vue'
+import { historyMenu, primaryShortcut } from './historyMenu'
 import { useWorkbenchKeyboardShortcuts } from './useWorkbenchKeyboardShortcuts'
 import { createDefaultOcstateContent } from '../../../entities/ocstate/ocstate'
 import { PROJECT_FILES_LIST_KEY, PROJECT_NEW_ENTRY_KINDS, type ProjectNewEntryKind, PROJECT_REVEAL_ACTION_KEY, TIMELINE_LIST_KEY, TIMELINE_REFRESH_ACTION_KEY } from '../shellSidebarConfig'
@@ -54,6 +55,7 @@ export function createWorkbenchPage(options: {
   openSetting: (key: AppSettingKey) => void
   completeProjectClose: (destination: ProjectCloseDestination) => Promise<void>
   completeApplicationClose: (action: ApplicationCloseAction) => Promise<void>
+  playtest: (path: string) => void
 }) {
   const { t, locale } = useI18n()
   const BUILD_RESOURCE_PACKAGE_ACTION_KEY = 'file.build-package'
@@ -88,7 +90,7 @@ export function createWorkbenchPage(options: {
     fontRegistryReady,
     renderEnvironment: projectRenderEnvironment,
     indexedEntries,
-    fileChangeRevision,
+    fileChanges,
     isDirectoryExpanded,
     readFile: readProjectFile,
     resolveProjectPath,
@@ -136,7 +138,7 @@ export function createWorkbenchPage(options: {
   })
 
   const versionControl = useWorkbenchVersionControl({
-    projectPath, activeSession, locale, translate: t, fileChangeRevision, getRelativeProjectPath,
+    projectPath, activeSession, locale, translate: t, fileChanges, getRelativeProjectPath,
     moveProjectEntryToTrash: trashFile,
     requestPathChanges: (paths, perform) => requestPathChanges(paths.map(resolveProjectPath), perform),
     openSetting: openSettingsAt, settings: settingsStore.settings, requestConfirmation,
@@ -175,15 +177,7 @@ export function createWorkbenchPage(options: {
     onChangesExpansionChange: handleChangesExpansionChange,
   })
   const projectExportStorage = createProjectExportStorage(projectStore)
-  const {
-    isRunning: isProjectExportRunning,
-    prepare: prepareProjectExport,
-    run: runProjectExport,
-    planPreview: planProjectExportPreview,
-    renderPreviewPage: renderProjectExportPreviewPage,
-    releasePreview: releaseProjectExportPreview,
-    renderCardImages, cancelAndWait: cancelExportsAndWait,
-  } = useProjectExport({
+  const projectExport = useProjectExport({
     sessions,
     renderEnvironment: projectRenderEnvironment,
     projectInfo: () => ({
@@ -197,13 +191,19 @@ export function createWorkbenchPage(options: {
     getRelativeProjectPath,
     translate: t,
   })
+  const objectSources = createObjectSources({
+    ...projectExport, listProfiles: projectExportStorage.listProfiles, renderEnvironment: projectRenderEnvironment,
+    openDocument: path => handleOpenFile(resolveProjectPath(path)), translate: t,
+  })
   const {
     editorRef: currentEditorRef, key: currentEditorKey, mount: currentEditorMount, contribution: editorContribution,
     canUndo: canUndoActiveEditor, canRedo: canRedoActiveEditor,
     save: triggerCurrentEditorSave, undo: triggerCurrentEditorUndo, redo: triggerCurrentEditorRedo,
   } = useWorkbenchEditorHost({
     activeSession: visibleEditorSession, comparison: editorComparison,
-    cardProps: computed(() => ({ renderCardImages, imageExportBusy: isProjectExportRunning.value,
+    editorProps: computed(() => ({
+      'card-designer': { renderCardImages: projectExport.renderCardImages, imageExportBusy: projectExport.isRunning.value },
+      'ocstate-editor': { objectSources, exportBusy: projectExport.isRunning.value, playtest: options.playtest },
     })),
     reportIssues: (id, snapshot) => reportSessionIssueSnapshot(id, snapshot),
     openFile: path => handleOpenFile(path), trashFile: path => handleEditorTrashFile(path), addPackage: () => pickAndAddResourcePackage(), translate: t,
@@ -242,9 +242,11 @@ export function createWorkbenchPage(options: {
     fileExists: path => fileSystemService.fileExists(path),
     completions: {
       sessions: performSessionClose,
-      project: async destination => { await cancelExportsAndWait(); await options.completeProjectClose(destination) },
+      project: async destination => { await projectExport.cancelAndWait(); await options.completeProjectClose(destination) },
       trash: performPathTrash,
-      application: async action => { await cancelExportsAndWait(); await projectStore.disposeResources(); await options.completeApplicationClose(action) },
+      application: async action => {
+        await projectExport.cancelAndWait(); await projectStore.disposeResources(); await options.completeApplicationClose(action)
+      },
     },
   })
 
@@ -605,13 +607,10 @@ export function createWorkbenchPage(options: {
   })
 
   const menuContribution = computed<NonNullable<SpacePage['menuContribution']>['value']>(() => {
-    const primary = (key: string, shift = false) => isMacPlatform()
-      ? [...(shift ? ['⇧'] : []), '⌘', key.toUpperCase()] : ['Ctrl', ...(shift ? ['Shift'] : []), key.toUpperCase()]
     const options = {
       projectPath: projectPath.value, autoSave: settingsStore.settings.value.workspace.autoSave,
       buildResourcePackageActionKey: BUILD_RESOURCE_PACKAGE_ACTION_KEY,
       editor: visibleEditorSession.value ? { isDiff: isDiffMode.value, canUndo: canUndoActiveEditor.value, canRedo: canRedoActiveEditor.value } : null,
-      shortcuts: { save: primary('s'), undo: primary('z'), redo: isMacPlatform() ? primary('z', true) : primary('y') },
     }
     const actions: Partial<Record<'file' | 'edit', import('../shell.types').ShellMenuContribution['actions']>> = { file: [
       { type: 'divider', key: 'file-save-divider' },
@@ -619,7 +618,7 @@ export function createWorkbenchPage(options: {
         key: 'save-active-editor',
         title: t('app.menu.save'),
         icon: 'mdiContentSaveOutline',
-        shortcut: options.shortcuts.save,
+        shortcut: primaryShortcut('s'),
         disabled: !options.editor,
       },
       {
@@ -644,23 +643,10 @@ export function createWorkbenchPage(options: {
       { key: 'export-project-template', title: t('templateExport.menu'), icon: 'mdiExport', disabled: !options.projectPath },
       { key: 'export-card-documents', title: t('app.menu.exportCardDocuments'), icon: 'mdiExport', disabled: !options.projectPath },
 
-    ], edit: [
-      {
-        key: 'undo-active-editor',
-        title: t('app.menu.undo'),
-        icon: 'mdiUndoVariant',
-        shortcut: options.shortcuts.undo,
-        disabled: !options.editor || options.editor.isDiff || !options.editor.canUndo,
-      },
-      {
-        key: 'redo-active-editor',
-        title: t('app.menu.redo'),
-        icon: 'mdiRedoVariant',
-        shortcut: options.shortcuts.redo,
-        disabled: !options.editor || options.editor.isDiff || !options.editor.canRedo,
-      },
-
-    ] }
+    ], edit: historyMenu(t, {
+      canUndo: Boolean(options.editor?.canUndo && !options.editor.isDiff),
+      canRedo: Boolean(options.editor?.canRedo && !options.editor.isDiff),
+    }) }
     return Object.fromEntries(Object.entries(actions).map(([key, entries]) => [key, { actions: entries, onAction: runWorkbenchAction }]))
   })
 
@@ -713,16 +699,13 @@ export function createWorkbenchPage(options: {
       onConfirmUnsavedClose: confirmUnsavedClose, onDiscardSingleUnsaved: discardSingleUnsavedEditor, onSaveSingleUnsaved: saveSingleUnsavedEditor,
     })),
   }
-  onUnmounted(() => { closeResourcePackageBuilder(); sessionManager.dispose(); void cancelExportsAndWait() })
+  onUnmounted(() => { closeResourcePackageBuilder(); sessionManager.dispose(); void projectExport.cancelAndWait() })
   return {
     page, versionControl, handleChangesNodeActivate, openProject: app.openProject,
     openFile: openFileFromPicker, open: openEditorSession,
-    projectExport: {
-      ...projectExportStorage, running: isProjectExportRunning, prepare: prepareProjectExport, run: runProjectExport,
-      planPreview: planProjectExportPreview, renderPreviewPage: renderProjectExportPreviewPage, releasePreview: releaseProjectExportPreview,
-    },
-    closeWorkspaceSessions, requestProjectClose, requestApplicationClose, cancelExportsAndWait,
-    newDocument: createUntitledOpenCard, addResourcePackageToProject, sessions,
+    projectExport: { ...projectExportStorage, ...projectExport, running: projectExport.isRunning },
+    closeWorkspaceSessions, requestProjectClose, requestApplicationClose, cancelExportsAndWait: projectExport.cancelAndWait,
+    newDocument: createUntitledOpenCard, addResourcePackageToProject, sessions, objectSources,
     openIconRegistry: async () => { await handleProjectManagementSelect([resolveProjectPath(PROJECT_ICON_REGISTRY_PATH)]) },
     templateTree: { projectTreeData, selectedProjectEntryKeys }, closeSessionsByPath, remapSessionPaths,
   }

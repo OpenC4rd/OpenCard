@@ -64,7 +64,7 @@ export function getParentSize(node: SceneNodeLayout): Size {
 
 /**
  * 块局部矩阵（父容器局部坐标系）：
- * `T(rect + translate) · T(origin) · R · S · T(-origin)`，origin 由 transformAnchor 在 rect 尺寸内取得。
+ * `T(rect + translate) * T(origin) * R * S * T(-origin)`，origin 由 transformAnchor 在 rect 尺寸内取得。
  */
 export function composeBlockLocalMatrix(
   rect: Rect2D,

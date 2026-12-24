@@ -12,11 +12,16 @@ import type { EditorIssueSnapshot } from '../../editor-runtime/model/editorIssue
 import { resolveFileType, resolveFileTypeById } from '../../workspace/model/fileTypes'
 import { notifyAppError, notifySuccess, notifyWarning } from '../../notifications/titlebarNotices'
 import type { CardDesignerProps } from '../../card-designer/cardDesigner.types'
+import type { OcstateEditorProps } from '../../ocstate/useObjectSources'
 
 export function useWorkbenchEditorHost(options: {
   activeSession: Readonly<Ref<EditorSession | null>>
   comparison: Readonly<Ref<EditorComparisonInput | null>>
-  cardProps: Readonly<Ref<Omit<CardDesignerProps, 'session'>>>
+  /** 只有某一种编辑器才要的能力，按编辑器 id。 */
+  editorProps: Readonly<Ref<{
+    'card-designer'?: Omit<CardDesignerProps, 'session'>
+    'ocstate-editor'?: Omit<OcstateEditorProps, 'session'>
+  } & Record<string, object | undefined>>>
   reportIssues: (id: string, snapshot: EditorIssueSnapshot) => void
   openFile: (path: string) => unknown
   trashFile: (path: string) => unknown
@@ -93,7 +98,7 @@ export function useWorkbenchEditorHost(options: {
         resourceEnvironment: project.resourceEnvironment.value,
         themeId: theme, themeOverrides: settings.value.appearance.themes[theme].colors,
         language: fileType.language ?? 'plaintext',
-        ...(state.editorId === 'card-designer' && !fallback ? options.cardProps.value : {}),
+        ...(fallback ? {} : options.editorProps.value[state.editorId]),
         ...bound.events,
       },
     }

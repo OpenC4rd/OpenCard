@@ -87,7 +87,7 @@ const stateNote = computed(() => {
 })
 
 watch(
-  [() => props.modelValue, () => props.projectRootPath, () => projectStore.fileChangeRevision],
+  [() => props.modelValue, () => props.projectRootPath, projectStore.fileChanges],
   async () => {
     const revision = ++coverRevision
     const resolved = relativePath.value

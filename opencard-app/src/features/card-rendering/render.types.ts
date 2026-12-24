@@ -89,7 +89,7 @@ export type RenderReadyShapeBlock = RenderReadyBaseBlock & {
 export type RenderReadySlotBlock = RenderReadyBaseBlock & {
   type: 'slot-block'
   slot: string
-  arrange: 'stack' | 'row'
+  arrange: 'stack' | 'row' | 'free'
 }
 
 export type RenderReadySimpleContainerLocation = {

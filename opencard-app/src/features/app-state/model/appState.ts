@@ -43,12 +43,15 @@ export interface AppState {
     docks: Record<string, DockLayoutState>
   }
   projects: { lastParentPath: string; recent: string[]; workspaces: Record<string, ProjectWorkspaceState> }
+  /** 上次加入牌桌用的昵称。 */
+  nickname: string
 }
 
 export function createDefaultAppState(): AppState {
   return {
     layout: { sidebarWidth: 292, sidebarCollapsed: false, exportSpread: false, docks: {} },
     projects: { lastParentPath: '', recent: [], workspaces: {} },
+    nickname: '',
   }
 }
 
@@ -71,6 +74,7 @@ export function normalizeAppState(value: unknown): AppState {
       recent: normalizeRecentProjects(projects.recent),
       workspaces: normalizeWorkspaceStates(projects.workspaces),
     },
+    nickname: normalizeText(record.nickname),
   }
 }
 

@@ -71,7 +71,7 @@ const listRows = computed(() => {
 
 function faceLabel(weight: string, style: string): string {
   const weightKey = { light: 'weightLight', normal: 'weightNormal', bold: 'weightBold' }[weight] ?? 'weightNormal'
-  return `${t(`projectConfig.fonts.${weightKey}`)} · ${t(`projectConfig.fonts.${style === 'italic' ? 'styleItalic' : 'styleNormal'}`)}`
+  return `${t(`projectConfig.fonts.${weightKey}`)} ${t(`projectConfig.fonts.${style === 'italic' ? 'styleItalic' : 'styleNormal'}`)}`
 }
 </script>
 

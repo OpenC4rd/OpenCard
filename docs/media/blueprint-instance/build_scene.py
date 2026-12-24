@@ -484,12 +484,12 @@ def animate(m, rig, cam, hud, a, b, c):
     peel_tape(a["patches"]["attack"], 18.5)
 
     # 字幕
-    subtitle(hud, "蓝图·完整的卡牌", 0.4, 3.0)
-    subtitle(hud, "实例·只记录改动", 3.8, 7.0)
+    subtitle(hud, "蓝图，完整的卡牌", 0.4, 3.0)
+    subtitle(hud, "实例，只记录改动", 3.8, 7.0)
     subtitle(hud, "正面看 = 渲染结果", 9.0, 10.4)
-    subtitle(hud, "一张蓝图·多个实例", 10.8, 14.1)
-    subtitle(hud, "未覆写处·跟随蓝图", 14.4, 17.0)
-    subtitle(hud, "重置·揭掉修正", 17.8, 20.1)
+    subtitle(hud, "一张蓝图，多个实例", 10.8, 14.1)
+    subtitle(hud, "未覆写处，跟随蓝图", 14.4, 17.0)
+    subtitle(hud, "重置，揭掉修正", 17.8, 20.1)
     subtitle(hud, "OpenCard", 20.4, DURATION + 1, size=0.7)
 
     # ③ 侧视图层级标注

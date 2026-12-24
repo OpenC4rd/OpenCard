@@ -60,6 +60,7 @@ function walk(path) {
 function inspectDirectory(path) {
   const name = basename(path)
   if (managedDirectoryNames.has(name)) return
+  if (toProjectPath(path).startsWith('src-tauri/src/')) return // Rust 模块目录按 Rust 的习惯用下划线
   if (!kebab.test(name)) {
     addViolation(path, 'directory names must use kebab-case')
   }

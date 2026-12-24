@@ -1,9 +1,10 @@
 /**
  * 树的拖放：跟手的虚影、落点与高亮、贴边滚动、Esc 取消。
- * 能不能放、会发生什么由 `dropRule` 说，这里只把落点报出去，不碰数据。
+ * 能不能放、会发生什么由 `dropRule` 说；拖出树以后由指针下登记过的落点说。这里只把落点报出去，不碰数据。
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useExternalFileDrop, type ExternalDropZone } from '../../shared/ui/drop/externalFileDrop'
+import { nodeDropZoneAt, type NodeDropZone } from '../../shared/ui/drop/nodeDrop'
 import { edgeScrollSpeed, nodeDragCurve } from '../../shared/ui/node/nodeDragGeometry'
 import type {
   OcNode,
@@ -56,6 +57,8 @@ export function useTreeDrag(options: UseTreeDragOptions) {
   })
   /** 指针所指的位置；规则只在它变化时重新求值。 */
   let hovered: OcNodeLanding | null = null
+  /** 指针拖出树以后停在哪个登记过的落点上。 */
+  let zone: NodeDropZone | null = null
   let abort: (() => void) | null = null
   let frame = 0
   /** 按下的位置，`y` 按内容算，滚动后仍指着原来那一行。 */
@@ -118,11 +121,13 @@ export function useTreeDrag(options: UseTreeDragOptions) {
     if (keys.length === 0) return
     window.removeEventListener('keydown', cancelOnEscape, true)
     cancelAnimationFrame(frame)
+    const outside = zone && preview.allowed ? zone : null
+    const released = event?.type === 'pointerup'
+    if (released) outside?.onDrop()
     draggedKeys.value = []
     clearLanding()
-    const dropped = event?.type === 'pointerup' ? target : null
-    retract(Boolean(dropped))
-    if (dropped) options.onMove({ keys, ...dropped })
+    retract(released && Boolean(target ?? outside))
+    if (released && target) options.onMove({ keys, ...target })
   }
 
   /** 收线：放成了从起点往落点收，没放成就从箭头退回起点，卡片跟着退回去。 */
@@ -188,19 +193,38 @@ export function useTreeDrag(options: UseTreeDragOptions) {
 
   function resolve(x: number, y: number): void {
     const next = locate(x, y)
-    if (next?.targetKey !== hovered?.targetKey || next?.position !== hovered?.position) {
+    enterZone(next || draggedKeys.value.length === 0 ? null : nodeDropZoneAt(x, y))
+    if (zone) {
+      const plan = zone.onHover(draggedKeys.value, { x, y })
+      preview.label = explain(plan)
+      preview.allowed = Boolean(plan && 'label' in plan)
+    } else if (next?.targetKey !== hovered?.targetKey || next?.position !== hovered?.position) {
       hovered = next
       const rule = options.dropRule()
       const plan = next && rule ? rule({ keys: draggedKeys.value, ...next }) : null
       const accepted = plan && 'label' in plan ? plan : null
       landing.value = rule ? accepted && (accepted.landing ?? next) : next
-      preview.label = accepted?.label ?? (plan && 'denied' in plan ? plan.denied : '')
+      preview.label = explain(plan)
       preview.allowed = landing.value !== null
     }
     preview.curve = resolveCurve(x, y)
   }
 
+  const explain = (plan: ReturnType<OcNodeDropRule>): string => (plan ? 'label' in plan ? plan.label : plan.denied : '')
+
+  /** 换到另一个落点（或离开）时，树里和落点上的提示都从头来过。 */
+  function enterZone(next: NodeDropZone | null): void {
+    if (next === zone) return
+    zone?.onExit()
+    zone = next
+    hovered = null
+    landing.value = null
+    preview.label = ''
+    preview.allowed = false
+  }
+
   function clearLanding(): void {
+    enterZone(null)
     hovered = null
     landing.value = null
   }

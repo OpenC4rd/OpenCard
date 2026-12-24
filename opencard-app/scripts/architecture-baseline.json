@@ -76,9 +76,9 @@
     "src/features/card-rendering/resolveCardBindings.ts": 633,
     "src/features/project-templates/services/projectTemplateService.ts": 650,
     "src/features/settings/components/SettingsPageContent.vue": 661,
-    "src/features/settings/model/appSettings.ts": 656,
+    "src/features/settings/model/appSettings.ts": 655,
     "src/features/shell/components/ShellBottomPanel.vue": 655,
-    "src/features/shell/composables/createWorkbenchPage.ts": 688,
+    "src/features/shell/composables/createWorkbenchPage.ts": 672,
     "src/features/workspace/store/projectStore.ts": 827
   },
   "wideLines": {
@@ -143,8 +143,8 @@
     "src/features/shell/composables/createAboutPage.ts": 1,
     "src/features/shell/composables/createExportPage.ts": 1,
     "src/features/shell/composables/createSettingsPage.ts": 1,
-    "src/features/shell/composables/createWorkbenchPage.ts": 19,
-    "src/features/shell/composables/useAppPages.ts": 2,
+    "src/features/shell/composables/createWorkbenchPage.ts": 18,
+    "src/features/shell/composables/useAppPages.ts": 1,
     "src/features/shell/composables/useApplicationActions.ts": 3,
     "src/features/shell/composables/useApplicationServices.ts": 2,
     "src/features/shell/composables/useCreateProjectPageState.ts": 6,

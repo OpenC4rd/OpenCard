@@ -94,7 +94,7 @@ function createVersionControl(
 ) {
   const projectPath = ref('')
   const activeSession = ref<EditorSession | null>(null)
-  const fileChangeRevision = ref(0)
+  const fileChanges = ref(0)
   const settings = ref({
     ...createDefaultAppSettings(),
     versionControl: { ...createDefaultAppSettings().versionControl, ...committer },
@@ -106,14 +106,14 @@ function createVersionControl(
     activeSession,
     locale: ref('en-US'),
     translate: key => key,
-    fileChangeRevision,
+    fileChanges,
     getRelativeProjectPath: path => path.slice(`${PROJECT_ROOT}/`.length),
     moveProjectEntryToTrash, requestPathChanges,
     requestConfirmation: vi.fn().mockResolvedValue(true),
     openSetting,
     settings,
   })
-  return { versionControl, projectPath, activeSession, fileChangeRevision, settings, requestPathChanges, moveProjectEntryToTrash }
+  return { versionControl, projectPath, activeSession, fileChanges, settings, requestPathChanges, moveProjectEntryToTrash }
 }
 
 /** 未提交状态条目：默认按"工作区已修改"造，够用来驱动更改列表。 */
@@ -365,7 +365,7 @@ describe('useWorkbenchVersionControl', () => {
   })
 
   it('refreshes repository status for a file change only while a project is open', async () => {
-    const { versionControl, projectPath, fileChangeRevision } = createVersionControl()
+    const { versionControl, projectPath, fileChanges } = createVersionControl()
 
     await versionControl.refreshTimelineStatus()
     expect(mocks.readStatus).not.toHaveBeenCalled()
@@ -374,7 +374,7 @@ describe('useWorkbenchVersionControl', () => {
     await vi.waitFor(() => expect(versionControl.repositoryReady.value).toBe(true))
     mocks.readStatus.mockClear()
 
-    fileChangeRevision.value += 1
+    fileChanges.value += 1
     await vi.waitFor(() => expect(mocks.readStatus).toHaveBeenCalledWith(PROJECT_ROOT))
   })
 })

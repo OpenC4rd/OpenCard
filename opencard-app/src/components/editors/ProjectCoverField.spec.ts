@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import ProjectCoverField from './ProjectCoverField.vue'
 
 const mocks = vi.hoisted(() => ({
@@ -29,9 +29,9 @@ vi.mock('../../features/workspace/services/fileSystemService', () => ({
     writeFile: mocks.writeFile,
   },
 }))
-vi.mock('../../features/workspace/store/projectStore', () => ({
-  useProjectStore: () => ({ fileChangeRevision: ref(0) }),
-}))
+const project = vi.hoisted(() => ({ fileChanges: null as unknown as Ref<object[]> }))
+vi.mock('../../features/workspace/store/projectStore', () => ({ useProjectStore: () => project }))
+project.fileChanges = ref([])
 
 function mountField(modelValue = '') {
   return mount(ProjectCoverField, {
@@ -52,6 +52,18 @@ describe('ProjectCoverField', () => {
 
     expect(wrapper.get('img').attributes('src')).toBe('asset://D:/Project/assets/cover.png')
     expect(wrapper.text()).not.toContain('projectConfig.cover.missing')
+  })
+
+  it('looks at the file again when something in the project changes', async () => {
+    mocks.fileExists.mockResolvedValue(true)
+    const wrapper = mountField('assets/cover.png')
+    await flushPromises()
+
+    mocks.fileExists.mockResolvedValue(false)
+    project.fileChanges.value = [{ path: 'D:/Project/assets/cover.png', kind: 'structure' }]
+    await flushPromises()
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.text()).toContain('projectConfig.cover.missing')
   })
 
   it('explains an unusable cover as state instead of failing the field', async () => {

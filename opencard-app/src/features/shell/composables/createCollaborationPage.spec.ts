@@ -44,7 +44,7 @@ it.each([false, true])('starts separate tutorials for a repository initially ini
   git.initializeRepository.mockResolvedValue({ ok: false, error: { kind: 'git', message: 'Initialization failed' } })
   const wrapper = mount(defineComponent({ setup() {
     const version = useWorkbenchVersionControl({
-      projectPath, activeSession: ref(null), locale: ref('en-US'), fileChangeRevision: ref(0),
+      projectPath, activeSession: ref(null), locale: ref('en-US'), fileChanges: ref(0),
       translate: key => key, getRelativeProjectPath: path => path, settings: settings.settings,
       moveProjectEntryToTrash: async () => {}, requestPathChanges: async (_, perform) => perform(),
       requestConfirmation: async () => false, openSetting: () => {},

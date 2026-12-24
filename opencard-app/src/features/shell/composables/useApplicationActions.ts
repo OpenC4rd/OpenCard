@@ -11,9 +11,11 @@ import { requestConfirmation } from '../services/appConfirmation'
 import { adaptProjectBeforeOpen } from '../services/projectAdaptationFlow'
 import { classifyExternalOpenPath } from '../services/externalOpenService'
 import { initializeAppProjectActions } from '../services/appProjectActions'
-import { openFlow } from '../shellLocation'
+import { openFlow, type ProjectCloseDestination } from '../shellLocation'
 import { useShellNavigation } from './useShellNavigation'
 import { useAppProjectLifecycle } from './useAppProjectLifecycle'
+import type { CloseOutcome } from './useWorkbenchCloseCoordinator'
+import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
 import type { createWorkbenchPage } from './createWorkbenchPage'
 import type { createCreateProjectPage } from './createCreateProjectPage'
 import type { createExportTemplatePage } from './createExportTemplatePage'
@@ -25,6 +27,7 @@ export function useApplicationActions(options: {
   createProject: () => ReturnType<typeof createCreateProjectPage>
   exportTemplate: () => ReturnType<typeof createExportTemplatePage>
   services: ReturnType<typeof useApplicationServices>
+  confirmTableStop: () => Promise<boolean>
 }) {
   const { t, locale } = useI18n()
   const project = useProjectStore()
@@ -36,25 +39,33 @@ export function useApplicationActions(options: {
     identity: resolveCommitterIdentity(settings.value), translate: t, confirm: requestConfirmation,
     notifySuccess, notifyWarning, notifyError,
   })
+  /** 正在玩的牌桌会跟着项目一起关掉，先问一声；说不关就什么都不动。 */
+  async function closeApplication(action?: ApplicationCloseAction): Promise<CloseOutcome> {
+    return await options.confirmTableStop() ? await options.workbench().requestApplicationClose(action) : 'cancelled'
+  }
+
+  async function requestProjectClose(destination?: ProjectCloseDestination): Promise<CloseOutcome> {
+    return await options.confirmTableStop() ? await options.workbench().requestProjectClose(destination) : 'cancelled'
+  }
   const lifecycle = useAppProjectLifecycle({
     project,
     sessions: { closeWorkspaceSessions: () => options.workbench().closeWorkspaceSessions(), open: path => options.workbench().open(path) },
-    closeCurrentProject: () => options.workbench().requestProjectClose('current'),
+    closeCurrentProject: () => requestProjectClose('current'),
     history, templates, shellLocation: navigation.location, translate: t,
     prepareProject: path => adaptProjectBeforeOpen(path, adaptationOptions()),
   })
   const busy = computed(() => options.createProject().busy.value || options.exportTemplate().busy.value)
   async function newProject(): Promise<void> {
     if (options.createProject().busy.value) return
-    if (project.projectPath.value) { await options.workbench().requestProjectClose('create-project'); return }
+    if (project.projectPath.value) { await requestProjectClose('create-project'); return }
     options.createProject().reset()
     lifecycle.enterCreateProject()
   }
   initializeAppProjectActions({
     openProject: lifecycle.openProject, openRecentProject: lifecycle.openRecentProject, relocateRecentProject: lifecycle.relocateRecentProject,
     newProject, openFile: () => options.workbench().openFile(), exportTemplate: () => options.exportTemplate().open(),
-    closeProject: destination => options.workbench().requestProjectClose(destination),
-    closeApplication: action => options.workbench().requestApplicationClose(action), cancelDeferredOpen: lifecycle.dropDeferredActivation,
+    closeProject: destination => requestProjectClose(destination),
+    closeApplication, cancelDeferredOpen: lifecycle.dropDeferredActivation,
   })
   async function completeProjectClose(destination: Parameters<typeof lifecycle.completeProjectClose>[0]): Promise<void> {
     if (destination === 'create-project') options.createProject().reset()
@@ -105,7 +116,7 @@ export function useApplicationActions(options: {
       case 'new-open-card': options.workbench().newDocument(); return true
       case 'open-project': await lifecycle.openProject(); return true
       case 'open-file': await options.workbench().openFile(); return true
-      case 'close-project-and-welcome': if (project.projectPath.value) await options.workbench().requestProjectClose('welcome'); return true
+      case 'close-project-and-welcome': if (project.projectPath.value) await requestProjectClose('welcome'); return true
       case 'export-project-template': await options.exportTemplate().open(); return true
       default: return false
     }

@@ -11,7 +11,7 @@ function createHarness(options?: {
   currentProject?: string
   selectedProject?: string | null
   location?: ShellLocation
-  closeOutcome?: 'completed' | 'prompted'
+  closeOutcome?: 'completed' | 'prompted' | 'cancelled'
 }) {
   const events: string[] = []
   const projectPath = ref(options?.currentProject ?? 'D:/old-project')
@@ -164,6 +164,14 @@ describe('useAppProjectLifecycle', () => {
     await expect(harness.lifecycle.openRecentProject('D:/new-project')).resolves.toBe(false)
     harness.lifecycle.dropDeferredActivation()
 
+    await expect(harness.lifecycle.resumeDeferredActivation()).resolves.toBe(false)
+    expect(harness.setProjectPath).not.toHaveBeenCalled()
+  })
+
+  it('forgets the project altogether when the user keeps the current one', async () => {
+    const harness = createHarness({ closeOutcome: 'cancelled' })
+
+    await expect(harness.lifecycle.openRecentProject('D:/new-project')).resolves.toBe(false)
     await expect(harness.lifecycle.resumeDeferredActivation()).resolves.toBe(false)
     expect(harness.setProjectPath).not.toHaveBeenCalled()
   })

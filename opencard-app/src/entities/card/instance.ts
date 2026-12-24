@@ -6,6 +6,12 @@ import type {
 } from './model'
 import { cloneAdditionalFieldDefinitions } from './model'
 
+/** 卡牌上填的数量；填的不是数时算一张。 */
+export function amountOf(instance: CardInstanceRecord | null): number {
+  const amount = Math.floor(Number(instance?.amount ?? 1))
+  return Number.isFinite(amount) && amount >= 0 ? amount : 1
+}
+
 export function isInstanceBlockFieldOverridable(fieldKey: string): boolean {
     return fieldKey !== 'name'
 }

@@ -11,7 +11,7 @@ function createHost(session = createTestSession()) {
   const activeSession = shallowRef<EditorSession | null>(session)
   const reportIssues = vi.fn()
   const host = useWorkbenchEditorHost({
-    activeSession, comparison: ref(null), cardProps: ref({}), reportIssues,
+    activeSession, comparison: ref(null), editorProps: ref({}), reportIssues,
     openFile: vi.fn(), trashFile: vi.fn(), addPackage: vi.fn(), translate: key => key,
   })
   return { host, activeSession, session, reportIssues }

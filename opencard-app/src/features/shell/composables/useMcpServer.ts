@@ -33,7 +33,7 @@ export function useMcpServer({ workbench, lifecycle, onExportProfilesChange }: {
     },
     remapSessionPaths: workbench.remapSessionPaths,
     closeSessionsByPath: workbench.closeSessionsByPath,
-    exports: { ...workbench.projectExport, isRunning: workbench.projectExport.running, profilesChanged: onExportProfilesChange },
+    exports: { ...workbench.projectExport, profilesChanged: onExportProfilesChange },
   })
   watch(() => isReady.value && settings.value.shell.mcpEnabled, (enabled, wasEnabled) => {
     if (!enabled && !wasEnabled) return

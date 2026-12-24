@@ -1,0 +1,1204 @@
+<!doctype html>
+<!--
+  主机自带的网页客户端（octable v1），单文件、无依赖无构建，只照 docs/牌桌协议.md 接入。
+  摆法和落点规则与 OpenCard 一致，但不引用应用代码。局域网 http 不是安全上下文，只能用普通网页接口。
+  用户内容一律用 textContent。
+-->
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>octable</title>
+<link rel="icon" href="data:,">
+<style>
+  /* 配色、圆角和间距取自 OpenCard 的主题（src/shared/ui/foundation/themes.ts），同名同值；深浅跟随系统 */
+  :root {
+    color-scheme: dark;
+    --oc-bg-base: #1e1e1e; --oc-bg-surface: #252526; --oc-bg-input: #3c3c3c; --oc-bg-hover: rgba(255, 255, 255, .04);
+    --oc-bg-accent: #9045f9; --oc-bg-accent-hover: rgba(162, 96, 255, .92); --oc-bg-accent-subtle: rgba(162, 96, 255, .12);
+    --oc-bg-glass: rgba(28, 28, 28, .76); --oc-bg-modal-backdrop: rgba(15, 15, 15, .68);
+    --oc-border-default: #3a3d41; --oc-border-strong: #51555b; --oc-border-accent: #9045f9;
+    --oc-accent-fg: #f5f2ff;
+    --oc-fg-default: #ccc; --oc-fg-muted: #888; --oc-fg-subtle: #666; --oc-fg-danger: #f85149;
+    --oc-shadow-md: 0 4px 12px rgba(0, 0, 0, .28); --oc-focus-ring: 0 0 0 2px rgba(162, 96, 255, .4);
+    --oc-radius-control: 6px; --oc-radius-surface: 12px; --oc-duration-quick: 100ms;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --oc-bg-base: #f5f6fb; --oc-bg-surface: #fff; --oc-bg-input: #fff; --oc-bg-hover: rgba(31, 36, 48, .05);
+      --oc-bg-accent-hover: rgba(162, 96, 255, .84); --oc-bg-accent-subtle: rgba(162, 96, 255, .1);
+      --oc-bg-glass: rgba(245, 247, 253, .76); --oc-bg-modal-backdrop: rgba(31, 36, 48, .38);
+      --oc-border-default: #e3e6f2; --oc-border-strong: #d0d4e3;
+      --oc-fg-default: #1f2430; --oc-fg-muted: #6d7487; --oc-fg-subtle: #a0a6b7; --oc-fg-danger: #cf4444;
+      --oc-shadow-md: 0 4px 12px rgba(31, 36, 48, .14); --oc-focus-ring: 0 0 0 2px rgba(162, 96, 255, .5);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--oc-bg-base); color: var(--oc-fg-default); font: 13px/1.4 "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--oc-radius-control); background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: background-color var(--oc-duration-quick); }
+  button:active { background: var(--oc-bg-accent-subtle); }
+  @media (hover: hover) { button:hover { background: var(--oc-bg-hover); } }
+  button:focus-visible, input:focus-visible { outline: none; box-shadow: var(--oc-focus-ring); }
+  button:disabled { opacity: .5; }
+  button.primary, button.primary:hover { background: var(--oc-bg-accent); color: var(--oc-accent-fg); }
+  button.primary:hover { background: var(--oc-bg-accent-hover); }
+  /* 不到 16px 时 iOS 会在聚焦时放大整页 */
+  input { width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--oc-border-default); border-radius: var(--oc-radius-control); background: var(--oc-bg-input); color: var(--oc-fg-default); font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text; }
+  svg { display: block; flex: none; width: 18px; height: 18px; fill: currentColor; }
+  .panel { border: 1px solid var(--oc-border-default); border-radius: var(--oc-radius-surface); background: var(--oc-bg-glass); -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%); box-shadow: var(--oc-shadow-md); }
+
+  #stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; background: radial-gradient(circle at center, color-mix(in srgb, var(--oc-fg-subtle) 38%, transparent) 1px, transparent 1.25px) 9px 9px / 18px 18px var(--oc-bg-surface); }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; --z: 1; }
+  /* 世界坐标里 1px = 1mm；线用伪元素的内阴影画，缩放后不会变粗 */
+  .node { position: absolute; }
+  .node::before, .node::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .node img { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; }
+  .node.empty { background: color-mix(in srgb, var(--oc-fg-default) 5%, transparent); }
+  /* 空框画在里面的东西下面（::before），选中框画在图片上面（::after） */
+  .node.empty::before { box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-strong); }
+  .node.placeholder::before { box-shadow: none; border: 1px dashed var(--oc-border-accent); }
+  .node.selected::after { box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
+  .slot { position: absolute; }
+  .frame { position: absolute; left: 0; top: 0; box-shadow: inset 0 0 0 calc(1px / var(--z)) color-mix(in srgb, var(--oc-border-strong) 60%, transparent); pointer-events: none; }
+  .frame.target { box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
+  .count { position: absolute; padding: 0 4px; border-radius: var(--oc-radius-control); background: var(--oc-bg-modal-backdrop); color: #fff; font-size: 11px; line-height: 1.5; white-space: nowrap; pointer-events: none; transform: translate(-100%, -100%) scale(calc(1 / var(--z))); transform-origin: right bottom; }
+  /* 拿在手里的，浮在桌上 */
+  .ghost { position: absolute; z-index: 2; left: 0; top: 0; pointer-events: none; will-change: transform; }
+  .ghost > .node { box-shadow: 0 calc(3px / var(--z)) calc(10px / var(--z)) var(--oc-bg-modal-backdrop); }
+  /* 别人的位置一次次传来，中间补平滑 */
+  .ghost.remote { transition: transform 60ms linear; }
+  .holder { position: absolute; padding: 0 4px; border-radius: var(--oc-radius-control); background: var(--oc-bg-accent); color: var(--oc-accent-fg); font-size: 11px; line-height: 1.5; white-space: nowrap; transform: scale(calc(1 / var(--z))) translateY(-100%); transform-origin: left top; }
+  .landing { position: absolute; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
+
+  header { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
+  header > div { display: flex; align-items: center; gap: 4px; min-width: 0; height: 44px; padding: 0 4px; pointer-events: auto; }
+  header > .title { gap: 8px; padding: 0 14px 0 12px; }
+  header > :last-child { flex: none; }
+  header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  #status { flex: none; color: var(--oc-fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #status:empty { display: none; }
+  #rec { display: flex; flex: none; align-items: center; gap: 4px; color: var(--oc-fg-danger); font-size: 11px; }
+  #rec svg { width: 14px; height: 14px; }
+  #players { position: fixed; top: calc(60px + env(safe-area-inset-top)); right: 8px; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; padding: 6px; list-style: none; }
+  #players li { display: flex; gap: 16px; align-items: center; justify-content: space-between; height: 28px; padding: 0 8px; }
+  #players li.off { opacity: .5; }
+  #players b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+  #players span { display: flex; gap: 6px; color: var(--oc-fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #bar { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 16px); padding: 4px; }
+  #bar button { flex-direction: column; gap: 3px; min-width: 40px; height: 46px; padding: 0 4px; font-size: 10px; line-height: 1.2; }
+  @media (min-width: 720px) { #bar button { min-width: 56px; padding: 0 8px; font-size: 11px; } }
+  #toast { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: 90vw; width: max-content; padding: 7px 14px; pointer-events: none; }
+  #join { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--oc-bg-base); }
+  #join form { width: min(320px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 1px solid var(--oc-border-default); border-radius: var(--oc-radius-surface); background: var(--oc-bg-surface); }
+  #join svg { width: 48px; height: 48px; margin: 0 auto; fill: none; }
+  #join h2 { overflow-wrap: anywhere; text-align: center; font-size: 16px; font-weight: 500; }
+  #join label { display: flex; flex-direction: column; gap: 6px; color: var(--oc-fg-muted); font-size: 12px; }
+  #join button { height: 40px; }
+  #error { color: var(--oc-fg-danger); }
+  #error:empty { display: none; }
+</style>
+
+<main id="stage"><div id="world"></div></main>
+<header>
+  <div class="panel title"><b id="title">octable</b><span id="status"></span><span id="rec" hidden></span></div>
+  <div class="panel"><button id="fit"></button><button id="who"></button></div>
+</header>
+<ul id="players" class="panel" hidden></ul>
+<div id="bar" class="panel" hidden></div>
+<div id="toast" class="panel" hidden></div>
+<div id="join">
+  <form>
+    <!-- OpenCard 标志，形状同 src/assets/opencard-logo-solid.svg -->
+    <svg viewBox="0 0 1400 1400" stroke="url(#brand)" stroke-width="200" aria-hidden="true">
+      <linearGradient id="brand" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1400" y2="1400"><stop stop-color="#9045f9"/><stop offset="1" stop-color="#60a2ff"/></linearGradient>
+      <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="1400"><rect width="1400" height="1400" fill="#fff" stroke="none"/><circle cx="400" cy="400" r="425" fill="#000" stroke="none"/></mask>
+      <path d="M400 100A300 300 0 1 0 400 700A300 300 0 1 0 400 100M400 700A300 300 0 1 0 700 1000M1000 700A300 300 0 1 1 1000 1300A300 300 0 1 1 1000 700"/>
+      <path d="M1000 700A300 300 0 1 0 700 400" mask="url(#gap)"/>
+    </svg>
+    <h2 id="heading">octable</h2>
+    <label><span></span><input id="name" maxlength="20" autocomplete="nickname" required></label>
+    <label><span></span><input id="code" inputmode="numeric" autocomplete="off" required></label>
+    <div id="error"></div>
+    <button class="primary"></button>
+  </form>
+</div>
+
+<script>
+'use strict'
+const zh = /^zh/i.test(navigator.language || '')
+const T = (cn, en) => (zh ? cn : en)
+const $ = id => document.getElementById(id)
+const el = (tag, className, text) => {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+/** 和 OpenCard 同一套图标（Material Design Icons）。 */
+const ICONS = {
+  flip: 'M15,17H17V15H15M15,5H17V3H15M5,7H3V19A2,2 0 0,0 5,21H17V19H5M19,17A2,2 0 0,0 21,15H19M19,9H21V7H19M19,13H21V11H19M9,17V15H7A2,2 0 0,0 9,17M13,3H11V5H13M19,3V5H21C21,3.89 20.1,3 19,3M13,15H11V17H13M9,3C7.89,3 7,3.89 7,5H9M9,11H7V13H9M9,7H7V9H9V7Z',
+  left: 'M13,4.07V1L8.45,5.55L13,10V6.09C15.84,6.57 18,9.03 18,12C18,14.97 15.84,17.43 13,17.91V19.93C16.95,19.44 20,16.08 20,12C20,7.92 16.95,4.56 13,4.07M7.1,18.32C8.26,19.22 9.61,19.76 11,19.93V17.9C10.13,17.75 9.29,17.41 8.54,16.87L7.1,18.32M6.09,13H4.07C4.24,14.39 4.79,15.73 5.69,16.89L7.1,15.47C6.58,14.72 6.23,13.88 6.09,13M7.11,8.53L5.7,7.11C4.8,8.27 4.24,9.61 4.07,11H6.09C6.23,10.13 6.58,9.28 7.11,8.53Z',
+  right: 'M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z',
+  shuffle: 'M17,3L22.25,7.5L17,12L22.25,16.5L17,21V18H14.26L11.44,15.18L13.56,13.06L15.5,15H17V12L17,9H15.5L6.5,18H2V15H5.26L14.26,6H17V3M2,6H6.5L9.32,8.82L7.2,10.94L5.26,9H2V6Z',
+  roll: 'M14 8C13.45 8 13 7.55 13 7S13.45 6 14 6C14.55 6 15 6.45 15 7C15 7.55 14.55 8 14 8M12 12V19H5V12H12M12.78 10H4.22C3.55 10 3 10.55 3 11.22V19.78C3 20.45 3.55 21 4.22 21H12.78C13.45 21 14 20.45 14 19.78V11.22C14 10.55 13.45 10 12.78 10M19.78 3H11.22C10.55 3 10 3.55 10 4.22V8H12V5H19V12H16V14H19.78C20.45 14 21 13.45 21 12.78V4.22C21 3.55 20.45 3 19.78 3M17 8C16.45 8 16 7.55 16 7S16.45 6 17 6C17.55 6 18 6.45 18 7C18 7.55 17.55 8 17 8M17 11C16.45 11 16 10.55 16 10S16.45 9 17 9C17.55 9 18 9.45 18 10C18 10.55 17.55 11 17 11M7 15C6.45 15 6 14.55 6 14S6.45 13 7 13C7.55 13 8 13.45 8 14C8 14.55 7.55 15 7 15M10 18C9.45 18 9 17.55 9 17S9.45 16 10 16C10.55 16 11 16.45 11 17C11 17.55 10.55 18 10 18',
+  top: 'M2,2H16V16H2V2M22,8V22H8V18H10V20H20V10H18V8H22Z',
+  bottom: 'M2,2H16V16H2V2M22,8V22H8V18H18V8H22M4,4V14H14V4H4Z',
+  pile: 'M11.19,2.25C10.93,2.25 10.67,2.31 10.42,2.4L3.06,5.45C2.04,5.87 1.55,7.04 1.97,8.05L6.93,20C7.24,20.77 7.97,21.23 8.74,21.25C9,21.25 9.27,21.22 9.53,21.1L16.9,18.05C17.65,17.74 18.11,17 18.13,16.25C18.14,16 18.09,15.71 18,15.45L13,3.5C12.71,2.73 11.97,2.26 11.19,2.25M14.67,2.25L18.12,10.6V4.25A2,2 0 0,0 16.12,2.25M20.13,3.79V12.82L22.56,6.96C22.97,5.94 22.5,4.78 21.47,4.36M11.19,4.22L16.17,16.24L8.78,19.3L3.8,7.29',
+  cancel: 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
+  fit: 'M17 4H20C21.1 4 22 4.9 22 6V8H20V6H17V4M4 8V6H7V4H4C2.9 4 2 4.9 2 6V8H4M20 16V18H17V20H20C21.1 20 22 19.1 22 18V16H20M7 18H4V16H2V18C2 19.1 2.9 20 4 20H7V18M16 10V14H8V10H16M18 8H6V16H18V8Z',
+  players: 'M12,5A3.5,3.5 0 0,0 8.5,8.5A3.5,3.5 0 0,0 12,12A3.5,3.5 0 0,0 15.5,8.5A3.5,3.5 0 0,0 12,5M12,7A1.5,1.5 0 0,1 13.5,8.5A1.5,1.5 0 0,1 12,10A1.5,1.5 0 0,1 10.5,8.5A1.5,1.5 0 0,1 12,7M5.5,8A2.5,2.5 0 0,0 3,10.5C3,11.44 3.53,12.25 4.29,12.68C4.65,12.88 5.06,13 5.5,13C5.94,13 6.35,12.88 6.71,12.68C7.08,12.47 7.39,12.17 7.62,11.81C6.89,10.86 6.5,9.7 6.5,8.5C6.5,8.41 6.5,8.31 6.5,8.22C6.2,8.08 5.86,8 5.5,8M18.5,8C18.14,8 17.8,8.08 17.5,8.22C17.5,8.31 17.5,8.41 17.5,8.5C17.5,9.7 17.11,10.86 16.38,11.81C16.5,12 16.63,12.15 16.78,12.3C16.94,12.45 17.1,12.58 17.29,12.68C17.65,12.88 18.06,13 18.5,13C18.94,13 19.35,12.88 19.71,12.68C20.47,12.25 21,11.44 21,10.5A2.5,2.5 0 0,0 18.5,8M12,14C9.66,14 5,15.17 5,17.5V19H19V17.5C19,15.17 14.34,14 12,14M4.71,14.55C2.78,14.78 0,15.76 0,17.5V19H3V17.07C3,16.06 3.69,15.22 4.71,14.55M19.29,14.55C20.31,15.22 21,16.06 21,17.07V19H24V17.5C24,15.76 21.22,14.78 19.29,14.55M12,16C13.53,16 15.24,16.5 16.23,17H7.77C8.76,16.5 10.47,16 12,16Z',
+  record: 'M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9Z',
+}
+/** 图标加文字；文字单独放，变了不用重画图标。 */
+function iconText(node, name, text) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  path.setAttribute('d', ICONS[name])
+  svg.append(path)
+  node.replaceChildren(svg, el('span', '', text))
+}
+/** 只认自己的键：`constructor` 这类名字在协议里是合法的。 */
+const own = (map, key) => (map && typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined)
+const list = value => (Array.isArray(value) ? value : [])
+const num = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback)
+const tenth = value => Math.round(value * 10) / 10
+
+// ---------------- 操作 ----------------
+/** 在本地照做一条操作；返回 false 表示做不了（不认识或对不上），调用方去要整桌。合不合法由主机说了算。 */
+function applyOp(doc, op) {
+  const entities = doc.entities
+  let entity = own(entities, op.id)
+  if (op.type === 'create') {
+    if (entity || !op.to || !own(entities, op.to.owner)) return false
+    entities[op.id] = { object: op.object, ...(op.face !== undefined && { face: op.face }), ...(op.rotation && { rotation: op.rotation }) }
+    place(entities, op.id, op.to)
+    return true
+  }
+  if (!entity) return false
+  if (op.type === 'face') entity.face = op.face
+  else if (op.type === 'rotate') {
+    if (op.rotation === 0) delete entity.rotation
+    else entity.rotation = op.rotation
+  } else if (op.type === 'move') {
+    if (op.to && !own(entities, op.to.owner)) return false
+    place(entities, op.id, op.to)
+  } else if (op.type === 'delete') {
+    place(entities, op.id, null)
+    delete entities[op.id]
+  } else return false
+  return true
+}
+
+function writeSlot(entity, slot, ids) {
+  if (ids.length) entity.slots = { ...entity.slots, [slot]: ids }
+  else if (entity.slots) {
+    delete entity.slots[slot]
+    if (!Object.keys(entity.slots).length) delete entity.slots
+  }
+}
+
+/** 从原处拿出、放到 `to`；离开原来的槽位时坐标去掉。 */
+function place(entities, id, to) {
+  let stays = false
+  for (const [owner, entity] of Object.entries(entities)) {
+    for (const [slot, ids] of Object.entries(entity.slots || {})) {
+      if (!list(ids).includes(id)) continue
+      stays = stays || (owner === to?.owner && slot === to.slot)
+      writeSlot(entity, slot, ids.filter(other => other !== id))
+    }
+  }
+  const moved = entities[id]
+  if (!stays) {
+    delete moved.x
+    delete moved.y
+  }
+  if (!to) return
+  if (to.x !== undefined) moved.x = to.x
+  if (to.y !== undefined) moved.y = to.y
+  const ids = [...list(own(entities[to.owner].slots, to.slot))]
+  ids.splice(to.index ?? ids.length, 0, id)
+  writeSlot(entities[to.owner], to.slot, ids)
+}
+
+/** 把 `ids` 依次插到 `before` 前面（没有就放最上面）。逐条执行时没轮到的同伴还占着位置，序号要跟着算。 */
+function placesBefore(owner, slot, current, ids, before) {
+  let rest = [...current]
+  return ids.map(id => {
+    if (before === undefined) return { owner, slot }
+    rest = rest.filter(other => other !== id)
+    const index = rest.indexOf(before)
+    rest.splice(index, 0, id)
+    return { owner, slot, index }
+  })
+}
+
+// ---------------- 场景 ----------------
+/** row 排成一行；其余按中心点摆，中心点完全相同的是一摞。 */
+function arrange(slot, doc) {
+  const items = slot.children
+  if (slot.arrange === 'row') {
+    const total = items.reduce((sum, item) => sum + item.w, 0)
+    const gap = items.length > 1 ? Math.min(2, (slot.w - total) / (items.length - 1)) : 0
+    let x = Math.max(0, (slot.w - total - gap * (items.length - 1)) / 2)
+    for (const item of items) {
+      Object.assign(item, { x, y: (slot.h - item.h) / 2, cx: x + item.w / 2, cy: slot.h / 2 })
+      x += item.w + gap
+    }
+    return
+  }
+  const piles = new Map()
+  for (const item of items) {
+    const at = slot.arrange === 'free' ? doc.entities[item.id] : {}
+    item.cx = num(at.x, slot.w / 2)
+    item.cy = num(at.y, slot.h / 2)
+    const key = `${item.cx} ${item.cy}`
+    const pile = piles.get(key) || { count: 0 }
+    piles.set(key, pile)
+    const offset = Math.min(pile.count, 12) * 0.35
+    item.x = item.cx - item.w / 2 + offset
+    item.y = item.cy - item.h / 2 - offset
+    pile.count += 1
+    // 数量标在最上面那张转过之后最靠右下的角上
+    const turn = item.rotation * Math.PI / 180
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+    const x = (cos + sin < 0 ? -item.w : item.w) / 2
+    const y = (cos - sin < 0 ? -item.h : item.h) / 2
+    pile.x = item.cx + offset + x * cos - y * sin
+    pile.y = item.cy - offset + x * sin + y * cos
+  }
+  slot.piles = [...piles.values()].filter(pile => pile.count > 1)
+}
+
+/** 根没写对时，挑不在任何槽位里、直接装得最多的那个。 */
+function deriveRoot(doc) {
+  const contents = entity => Object.values(entity.slots || {}).flatMap(list)
+  const inside = new Set(Object.values(doc.entities).flatMap(contents))
+  return Object.keys(doc.entities).filter(id => !inside.has(id))
+    .sort((a, b) => contents(doc.entities[b]).length - contents(doc.entities[a]).length)[0]
+}
+
+/**
+ * 从根展开成场景树，并算好每个实物和槽位到桌面坐标的矩阵。重复、缺失和环直接跳过。
+ * `held` 是拿在手里的，不画在桌上；`gap` 是它们要插进的那一排，先给它们让出位置。
+ */
+function buildScene(doc, held = new Set(), gap = null) {
+  const nodes = new Map()
+  const slots = []
+  const visit = id => {
+    const entity = own(doc.entities, id)
+    if (!entity || nodes.has(id)) return null
+    const object = own(doc.objects, entity.object)
+    const faces = object?.faces || {}
+    const face = own(faces, entity.face) || faces[Object.keys(faces)[0]]
+    const node = { id, x: 0, y: 0, w: num(face?.w, 20), h: num(face?.h, 20), rotation: num(entity.rotation), image: face?.image, face: entity.face, faces: Object.keys(faces), placeholder: !face, slots: [] }
+    nodes.set(id, node)
+    for (const [name, rect] of Object.entries(face?.layout || {})) {
+      if (!own(object.slots, name)) continue
+      const slot = { owner: id, name, x: num(rect.x), y: num(rect.y), w: num(rect.w), h: num(rect.h), arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack', piles: [] }
+      slot.children = list(own(entity.slots, name)).filter(child => !held.has(child)).map(visit).filter(Boolean)
+      if (gap?.owner === id && gap.name === name) {
+        const at = slot.children.findIndex(child => child.id === gap.before)
+        slot.children.splice(at < 0 ? slot.children.length : at, 0, ...gap.nodes)
+        arrange(slot, doc)
+        slot.children = slot.children.filter(child => !held.has(child.id))
+      } else arrange(slot, doc)
+      node.slots.push(slot)
+    }
+    return node
+  }
+  const root = visit(own(doc.entities, doc.root) ? doc.root : deriveRoot(doc))
+  const locate = (node, parent) => {
+    node.parent = parent
+    node.matrix = new DOMMatrix(parent?.matrix).translate(node.x + node.w / 2, node.y + node.h / 2).rotate(node.rotation).translate(-node.w / 2, -node.h / 2)
+    for (const slot of node.slots) {
+      slot.matrix = node.matrix.translate(slot.x, slot.y)
+      slots.push(slot)
+      slot.children.forEach(child => locate(child, slot))
+    }
+  }
+  if (root) locate(root, null)
+  return { root, nodes, slots }
+}
+
+const covers = ({ matrix, w, h }, point) => {
+  const { x, y } = matrix.inverse().transformPoint(point)
+  return x >= 0 && y >= 0 && x <= w && y <= h
+}
+const below = (node, skip) => node.slots.flatMap(slot => slot.children).filter(child => !skip.has(child.id)).reverse()
+
+/** 指针下最上层的实物。 */
+function entityAt(node, point) {
+  for (const child of below(node, new Set())) {
+    const hit = entityAt(child, point)
+    if (hit) return hit
+  }
+  return covers(node, point) ? node : null
+}
+
+/** 松手该进哪个槽位：指着露出的槽位就进去；指着东西别处就和它同槽；否则取面积最小的。`skip` 是拖着的。 */
+function slotAt(node, point, skip) {
+  for (const child of below(node, skip)) {
+    const deeper = slotAt(child, point, skip)
+    if (deeper) return deeper
+    if (covers(child, point)) return child.parent
+  }
+  return node.slots.filter(slot => covers(slot, point)).sort((a, b) => a.w * a.h - b.w * b.h)[0] || null
+}
+
+const sameSize = (a, b) => Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5
+
+/** `items` 从下到上：{ node, dx, dy }，偏移是中心离指针多远（桌面毫米）。返回每个该去哪。 */
+function planDrop(scene, items, lead, point, snap) {
+  const skip = new Set(items.map(item => item.node.id))
+  const slot = scene.root && slotAt(scene.root, point, skip)
+  if (!slot) return null
+  const { owner, name } = slot
+  const inverse = slot.matrix.inverse()
+  const centerOf = item => inverse.transformPoint({ x: point.x + item.dx, y: point.y + item.dy })
+  const center = centerOf(lead)
+  const others = slot.children.filter(child => !skip.has(child.id))
+  const distance = node => Math.hypot(node.cx - center.x, node.cy - center.y)
+  let places, landing, next, base
+  if (slot.arrange === 'free') {
+    base = others.filter(other => sameSize(other, lead.node) && distance(other) <= snap).sort((a, b) => distance(a) - distance(b))[0]
+    // 成摞看坐标完全相等，叠上去时直接抄同伴的坐标
+    landing = base ? { x: base.cx, y: base.cy } : { x: tenth(center.x), y: tenth(center.y) }
+    places = items.map(item => {
+      const at = centerOf(item)
+      const axis = key => (Math.abs(at[key] - center[key]) < 1e-6 ? landing[key] : tenth(landing[key] + at[key] - center[key]))
+      return { owner, slot: name, x: axis('x'), y: axis('y') }
+    })
+  } else {
+    next = slot.arrange === 'row' ? others.find(other => other.cx >= center.x) : undefined
+    landing = { x: slot.w / 2, y: slot.h / 2 }
+    // 序号按槽位里的原始数组算：没画出来的（缺失、重复）也占位置
+    places = placesBefore(owner, name, list(own(doc.entities[owner].slots, name)), items.map(item => item.node.id), next?.id)
+  }
+  // 一排里已经让出了位置，自由摆放时就落在手底下，只有叠上去要另外标出来
+  return { slot, places, before: next?.id, landing: base || slot.arrange === 'stack' ? landing : null }
+}
+
+// ---------------- 状态与画面 ----------------
+/** 主机确认过的牌桌；`doc` 是在它上面重放了自己没确认的操作、实际画出来的那份。 */
+let confirmed = null
+let doc = null
+let scene = { root: null, nodes: new Map(), slots: [] }
+/** 画在桌上的样子：拿在手里的不在里面。 */
+let shown = scene
+let selected = new Set()
+/** 别人手里拿着的：玩家 → { ids, x, y }，离开原处多远；画出来的那份在 `remotes`。 */
+const hands = new Map()
+const remotes = new Map()
+let drag = null
+let pending = []
+let players = []
+let you = ''
+let seq = 0
+let syncing = false
+let tableName = ''
+const view = { x: 0, y: 0, z: 1, moved: false }
+let rootSize = ''
+
+const elements = new Map()
+function nodeElement(node) {
+  let element = elements.get(node.id)
+  if (!element) elements.set(node.id, element = el('div'))
+  element.className = ['node', node.parent ? '' : 'root', selected.has(node.id) && 'selected', node.placeholder && 'placeholder'].filter(Boolean).join(' ')
+  element.dataset.id = node.id
+  element.style.cssText = `left:${node.x}px;top:${node.y}px;width:${node.w}px;height:${node.h}px;transform:rotate(${node.rotation}deg)`
+  const children = []
+  // 图片没到先画空框
+  if (node.image && loaded.has(node.image)) {
+    let img = element.querySelector(':scope > img:not(.old)')
+    if (!img) img = Object.assign(el('img'), { alt: '', draggable: false })
+    if (img.dataset.hash !== node.image) img.src = `/assets/${encodeURIComponent(img.dataset.hash = node.image)}`
+    // 翻面动画里的旧一面还没转完，留着
+    children.push(img, ...element.querySelectorAll(':scope > img.old'))
+  } else element.classList.add('empty')
+  for (const slot of node.slots) {
+    const frame = el('div', 'frame')
+    frame.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${slot.w}px;height:${slot.h}px`
+    const holder = el('div', 'slot')
+    holder.style.cssText = `left:${slot.x}px;top:${slot.y}px`
+    holder.append(...slot.children.map(nodeElement), ...slot.piles.map(pile => {
+      const count = el('span', 'count', pile.count)
+      count.style.cssText = `left:${pile.x}px;top:${pile.y}px`
+      return count
+    }))
+    slot.frame = frame
+    children.push(frame, holder)
+  }
+  element.replaceChildren(...children)
+  return element
+}
+
+function render() {
+  if (!confirmed) return
+  doc = confirmed
+  if (pending.length) {
+    doc = JSON.parse(JSON.stringify(confirmed))
+    pending.forEach(act => act.do.forEach(op => applyOp(doc, op)))
+  }
+  // 别人拿着的不在桌上，点不到也叠不上去
+  scene = buildScene(doc, new Set([...hands.values()].flatMap(hand => hand.ids)))
+  for (const id of selected) if (!scene.nodes.has(id) || id === scene.root?.id) selected.delete(id)
+  draw(true)
+  const size = scene.root ? `${scene.root.w}×${scene.root.h}` : ''
+  if (size !== rootSize) {
+    rootSize = size
+    fit()
+  }
+  drawBar()
+}
+
+/** 拿着东西时，要插进的是哪一排的哪个位置。 */
+let opened = ''
+function draw(force) {
+  const { items, plan } = drag ? dragPlan() : { items: [] }
+  const row = plan?.slot.arrange === 'row' ? plan : null
+  const key = row ? `${row.slot.owner}/${row.slot.name}/${row.before}` : ''
+  if (force || key !== opened) {
+    opened = key
+    const before = shown
+    const others = [...hands.values()].flatMap(hand => hand.ids)
+    if (force) drawRemotes()
+    shown = buildScene(doc, new Set([...others, ...items.map(item => item.id)]), row && {
+      owner: row.slot.owner, name: row.slot.name, before: row.before, nodes: items.map(item => ({ ...item.node })),
+    })
+    const old = ghost
+    ghost = items.length ? heldElement(items) : null
+    old?.remove()
+    $('world').replaceChildren(...(shown.root ? [nodeElement(shown.root)] : []), ...[...remotes.values()].map(remote => remote.box), ...(ghost ? [ghost] : []))
+    for (const id of elements.keys()) if (!scene.nodes.has(id)) elements.delete(id)
+    animate(before)
+  }
+  shown.slots.forEach(slot => slot.frame.classList.toggle('target', Boolean(plan && slot.owner === plan.slot.owner && slot.name === plan.slot.name)))
+  $('world').querySelector('.landing')?.remove()
+  if (!ghost) return
+  ghost.style.transform = `translate(${drag.point.x}px, ${drag.point.y}px)`
+  if (!plan?.landing) return
+  const { w, h, rotation } = (items.find(item => item.id === drag.lead) || items[0]).node
+  const mark = el('div', 'landing')
+  mark.style.cssText = `width:${w}px;height:${h}px;transform-origin:0 0;transform:${plan.slot.matrix.translate(plan.landing.x, plan.landing.y).rotate(rotation).translate(-w / 2, -h / 2)}`
+  ghost.before(mark)
+}
+
+// ---------------- 动画 ----------------
+// 位置、角度或面变了，就从原来的样子过渡过来。只加在画面上，点选和坐标立刻是新的；都是叠加的，动到一半又变了也接得上。
+const still = window.matchMedia('(prefers-reduced-motion: reduce)')
+const TIMING = { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+const canMove = count => !still.matches && 'animate' in Element.prototype && count <= 200
+/** 刚放开的东西从手里的哪个位置离开（桌面坐标）。 */
+let letGo = null
+function leaveHand(items, { x, y }) {
+  letGo = new Map([...letGo || [], ...items.map(({ id, dx, dy, angle }) => [id, { x: x + dx, y: y + dy, angle }])])
+}
+
+const angleOf = ({ a, b }) => Math.atan2(b, a) * 180 / Math.PI
+const inSlot = node => ({ x: node.x + node.w / 2, y: node.y + node.h / 2, angle: node.rotation })
+const onTable = node => {
+  const { x, y } = node.matrix.transformPoint({ x: node.w / 2, y: node.h / 2 })
+  return { x, y, angle: angleOf(node.matrix) }
+}
+const within = (matrix, pose) => {
+  const { x, y } = matrix.inverse().transformPoint(pose)
+  return { x, y, angle: pose.angle - angleOf(matrix) }
+}
+
+function animate(before) {
+  const from = letGo
+  letGo = null
+  if (!before.root || before.root.id !== shown.root?.id) return
+  const moves = []
+  for (const [id, node] of shown.nodes) {
+    if (!node.parent) continue
+    const old = before.nodes.get(id)
+    const held = from?.get(id)
+    // 还在同一个槽位里就比槽位里的位置：装着它的东西在动时，它跟着走就行
+    const same = old?.parent && old.parent.owner === node.parent.owner && old.parent.name === node.parent.name
+    const start = held ? within(node.parent.matrix, held) : same ? inSlot(old) : old && within(node.parent.matrix, onTable(old))
+    const element = elements.get(id)
+    if (!start) {
+      moves.push(() => element.animate({ opacity: [0, 1] }, TIMING))
+      continue
+    }
+    const end = inSlot(node)
+    const [dx, dy] = [start.x - end.x, start.y - end.y]
+    const turn = (start.angle - end.angle) - Math.round((start.angle - end.angle) / 360) * 360
+    const flipped = old && old.face !== node.face
+    if (Math.hypot(dx, dy) < 0.05 && Math.abs(turn) < 0.05 && !flipped) continue
+    moves.push(() => {
+      element.animate({ translate: [`${dx}px ${dy}px`, '0px 0px'], rotate: [`${turn}deg`, '0deg'] }, { ...TIMING, composite: 'add' })
+      if (Math.hypot(dx, dy) > 2) element.animate({ zIndex: [1, 1] }, TIMING)
+      if (flipped) flip(element, old.image)
+    })
+  }
+  if (canMove(moves.length)) moves.forEach(move => move())
+}
+
+/** 转到侧面时换成新的一面。 */
+function flip(element, oldImage) {
+  element.animate({ scale: ['1 1', '0 1', '1 1'] }, TIMING)
+  const image = element.querySelector(':scope > img:not(.old)')
+  if (!image || !oldImage || !loaded.has(oldImage)) return
+  const old = image.cloneNode()
+  old.className = 'old'
+  old.src = `/assets/${encodeURIComponent(oldImage)}`
+  image.after(old)
+  old.animate({ opacity: [1, 1, 0, 0], offset: [0, 0.5, 0.5, 1] }, TIMING).onfinish = () => old.remove()
+  image.animate({ opacity: [0, 0, 1, 1], offset: [0, 0.5, 0.5, 1] }, TIMING)
+}
+
+/** 洗牌往两边错开再合上；掷骰转几圈，掷出同一面也看得出掷过。 */
+function playOutcome(did, ids) {
+  if (!canMove(ids.length)) return
+  ids.forEach((id, order) => {
+    const aside = `${(shown.nodes.get(id)?.w || 0) * (order % 2 ? 0.4 : -0.4)}px 0px`
+    elements.get(id)?.animate(did === 'roll' ? { rotate: ['0deg', '720deg'] }
+      : { translate: ['0px 0px', aside, '0px 0px', aside, '0px 0px'] }, { ...TIMING, duration: TIMING.duration * 2, composite: 'add' })
+  })
+}
+
+function applyView() {
+  $('world').style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
+  $('world').style.setProperty('--z', view.z)
+}
+
+function fit() {
+  view.moved = false
+  if (!scene.root) return
+  const top = document.querySelector('header').getBoundingClientRect().bottom + 8
+  const { clientWidth: width, clientHeight: height } = $('stage')
+  // 底下给操作条留位置，窄屏会折成两行
+  const room = height - top - (width < 600 ? 112 : 64)
+  view.z = Math.max(0.02, Math.min((width - 16) / scene.root.w, room / scene.root.h))
+  view.x = (width - scene.root.w * view.z) / 2
+  view.y = top + (room - scene.root.h * view.z) / 2
+  applyView()
+}
+
+function zoomAt(x, y, factor) {
+  const z = Math.min(20, Math.max(0.05, view.z * factor))
+  view.x = x - (x - view.x) * z / view.z
+  view.y = y - (y - view.y) * z / view.z
+  view.z = z
+  view.moved = true
+  applyView()
+}
+
+const toTable = ({ clientX, clientY }) => ({ x: (clientX - view.x) / view.z, y: (clientY - view.y) / view.z })
+
+// ---------------- 拖动 ----------------
+/** 选中的里面真正要动的，从下到上：装在另一个选中东西里的跟着它走。 */
+function moving(ids) {
+  const wanted = new Set(ids)
+  const found = []
+  const visit = node => node.slots.forEach(slot => slot.children.forEach(child => (wanted.has(child.id) ? found.push(child) : visit(child))))
+  if (scene.root) visit(scene.root)
+  return found
+}
+
+/** 按当前场景重算拖动结果：别人的操作随时可能改掉拖着的东西。 */
+function dragPlan() {
+  const items = drag.items.map(item => ({ ...item, node: scene.nodes.get(item.id) })).filter(item => item.node?.parent)
+  if (!items.length) return { items }
+  const lead = items.find(item => item.id === drag.lead) || items[items.length - 1]
+  // 吸附距离按屏幕算，但不超过东西本身的三成：缩得小时相邻的小标记也要能分开放
+  const snap = Math.min(24 / view.z, Math.min(lead.node.w, lead.node.h) * 0.3)
+  return { items, lead, plan: planDrop(scene, items, lead, drag.point, snap) }
+}
+
+/** 别人手里的，按离开原处多远画；不在桌上的没有原处，从原点算。 */
+function drawRemotes() {
+  const whole = hands.size ? buildScene(doc) : null
+  remotes.clear()
+  for (const [by, { ids, x, y }] of hands) {
+    const items = ids.flatMap(id => {
+      const node = whole.nodes.get(id)
+      if (node?.parent) {
+        const at = node.parent.matrix.transformPoint({ x: node.cx, y: node.cy })
+        return { id, node, dx: at.x, dy: at.y, angle: angleOf(node.matrix) }
+      }
+      const loose = own(doc.entities, id) && buildScene({ ...doc, root: id }).root
+      return loose ? { id, node: loose, dx: 0, dy: 0, angle: loose.rotation } : []
+    })
+    if (!items.length) continue
+    const box = heldElement(items)
+    const { node, dx, dy } = items[items.length - 1]
+    const name = el('span', 'holder', playerName(by))
+    name.style.cssText = `left:${dx - node.w / 2}px;top:${dy - node.h / 2}px`
+    box.classList.add('remote')
+    box.style.transform = `translate(${x}px, ${y}px)`
+    box.append(name)
+    remotes.set(by, { box, items })
+  }
+}
+/** 换成手里拿着这些；放下的从手里的位置落回桌上。 */
+function setHand(by, ids, x = 0, y = 0) {
+  if (by === you) return
+  const before = hands.get(by)
+  if (before) leaveHand((remotes.get(by)?.items || []).filter(({ id }) => before.ids.includes(id) && !ids.includes(id)), before)
+  if (ids.length) hands.set(by, { ids, x, y })
+  else hands.delete(by)
+}
+
+/** 拿在手里的样子，位置相对指针；拖动时只移动整体。同一处叠着的只画最上面那个。 */
+let ghost = null
+function heldElement(items) {
+  const box = el('div', 'ghost')
+  const visible = new Map(items.map(item => [`${tenth(item.dx)} ${tenth(item.dy)}`, item]))
+  for (const { node, dx, dy, angle } of visible.values()) {
+    const copy = nodeElement(node).cloneNode(true)
+    copy.querySelectorAll('.old').forEach(old => old.remove())
+    copy.style.cssText = `left:${dx - node.w / 2}px;top:${dy - node.h / 2}px;width:${node.w}px;height:${node.h}px;transform:rotate(${angle}deg)`
+    box.append(copy)
+  }
+  return box
+}
+
+// ---------------- 指针 ----------------
+const pointers = new Map()
+/** 告诉主机手里拿着什么、离开原处多远；空的就是放下。 */
+let holding = false
+let dragTimer = 0
+function hold(ids) {
+  if (!ids.length && !holding) return
+  holding = ids.length > 0
+  clearTimeout(dragTimer)
+  dragTimer = 0
+  ref += 1
+  transmit({ type: 'hold', ref, ids, ...(drag && { x: drag.point.x - drag.from.x, y: drag.point.y - drag.from.y }) })
+}
+function reportDrag() {
+  dragTimer ||= setTimeout(() => {
+    dragTimer = 0
+    if (drag) transmit({ type: 'drag', x: drag.point.x - drag.from.x, y: drag.point.y - drag.from.y })
+  }, 40)
+}
+
+/** 一帧里来的几次移动只画最后一次。 */
+let frame = 0
+function drawSoon() {
+  frame ||= requestAnimationFrame(() => {
+    frame = 0
+    if (drag) draw()
+  })
+}
+/** 当前手势：press（还没动）、pan、card、pinch。 */
+let gesture = null
+
+function spread() {
+  const [a, b] = [...pointers.values()]
+  return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 }
+}
+
+function endGesture() {
+  gesture = null
+  if (!drag) return
+  const { items, point } = drag
+  leaveHand(items, point)
+  drag = null
+}
+
+$('stage').addEventListener('pointerdown', event => {
+  if (event.button > 0) return
+  event.preventDefault()
+  $('players').hidden = true
+  pointers.set(event.pointerId, event)
+  try { $('stage').setPointerCapture(event.pointerId) } catch {}
+  if (pointers.size === 2) {
+    endGesture()
+    hold([])
+    render()
+    gesture = { type: 'pinch', ...spread() }
+  } else if (pointers.size === 1) {
+    const hit = scene.root && entityAt(scene.root, toTable(event))
+    gesture = { type: 'press', id: hit?.parent ? hit.id : null, x: event.clientX, y: event.clientY, last: event }
+  }
+})
+
+$('stage').addEventListener('pointermove', event => {
+  if (!pointers.has(event.pointerId)) return
+  pointers.set(event.pointerId, event)
+  if (!gesture) return
+  if (gesture.type === 'pinch') {
+    if (pointers.size < 2) return
+    const now = spread()
+    view.x += now.x - gesture.x
+    view.y += now.y - gesture.y
+    zoomAt(now.x, now.y, now.d / gesture.d)
+    Object.assign(gesture, now)
+    return
+  }
+  if (gesture.type === 'press') {
+    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 6) return
+    gesture.type = gesture.id && scene.nodes.has(gesture.id) ? 'card' : 'pan'
+    if (gesture.type === 'card') {
+      if (!selected.has(gesture.id)) selected = new Set([gesture.id])
+      const start = toTable({ clientX: gesture.x, clientY: gesture.y })
+      const items = moving(selected).map(node => {
+        const center = node.parent.matrix.transformPoint({ x: node.cx, y: node.cy })
+        return { id: node.id, dx: center.x - start.x, dy: center.y - start.y, angle: angleOf(node.matrix) }
+      })
+      drag = { items, lead: gesture.id, point: start, from: start }
+      hold(items.map(item => item.id))
+      render()
+    }
+  }
+  if (gesture.type === 'pan') {
+    view.x += event.clientX - gesture.last.clientX
+    view.y += event.clientY - gesture.last.clientY
+    view.moved = true
+    applyView()
+  } else if (drag) {
+    drag.point = toTable(event)
+    drawSoon()
+    reportDrag()
+  }
+  gesture.last = event
+})
+
+function release(event) {
+  if (!pointers.delete(event.pointerId) || !gesture) return
+  // 双指抬起一根后剩下那根不再当拖动
+  if (gesture.type === 'pinch') {
+    if (!pointers.size) gesture = null
+    return
+  }
+  const { type, id } = gesture
+  let ops = []
+  if (event.type === 'pointerup') {
+    if (type === 'card' && drag) {
+      drag.point = toTable(event)
+      const { items, plan } = dragPlan()
+      if (plan) ops = items.map((item, order) => ({ type: 'move', id: item.id, to: plan.places[order] }))
+    } else if (type === 'press') {
+      selected = new Set(id && !(selected.size === 1 && selected.has(id)) ? [id] : [])
+    }
+  }
+  endGesture()
+  send(ops)
+  hold([])
+  render()
+}
+$('stage').addEventListener('pointerup', release)
+$('stage').addEventListener('pointercancel', release)
+$('stage').addEventListener('wheel', event => {
+  event.preventDefault()
+  zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * (event.deltaMode ? 0.05 : event.ctrlKey ? 0.01 : 0.0015)))
+}, { passive: false })
+window.addEventListener('resize', () => (view.moved ? applyView() : fit()))
+
+// ---------------- 操作条 ----------------
+const pileOf = node => node.parent.children.filter(child => node.parent.arrange === 'row' || (child.cx === node.cx && child.cy === node.cy))
+
+/** 放到最下面：free 里插在这一摞最底下那个前面，免得钻到不相干的东西底下。 */
+function toBottom(nodes) {
+  const ids = new Set(nodes.map(node => node.id))
+  const bySlot = new Map()
+  for (const node of nodes) bySlot.set(node.parent, [...(bySlot.get(node.parent) || []), node])
+  return [...bySlot].flatMap(([slot, chosen]) => {
+    const before = chosen.flatMap(pileOf).find(other => !ids.has(other.id))?.id
+    if (before === undefined) return []
+    const places = placesBefore(slot.owner, slot.name, list(own(doc.entities[slot.owner].slots, slot.name)), chosen.map(node => node.id), before)
+    return places.map((to, order) => ({ type: 'move', id: chosen[order].id, to }))
+  })
+}
+
+function barActions() {
+  const nodes = [...selected].map(id => scene.nodes.get(id)).filter(node => node?.parent)
+  if (!nodes.length) return []
+  const turnable = nodes.filter(node => node.faces.length > 1)
+  const turn = step => () => send(nodes.map(node => ({ type: 'rotate', id: node.id, rotation: (node.rotation + step + 720) % 360 })))
+  // 洗牌要在同一个槽位里；只点了一个时洗它所在那一摞里同样大小的
+  const pile = pileOf(nodes[0])
+  const shuffled = (nodes.length > 1 ? nodes : pile).filter(node => sameSize(node, nodes[0]))
+  const above = moving(selected)
+  return [
+    turnable.length && ['flip', T('翻面', 'Flip'), () => send(turnable.map(node => ({ type: 'face', id: node.id, face: node.faces[(Math.max(0, node.faces.indexOf(doc.entities[node.id].face)) + 1) % node.faces.length] })))],
+    ['left', T('左转', 'Turn left'), turn(-90)],
+    ['right', T('右转', 'Turn right'), turn(90)],
+    shuffled.length > 1 && shuffled.every(node => node.parent === shuffled[0].parent) && ['shuffle', T('洗牌', 'Shuffle'), () => send([{ type: 'shuffle', ids: shuffled.map(node => node.id) }])],
+    turnable.length && ['roll', T('随机一面', 'Roll'), () => send([{ type: 'roll', ids: turnable.map(node => node.id) }])],
+    ['top', T('最上', 'To top'), () => send(above.map(node => ({ type: 'move', id: node.id, to: { owner: node.parent.owner, slot: node.parent.name } })))],
+    ['bottom', T('最下', 'To bottom'), () => send(toBottom(above))],
+    pile.some(node => !selected.has(node.id)) && ['pile', T('选整摞', 'Whole pile'), () => { selected = new Set(pile.map(node => node.id)); render() }],
+    ['cancel', T('取消', 'Cancel'), () => { selected.clear(); render() }],
+  ].filter(Boolean)
+}
+
+/** 按钮只在种类变化时重建，别人的操作不会把正按着的按钮换掉。 */
+let barKey = ''
+let actions = []
+function drawBar() {
+  actions = barActions()
+  $('bar').hidden = !actions.length
+  const key = actions.map(([name]) => name).join()
+  if (key === barKey) return
+  barKey = key
+  $('bar').replaceChildren(...actions.map(([name, label], index) => {
+    const button = el('button')
+    iconText(button, name, label)
+    button.onclick = () => actions[index][2]()
+    return button
+  }))
+}
+
+// ---------------- 图片 ----------------
+const loaded = new Set()
+const requested = new Set()
+let assets = []
+const queue = []
+let loading = 0
+
+function progress() {
+  const done = assets.filter(hash => loaded.has(hash)).length
+  transmit({ type: 'assets', done, total: assets.length })
+  drawStatus()
+}
+
+function pump() {
+  while (loading < 6 && queue.length) {
+    const [hash, tries] = queue.shift()
+    const image = new Image()
+    loading += 1
+    image.onload = () => {
+      loading -= 1
+      loaded.add(hash)
+      progress()
+      if (!drag) render()
+      pump()
+    }
+    // 下不到的不算完成，过一会儿再试几次，不挡别的
+    image.onerror = () => {
+      loading -= 1
+      if (tries < 4) setTimeout(() => { queue.push([hash, tries + 1]); pump() }, 2000 * 2 ** tries)
+      else requested.delete(hash)
+      pump()
+    }
+    image.src = `/assets/${encodeURIComponent(hash)}`
+  }
+}
+
+function preload(entries) {
+  assets = [...new Set(list(entries).map(asset => asset.hash))]
+  for (const hash of assets) {
+    if (requested.has(hash)) continue
+    requested.add(hash)
+    queue.push([hash, 0])
+  }
+  progress()
+  pump()
+}
+
+// ---------------- 连接 ----------------
+const store = (area, key, value) => {
+  // 隐私模式等场合存储会抛错，记不住就算了
+  try {
+    if (value === undefined) return window[area].getItem(key)
+    window[area].setItem(key, value)
+  } catch {}
+  return null
+}
+
+let socket = null
+// 存储不可用时也得记住，不然每次重连都变成新玩家
+let token = store('sessionStorage', 'octable.token')
+let joined = false
+let stopped = true
+let delay = 1000
+let retry, stable, probe
+let ref = 0
+
+/** 自己做的事半秒还没答复，就说一声网络慢；一直没有就当断线：网线拔掉时浏览器自己发现不了。 */
+let slow = false
+let slowTimer
+function watchReplies(waiting = pending.length > 0) {
+  clearTimeout(slowTimer)
+  if (waiting) {
+    slowTimer = setTimeout(() => {
+      slow = true
+      drawStatus()
+      slowTimer = setTimeout(() => {
+        socket?.close()
+        lost()
+      }, 9500)
+    }, 500)
+  }
+  else if (slow) {
+    slow = false
+    drawStatus()
+  }
+}
+
+const transmit = message => {
+  if (socket?.readyState === 1 && joined) socket.send(JSON.stringify(message))
+}
+/** 提交一组操作并先在本地照做；洗牌和掷面结果由主机定，不预演。 */
+function send(ops) {
+  if (!ops.length) return
+  if (!joined) return toast(T('还没连上，稍后再试', 'Not connected yet'))
+  ref += 1
+  if (!pending.length) watchReplies(true)
+  pending.push({ ref, do: ops })
+  transmit({ type: 'act', ref, do: ops })
+  render()
+}
+
+function connect() {
+  clearTimeout(retry)
+  clearTimeout(probe)
+  stopped = false
+  joined = false
+  const ws = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'join', version: 1, name: $('name').value.trim(), code: $('code').value.trim(), ...(token && { token }) }))
+  }
+  ws.onmessage = event => {
+    if (ws !== socket) return
+    clearTimeout(probe)
+    let message
+    try { message = JSON.parse(event.data) } catch { return }
+    receive(message)
+  }
+  ws.onclose = () => {
+    if (ws !== socket) return
+    lost()
+  }
+  drawStatus()
+}
+
+/** 连接没了：进过桌的自动重连；没确认的操作可能已经生效，不重发。 */
+function lost() {
+  socket = null
+  joined = false
+  clearTimeout(stable)
+  clearTimeout(probe)
+  if (stopped) return
+  if (!confirmed) return leave(T('连不上主机', 'Cannot reach the host'))
+  pending = []
+  watchReplies()
+  render()
+  retry = setTimeout(connect, delay)
+  delay = Math.min(delay * 2, 8000)
+  drawStatus()
+}
+
+/** 不再重连，回到加入页。 */
+function leave(reason) {
+  stopped = true
+  clearTimeout(retry)
+  socket?.close()
+  socket = null
+  joined = false
+  confirmed = null
+  pending = []
+  watchReplies()
+  selected.clear()
+  hands.clear()
+  endGesture()
+  $('world').replaceChildren()
+  elements.clear()
+  scene = shown = { root: null, nodes: new Map(), slots: [] }
+  rootSize = ''
+  drawBar()
+  $('players').hidden = true
+  $('error').textContent = reason
+  $('join').hidden = false
+  $('join').querySelector('button').disabled = false
+}
+
+function replace(message) {
+  confirmed = message.state
+  confirmed.entities ||= {}
+  confirmed.objects ||= {}
+  seq = message.seq
+  syncing = false
+  pending = []
+  watchReplies()
+  preload(message.assets)
+  render()
+}
+
+function resync() {
+  if (syncing) return
+  syncing = true
+  transmit({ type: 'sync' })
+}
+
+const playerName = id => players.find(player => player.id === id)?.name || id
+const REFUSED = {
+  code: T('加入码不对', 'Wrong join code'),
+  full: T('人满了', 'The table is full'),
+  version: T('版本不同，请更新', 'Version mismatch, please update'),
+  replaced: T('这个身份在别处加入了', 'You joined from somewhere else'),
+}
+
+function receive(message) {
+  switch (message.type) {
+    case 'welcome':
+      joined = true
+      you = message.you
+      players = list(message.players)
+      token = message.token
+      store('sessionStorage', 'octable.token', token)
+      store('localStorage', 'octable.name', $('name').value.trim())
+      // 稳定一阵才重置退避：主机刚起来又断时别狂连
+      stable = setTimeout(() => { delay = 1000 }, 10000)
+      $('join').hidden = true
+      drawRecording(message.recording)
+      drawPlayers()
+      hands.clear()
+      for (const { by, ids, x, y } of list(message.held)) setHand(by, list(ids), num(x), num(y))
+      replace(message)
+      // 断线时手里的已经算放下了，还拖着就重新拿
+      if (drag) hold(drag.items.map(item => item.id))
+      break
+    case 'refused':
+      // 复制标签页会连身份一起复制；再加入时换个新的，不去顶掉另一个
+      if (message.reason === 'replaced') store('sessionStorage', 'octable.token', token = '')
+      leave(REFUSED[message.reason] || `${T('主机拒绝了', 'Refused')}: ${message.reason}`)
+      break
+    case 'state':
+      replace(message)
+      break
+    case 'applied': {
+      if (syncing || !confirmed) return
+      if (message.seq !== seq + 1) return resync()
+      seq = message.seq
+      // 拿着的被挪走或删掉，就是放下了；要和牌桌一起变，不然会先闪到新位置
+      const hand = hands.get(message.by)
+      if (hand) {
+        const placed = list(message.ops).filter(op => op.type === 'move' || op.type === 'delete').map(op => op.id)
+        setHand(message.by, hand.ids.filter(id => !placed.includes(id)), hand.x, hand.y)
+      }
+      const ok = list(message.ops).every(op => applyOp(confirmed, op))
+      if (message.by === you) {
+        pending = pending.filter(act => act.ref !== message.ref)
+        watchReplies()
+      }
+      if (!ok) resync()
+      render()
+      for (const kind of ['shuffle', 'roll']) if (list(message.did).includes(kind)) playOutcome(kind, message.ops.map(op => op.id))
+      const did = list(message.did).map(kind => ({ shuffle: T('洗了牌', 'shuffled'), roll: T('掷了一下', 'rolled') })[kind]).filter(Boolean)
+      if (did.length) toast(`${message.by === you ? T('你', 'You') : playerName(message.by)} ${[...new Set(did)].join(T('、', ', '))}`)
+      break
+    }
+    case 'held':
+      setHand(message.by, list(message.ids), num(message.x), num(message.y))
+      render()
+      break
+    case 'drag': {
+      const hand = hands.get(message.by)
+      if (!hand) break
+      hand.x = num(message.x)
+      hand.y = num(message.y)
+      const box = remotes.get(message.by)?.box
+      if (box) box.style.transform = `translate(${hand.x}px, ${hand.y}px)`
+      break
+    }
+    case 'rejected':
+      pending = pending.filter(act => act.ref !== message.ref)
+      watchReplies()
+      render()
+      if (message.error === 'held') toast(T(`${message.name}正拿着它`, `${message.name} is holding it`))
+      else toast(`${T('没做成', 'Not done')}: ${message.error}${message.name === undefined ? '' : ` (${message.name})`}`)
+      break
+    case 'players':
+      players = list(message.players)
+      drawPlayers()
+      break
+    case 'recording':
+      drawRecording(message.on)
+      toast(message.on ? `${T('开始记录', 'Recording started')}${message.name ? `: ${message.name}` : ''}` : T('记录已结束', 'Recording stopped'))
+      break
+    case 'closed':
+      leave(T('主机关闭了牌桌', 'The host closed the table'))
+      break
+  }
+}
+
+// ---------------- 顶栏 ----------------
+const pingOf = player => (player?.ping === undefined ? '' : `${player.ping} ms`)
+function drawStatus() {
+  const done = assets.filter(hash => loaded.has(hash)).length
+  $('status').textContent = !joined ? T('连接中…', 'Connecting…')
+    : slow ? T('网络较慢…', 'Slow network…')
+      : done < assets.length ? `${T('图片', 'Images')} ${done}/${assets.length}` : pingOf(players.find(player => player.id === you))
+}
+function drawRecording(on) {
+  $('rec').hidden = !on
+}
+function drawPlayers() {
+  iconText($('who'), 'players', players.filter(player => player.online).length)
+  $('players').replaceChildren(...players.map(player => {
+    const item = el('li', player.online ? '' : 'off')
+    const { done = 0, total = 0 } = player.assets || {}
+    // 和应用里的玩家列表一样，一段一个
+    const parts = [player.host && T('房主', 'host'), player.id === you && T('你', 'you'),
+      ...(player.online ? [done >= total ? T('已同步', 'synced') : `${done}/${total}`, player.host ? '' : pingOf(player)] : [T('离线', 'offline')])]
+    const state = el('span')
+    state.append(...parts.filter(Boolean).map(part => el('span', '', part)))
+    item.append(el('b', '', player.name), state)
+    return item
+  }))
+  drawStatus()
+}
+let toastTimer
+function toast(text) {
+  $('toast').textContent = text
+  $('toast').hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { $('toast').hidden = true }, 2500)
+}
+
+// ---------------- 启动 ----------------
+document.documentElement.lang = zh ? 'zh' : 'en'
+$('heading').textContent = T('加入牌桌', 'Join the table')
+const labels = $('join').querySelectorAll('label span')
+labels[0].textContent = T('昵称', 'Nickname')
+labels[1].textContent = T('加入码', 'Join code')
+$('join').querySelector('button').textContent = T('加入', 'Join')
+iconText($('fit'), 'fit', T('适应', 'Fit'))
+$('who').title = T('玩家', 'Players')
+iconText($('rec'), 'record', T('记录中', 'REC'))
+$('name').value = store('localStorage', 'octable.name') || ''
+$('code').value = new URLSearchParams(location.search).get('code') || ''
+drawPlayers()
+
+$('fit').onclick = fit
+$('who').onclick = () => { $('players').hidden = !$('players').hidden }
+$('join').querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  if (!$('name').value.trim()) return
+  $('join').querySelector('button').disabled = true
+  $('error').textContent = ''
+  delay = 1000
+  connect()
+}
+// 手机锁屏会悄悄断线：回到前台时没连着就立刻连，看着连着就要一份整桌探一下
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || stopped) return
+  if (!socket) return connect()
+  if (!joined) return
+  syncing = false
+  resync()
+  clearTimeout(probe)
+  probe = setTimeout(() => {
+    socket?.close()
+    lost()
+  }, 4000)
+})
+fetch('/octable').then(response => response.json()).then(info => {
+  tableName = info.name || ''
+  if (tableName) document.title = $('title').textContent = tableName
+}).catch(() => {})
+// 刷新页面后直接回到桌上
+if (token && $('name').value && $('code').value) $('join').querySelector('form').requestSubmit()
+</script>
+</html>

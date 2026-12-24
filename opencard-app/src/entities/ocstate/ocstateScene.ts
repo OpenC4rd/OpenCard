@@ -3,8 +3,10 @@
  * 坐标单位都是毫米；节点坐标相对所在槽位，槽位坐标相对所属节点。出问题的地方按规格兜底并记一条警告。
  */
 import {
+  containedEntities,
   hasOwn,
   ownEntry,
+  type OcstateArrange,
   type OcstateDocument,
   type OcstateEntity,
   type OcstateFace,
@@ -30,14 +32,24 @@ export interface OcstateIssue {
   name?: string
 }
 
+/** 中心点相同的几个东西叠成一摞；`x`、`y` 是最上面那张最靠右下的角，数量标在那里。 */
+export interface OcstateScenePile {
+  x: number
+  y: number
+  count: number
+}
+
 export interface OcstateSceneSlot {
   name: string
   x: number
   y: number
   w: number
   h: number
-  arrange: 'stack' | 'row'
+  arrange: OcstateArrange
+  /** 文件里写的全部内容，含画不出来的和正被拿着的；算序号要照它。 */
+  ids: readonly string[]
   children: OcstateSceneNode[]
+  piles: OcstateScenePile[]
 }
 
 export interface OcstateSceneNode {
@@ -46,6 +58,9 @@ export interface OcstateSceneNode {
   y: number
   w: number
   h: number
+  /** 中心点；成摞时不含每层的错位，同一摞的都一样。 */
+  cx: number
+  cy: number
   rotation: number
   image?: string
   /** object 或面缺失时画的占位框。 */
@@ -60,7 +75,7 @@ export interface OcstateScene {
 
 /** object 缺失时占位框的边长（毫米）。 */
 const PLACEHOLDER_SIZE = 20
-/** stack 里每多一层的错位（毫米），最多错 12 层。 */
+/** 一摞里每多一层的错位（毫米），最多错 12 层。 */
 const STACK_OFFSET = 0.35
 const STACK_OFFSET_LIMIT = 12
 /** row 里相邻两个东西之间的最大间隙（毫米）。 */
@@ -69,9 +84,10 @@ const ROW_GAP = 2
 const finite = (value: unknown, fallback = 0): number =>
   (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
 
-/** 槽位里每个东西相对槽位左上角的位置。 */
-function arrange(slot: OcstateSceneSlot): void {
+/** 排好槽位里每个东西的位置（相对槽位左上角）。`center` 只给自由摆放的槽位用，没写坐标的放在正中间。 */
+export function arrangeSlot(slot: OcstateSceneSlot, center: (id: string) => { x?: number; y?: number } | undefined): void {
   const items = slot.children
+  slot.piles = []
   if (slot.arrange === 'row') {
     const total = items.reduce((sum, item) => sum + item.w, 0)
     const gap = items.length > 1 ? Math.min(ROW_GAP, (slot.w - total) / (items.length - 1)) : 0
@@ -79,23 +95,38 @@ function arrange(slot: OcstateSceneSlot): void {
     for (const item of items) {
       item.x = x
       item.y = (slot.h - item.h) / 2
+      item.cx = x + item.w / 2
+      item.cy = slot.h / 2
       x += item.w + gap
     }
     return
   }
-  items.forEach((item, index) => {
-    const offset = Math.min(index, STACK_OFFSET_LIMIT) * STACK_OFFSET
-    item.x = (slot.w - item.w) / 2 + offset
-    item.y = (slot.h - item.h) / 2 - offset
-  })
+  const piles = new Map<string, OcstateScenePile>()
+  for (const item of items) {
+    const own = slot.arrange === 'free' ? center(item.id) : undefined
+    item.cx = finite(own?.x, slot.w / 2)
+    item.cy = finite(own?.y, slot.h / 2)
+    const key = `${item.cx} ${item.cy}`
+    const pile = piles.get(key) ?? { x: 0, y: 0, count: 0 }
+    piles.set(key, pile)
+    const offset = Math.min(pile.count, STACK_OFFSET_LIMIT) * STACK_OFFSET
+    item.x = item.cx - item.w / 2 + offset
+    item.y = item.cy - item.h / 2 - offset
+    pile.count += 1
+    // 转过之后四个角里最靠右下的一个；用外框的角的话，斜放时会飘到牌外
+    const turn = item.rotation * Math.PI / 180
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+    const x = (cos + sin < 0 ? -item.w : item.w) / 2
+    const y = (cos - sin < 0 ? -item.h : item.h) / 2
+    pile.x = item.cx + offset + x * cos - y * sin
+    pile.y = item.cy - offset + x * sin + y * cos
+  }
+  slot.piles = [...piles.values()].filter(pile => pile.count > 1)
 }
 
 /** 不在任何槽位里、装的东西最多的 entity。 */
 function deriveRoot(document: OcstateDocument): string | undefined {
-  const contained = new Set<string>()
-  for (const entity of Object.values(document.entities)) {
-    for (const ids of Object.values(entity.slots ?? {})) if (Array.isArray(ids)) ids.forEach((id) => contained.add(id))
-  }
+  const contained = containedEntities(document.entities)
   const size = (id: string, seen: Set<string>): number => {
     if (seen.has(id)) return 0
     seen.add(id)
@@ -139,12 +170,16 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
     const object = ownEntry(document.objects, entity.object)
     if (!object) issues.push({ code: 'object-missing', entity: id, name: String(entity.object ?? '') })
     const face = object && resolveFace(id, entity, object, issues)
+    const w = face ? finite(face.w) : PLACEHOLDER_SIZE
+    const h = face ? finite(face.h) : PLACEHOLDER_SIZE
     const node: OcstateSceneNode = {
       id,
       x: 0,
       y: 0,
-      w: face ? finite(face.w) : PLACEHOLDER_SIZE,
-      h: face ? finite(face.h) : PLACEHOLDER_SIZE,
+      w,
+      h,
+      cx: w / 2,
+      cy: h / 2,
       rotation: finite(entity.rotation),
       ...(face?.image && { image: face.image }),
       placeholder: !face,
@@ -162,17 +197,19 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
         issues.push({ code: 'layout-slot-unknown', entity: id, name })
         continue
       }
+      const ids = ownEntry(contents, name)
+      const childIds = Array.isArray(ids) ? ids : []
       const slot: OcstateSceneSlot = {
         name,
         x: finite(rect.x),
         y: finite(rect.y),
         w: finite(rect.w),
         h: finite(rect.h),
-        arrange: rect.arrange === 'row' ? 'row' : 'stack',
+        arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack',
+        ids: childIds,
         children: [],
+        piles: [],
       }
-      const ids = ownEntry(contents, name)
-      const childIds = Array.isArray(ids) ? ids : []
       for (const childId of childIds) {
         if (!ownEntry(document.entities, childId)) {
           issues.push({ code: 'entity-missing', entity: id, name: childId })
@@ -181,7 +218,7 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
         const child = visit(childId, inside)
         if (child) slot.children.push(child)
       }
-      arrange(slot)
+      arrangeSlot(slot, childId => document.entities[childId])
       node.slots.push(slot)
     }
     return node

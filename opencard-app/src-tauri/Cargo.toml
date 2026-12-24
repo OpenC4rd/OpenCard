@@ -24,7 +24,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 notify = "6.1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order：牌桌里键的先后有意义（第一个面、槽位的画法），存取都要保持。
+serde_json = { version = "1", features = ["preserve_order"] }
 tauri-plugin-store = "2"
 tauri-plugin-process = "2"
 trash = "5"
@@ -37,10 +38,15 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi
 sha2 = "0.10"
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
 unicode-normalization = "0.1"
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# 以下四个给牌桌主机：网络服务、随机、本地时间、本机网卡地址。
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
+rand = "0.9"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+if-addrs = "0.14"
 
 [dev-dependencies]
 tempfile = "3"
+tokio-tungstenite = "0.29"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry"] }

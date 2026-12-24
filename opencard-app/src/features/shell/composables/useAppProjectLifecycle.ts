@@ -3,6 +3,7 @@ import { normalizePath } from '../../../shared/model/filePath'
 import type { CreatedProject } from '../../project-templates/model/projectTemplate'
 import { reportAppError } from '../../logging/appErrorCatalog'
 import { notifyError } from '../../notifications/titlebarNotices'
+import type { CloseOutcome } from './useWorkbenchCloseCoordinator'
 import {
   openFlow,
   resolveLocationAfterProjectClose,
@@ -22,7 +23,7 @@ type ProjectLifecycleOptions = {
     open: (path: string) => Promise<unknown>
   }
   /** 按“关闭项目”流程收尾当前项目（含未保存确认）；返回是否已经完成。 */
-  closeCurrentProject: () => Promise<'completed' | 'prompted'>
+  closeCurrentProject: () => Promise<CloseOutcome>
   history: {
     rememberRecentProject: (path: string) => void
     forgetRecentProject: (path: string) => void
@@ -82,6 +83,7 @@ export function useAppProjectLifecycle(options: ProjectLifecycleOptions) {
         deferredActivation = { path, ...(entryPath ? { entryPath } : {}) }
         return false
       }
+      if (outcome === 'cancelled') return false
     }
     return await activateNow(path, entryPath)
   }

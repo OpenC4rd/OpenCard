@@ -38,6 +38,9 @@ export function createAppStateStore(persistence: JsonPersistence = createJsonPer
   function updateProjects(patch: Partial<AppState['projects']>): void {
     commit({ ...state.value, projects: { ...state.value.projects, ...patch } })
   }
+  function rememberNickname(nickname: string): void {
+    commit({ ...state.value, nickname })
+  }
   function rememberRecentProject(path: string): void {
     const normalized = path.trim().replace(/\\/g, '/').replace(/\/+$/, '')
     if (!normalized) return
@@ -53,7 +56,7 @@ export function createAppStateStore(persistence: JsonPersistence = createJsonPer
   async function flush(): Promise<void> { await writes; await persistence.flush() }
 
   return { state: readonly(state), isReady: readonly(isReady), error: readonly(error), initialize,
-    updateLayout, updateProjects, rememberRecentProject, forgetRecentProject, flush }
+    updateLayout, updateProjects, rememberNickname, rememberRecentProject, forgetRecentProject, flush }
 }
 
 export type AppStateStore = ReturnType<typeof createAppStateStore>

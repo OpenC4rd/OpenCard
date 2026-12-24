@@ -12,7 +12,7 @@
     "audit:naming": "node scripts/lint-naming.mjs",
     "lint:naming": "node scripts/lint-naming.mjs --check",
     "lint:arch": "node scripts/lint-architecture.mjs --check",
-    "lint:ui": "node scripts/lint-naming.mjs --check && node scripts/lint-icons.mjs && node scripts/lint-controls.mjs",
+    "lint:ui": "node scripts/lint-naming.mjs --check && node scripts/lint-icons.mjs && node scripts/lint-controls.mjs && node scripts/lint-text.mjs",
     "preview": "vite preview",
     "dmg:restyle": "node scripts/restyle-dmg.mjs",
     "tauri": "tauri"

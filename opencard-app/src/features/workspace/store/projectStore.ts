@@ -98,7 +98,8 @@ const indexedEntries = shallowRef<ProjectDirectoryEntry[]>([])
 const projectDisposers = new Set<() => Promise<void>>()
 const resourceEnvironment = shallowRef<ResourceEnvironment | null>(null)
 const isWatching = computed(() => resourceEnvironment.value?.watching.value ?? false)
-const fileChangeRevision = ref(0)
+/** 最近一批文件变化；每来一批就换成新的一份。 */
+const fileChanges = shallowRef<readonly ProjectFileChange[]>([])
 const pendingDirectoryChanges = new Map<string, ProjectFileChange>()
 const directoryCache = new Map<string, ProjectDirectoryEntry[]>()
 const directoryRequests = new Map<string, AbortController>()
@@ -434,7 +435,7 @@ async function setProjectPath(path: string) {
   let environment: ResourceEnvironment
   try { environment = await createResourceEnvironment(normalizedPath, { watch: true, onFilesChanged(changes) {
     if (request !== projectOpenRevision) return
-    fileChangeRevision.value++
+    fileChanges.value = changes
     for (const change of changes) pendingDirectoryChanges.set(change.path, change)
     taskScheduler.schedule(FILE_CHANGE_INDEX_REFRESH_KEY, FILE_CHANGE_REFRESH_DELAY_MS, async () => {
       const pending = [...pendingDirectoryChanges.values()]; pendingDirectoryChanges.clear()
@@ -915,7 +916,7 @@ export function useProjectStore() {
     scanProjectEntries,
     expandedDirectories: readonly(expandedDirectories),
     isWatching: readonly(isWatching),
-    fileChangeRevision: readonly(fileChangeRevision),
+    fileChanges: readonly(fileChanges),
     chooseProjectDirectory,
     openProject,
     resetProjectWorkspaceState,

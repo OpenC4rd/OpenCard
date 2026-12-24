@@ -17,9 +17,10 @@
       @update:extent="dock.updateDockExtent('left', $event)" @toggle-collapse="dock.toggleDockCollapsed('left')"
       @resize-start="isResizing = true" @resize-end="finishResize('left', $event)">
       <template #top>
-        <OcCard fill variant="glass" :title="leadingTitle" :actions="leadingActions" @action="emit('action', $event)">
+        <OcCard v-slot="{ filter, clearFilter }" fill variant="glass" :title="leadingTitle" :actions="leadingActions"
+          :filterable="filterable" @action="emit('action', $event)">
           <OcPanel fill tone="transparent" border="none" padding="none" overflow="hidden" align="stretch">
-            <slot name="leading" />
+            <slot name="leading" :filter="filter" :clear-filter="clearFilter" />
           </OcPanel>
         </OcCard>
       </template>
@@ -33,9 +34,10 @@
       @toggle-collapse="dock.toggleDockCollapsed('right')" @resize-start="isResizing = true"
       @resize-end="finishResize('right', $event)">
       <template #top>
-        <OcCard fill variant="glass" :title="inspectorTitle" :actions="inspectorActions" @action="emit('action', $event)">
+        <OcCard v-slot="{ filter, clearFilter }" fill variant="glass" :title="inspectorTitle" :actions="inspectorActions"
+          :filterable="filterable" @action="emit('action', $event)">
           <OcPanel fill tone="transparent" border="none" padding="none" overflow="auto" align="stretch">
-            <slot name="inspector" />
+            <slot name="inspector" :filter="filter" :clear-filter="clearFilter" />
           </OcPanel>
         </OcCard>
       </template>
@@ -83,6 +85,8 @@ const props = defineProps<{
   footerTitle?: string
   /** 内容铺到面板底下，由内容自己按插槽给的 `insets` 避让；只用于可平移缩放的画布。 */
   fullBleed?: boolean
+  /** 左卡和右上卡的标题栏带筛选框，关键词从 `leading`、`inspector` 插槽的 `filter` 取。 */
+  filterable?: boolean
 }>()
 const emit = defineEmits<{ action: [payload: { key: string }] }>()
 const { t } = useI18n()

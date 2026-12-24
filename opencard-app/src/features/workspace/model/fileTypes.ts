@@ -6,7 +6,7 @@ export { RESOURCE_PACKAGE_EXTENSION, RESOURCE_PACKAGE_SUFFIX } from './resourceP
  * - 只返回文件语义结果 不处理编辑器渲染流程
  */
 import type { IconToken, IconTone } from '../../../shared/ui/icon/iconRegistry'
-import { OBJECT_FOLDER_SUFFIX } from '../../../entities/ocstate/ocstate'
+import { OBJECT_FOLDER_SUFFIX } from '../../../entities/ocstate/ocobject'
 import { globMatches } from '../../../shared/model/filePath'
 import {
   PROJECT_ICON_DIRECTORY,

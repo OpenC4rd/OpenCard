@@ -1,13 +1,14 @@
 import { config, flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OcNode, OcNodeCollection, OcNodeDropRule } from '../../shared/ui/node/node.types'
+import type { OcNode, OcNodeCollection, OcNodeDropPlan, OcNodeDropRefusal, OcNodeDropRule } from '../../shared/ui/node/node.types'
 import { readThemePixels } from '../../shared/ui/foundation/themeTokenPixels'
 import OcTree from './OcTree.vue'
 import { dragHintsVisible } from './useTreeDrag'
 import OverlayGroupRoot from '../ui/OverlayGroupRoot.vue'
 import { disposeGroup, overlayGroups } from '../../composables/overlayGroups'
 import { registerUnhandledExternalDrop } from '../../shared/ui/drop/externalFileDrop'
+import { registerNodeDropZone } from '../../shared/ui/drop/nodeDrop'
 
 config.global.mocks.$t = (key: string) => key
 
@@ -489,6 +490,60 @@ describe('OcTree commands', () => {
       expect(label()).toBe('app.menu.dropDenied')
     })
     expect(wrapper.emitted('move')).toHaveLength(1)
+    wrapper.unmount()
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  it('lets a place outside the tree take the drag: it says what will happen and is told where it was let go', async () => {
+    const wrapper = mount(OcTree, {
+      attachTo: document.body,
+      props: { data: createData({ items: [['root', { label: 'Root', draggable: true }]] }), dropRule: () => ({ denied: 'Stay out' }) },
+    })
+    const canvas = document.body.appendChild(document.createElement('div'))
+    let under: Element = canvas
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => under })
+    let answer: OcNodeDropPlan | OcNodeDropRefusal | null = { label: 'Put here' }
+    const zone = { contains: (element: Element) => element === canvas, onHover: vi.fn(() => answer), onDrop: vi.fn(), onExit: vi.fn() }
+    const unregister = registerNodeDropZone(zone)
+    const label = () => document.body.querySelector('.oc-tree-drag__label')?.textContent?.trim()
+    const row = wrapper.get('.oc-tree__row').element
+
+    await drag(row, [300, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('Put here')
+      // 落点自己随位置变，同一个地方也每次都问
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 310, clientY: 45 }))
+      expect(zone.onHover).toHaveBeenLastCalledWith(['root'], { x: 310, y: 45 })
+      expect(zone.onExit).not.toHaveBeenCalled()
+    })
+    expect(zone.onDrop).toHaveBeenCalledTimes(1)
+    expect(zone.onExit).toHaveBeenCalledTimes(1)
+    expect(zone.onDrop.mock.invocationCallOrder[0]).toBeLessThan(zone.onExit.mock.invocationCallOrder[0]!)
+    expect(wrapper.emitted('move')).toBeUndefined()
+
+    // 说不能放、按了 Esc、又拖回树上，都不算放下
+    answer = { denied: 'No room' }
+    await drag(row, [300, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('No room')
+    })
+    answer = { label: 'Put here' }
+    await drag(row, [300, 40], () => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await drag(row, [300, 40], async () => {
+      under = row
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 20, clientY: 120 }))
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('Stay out')
+    })
+    expect(zone.onDrop).toHaveBeenCalledTimes(1)
+    expect(zone.onExit).toHaveBeenCalledTimes(4)
+
+    under = canvas
+    unregister()
+    await drag(row, [300, 40], async () => {
+      await wrapper.vm.$nextTick()
+      expect(label()).toBe('app.menu.dropDenied')
+    })
     wrapper.unmount()
     Reflect.deleteProperty(document, 'elementFromPoint')
   })

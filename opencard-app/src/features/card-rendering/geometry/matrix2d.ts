@@ -1,4 +1,4 @@
-/** Canvas 风格仿射矩阵 [a, b, c, d, e, f]：x' = a·x + c·y + e，y' = b·x + d·y + f。 */
+/** Canvas 风格仿射矩阵 [a, b, c, d, e, f]：x' = a*x + c*y + e，y' = b*x + d*y + f。 */
 export type Matrix2D = readonly [number, number, number, number, number, number]
 export type Point2D = { x: number; y: number }
 export type Rect2D = { x: number; y: number; width: number; height: number }
@@ -9,7 +9,7 @@ export function identityMatrix(): Matrix2D {
   return [1, 0, 0, 1, 0, 0]
 }
 
-/** 返回 `a · b`：先应用 `b`，再应用 `a`。 */
+/** 返回 `a * b`：先应用 `b`，再应用 `a`。 */
 export function multiplyMatrix(a: Matrix2D, b: Matrix2D): Matrix2D {
   return [
     a[0] * b[0] + a[2] * b[1],

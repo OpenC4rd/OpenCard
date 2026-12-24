@@ -38,7 +38,7 @@ describe('editorSessionManager project profile manual save', () => {
     const store = createEditorSessionManager()
     const session = await store.open('D:/project/.opencard/blocks/blocks.json')
     const host = useWorkbenchEditorHost({
-      activeSession: store.activeSession, comparison: ref(null), cardProps: ref({}),
+      activeSession: store.activeSession, comparison: ref(null), editorProps: ref({}),
       reportIssues: () => {}, openFile: () => {}, trashFile: () => {}, addPackage: () => {}, translate: key => key,
     })
     const wrapper = mount(defineComponent({ setup: () => () => h(host.mount.value!.component, { ...host.mount.value!.props, ref: host.mount.value!.capture }) }), {

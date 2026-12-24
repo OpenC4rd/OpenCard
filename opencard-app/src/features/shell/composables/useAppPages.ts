@@ -2,7 +2,6 @@ import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SpacePage } from '../spacePage'
 import type { ShellPage } from '../shellLocation'
-import type { ShellSpaceDefinition } from '../shell.types'
 import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
 import ComingSoonPageContent from '../components/ComingSoonPageContent.vue'
 import { useShellNavigation } from './useShellNavigation'
@@ -14,10 +13,12 @@ import { createWorkbenchPage } from './createWorkbenchPage'
 import { createCollaborationPage } from './createCollaborationPage'
 import { createCreateProjectPage } from './createCreateProjectPage'
 import { createExportPage } from './createExportPage'
+import { createTestPage } from './createTestPage'
 import { createExportTemplatePage } from './createExportTemplatePage'
 import { createAboutPage } from './createAboutPage'
 import { useAppProjectActions } from '../services/appProjectActions'
 import { resolveConfirmation } from '../services/appConfirmation'
+import { stopTableHost } from '../../table/tableHost'
 import { useMcpServer } from './useMcpServer'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
 
@@ -28,16 +29,23 @@ function createAppPages(destroyWindow: () => Promise<void>) {
   const navigation = useShellNavigation()
   let workbench: ReturnType<typeof createWorkbenchPage>
   let creation: ReturnType<typeof createCreateProjectPage>
+  let test: ReturnType<typeof createTestPage>
   let templateExport: ReturnType<typeof createExportTemplatePage>
   const services = useApplicationServices({
     requestInstall: async () => { await useAppProjectActions().closeApplication('install-update') },
   })
   const application = useApplicationActions({
     workbench: () => workbench, createProject: () => creation, exportTemplate: () => templateExport, services,
+    confirmTableStop: () => test.confirmProjectClose(),
   })
   const settings = createSettingsPage(() => workbench.cancelExportsAndWait())
   async function completeApplicationClose(action: ApplicationCloseAction): Promise<void> {
     await useAppStateStore().flush()
+    // Windows 装更新时直接结束进程，等不到退出收尾；先关掉牌桌，记录才写得完。它要是卡住了，也不能让应用关不掉
+    await Promise.race([
+      stopTableHost().catch(error => console.error('[table] 关不掉牌桌', error)),
+      new Promise(resolve => setTimeout(resolve, 5000)),
+    ])
     if (action === 'install-update') {
       if (services.availableUpdate.value) await services.installDownloadedUpdate()
       else if (import.meta.env.DEV && services.isDeveloperPreviewDownloaded.value) services.stopDeveloperUpdatePreview()
@@ -45,17 +53,20 @@ function createAppPages(destroyWindow: () => Promise<void>) {
   }
   workbench = createWorkbenchPage({
     openSetting: settings.openSetting, completeProjectClose: application.completeProjectClose, completeApplicationClose,
+    playtest: path => test.start(path),
+  })
+  test = createTestPage({
+    sessions: workbench.sessions, objectSources: workbench.objectSources, exportBusy: workbench.projectExport.running,
   })
   creation = createCreateProjectPage(application.lifecycle)
   templateExport = createExportTemplatePage(workbench.templateTree)
   const exportProfilesRevision = ref(0)
   useMcpServer({ workbench, lifecycle: application.lifecycle, onExportProfilesChange: () => { exportProfilesRevision.value += 1 } })
-  function placeholder(key: 'market' | 'test', icon: ShellSpaceDefinition['icon']): SpacePage {
-    return {
-      key, navigation: { key, icon, labelKey: `app.shell.space.${key}` }, content: ComingSoonPageContent,
-      contentProps: computed(() => ({ title: t(`app.shell.space.${key}`), icon })), sidebar: computed(() => []),
-      header: computed(() => ({ title: t(`app.shell.space.${key}`), titleLoading: false, icon, actions: [] })),
-    }
+  const market: SpacePage = {
+    key: 'market', navigation: { key: 'market', icon: 'mdiStorefront', labelKey: 'app.shell.space.market', railGroup: 'secondary' },
+    content: ComingSoonPageContent, sidebar: computed(() => []),
+    contentProps: computed(() => ({ title: t('app.shell.space.market'), icon: 'mdiStorefront' })),
+    header: computed(() => ({ title: t('app.shell.space.market'), titleLoading: false, icon: 'mdiStorefront', actions: [] })),
   }
   const pages: Record<ShellPage, SpacePage> = {
     welcome: createWelcomePage(), workbench: workbench.page,
@@ -65,9 +76,9 @@ function createAppPages(destroyWindow: () => Promise<void>) {
       version: workbench.versionControl, activateChange: workbench.handleChangesNodeActivate, openFile: workbench.open,
     }),
     export: createExportPage({ ...workbench.projectExport, profilesRevision: exportProfilesRevision }),
-    market: { ...placeholder('market', 'mdiStorefront'), navigation: { key: 'market', icon: 'mdiStorefront', labelKey: 'app.shell.space.market', railGroup: 'secondary' } },
+    market,
     settings: settings.page,
-    test: placeholder('test', 'mdiCheckerboard'),
+    test: test.page,
     'create-project': creation.page, 'export-template': templateExport.page, about: createAboutPage(services),
   }
   const currentPage = computed(() => pages[navigation.page.value])

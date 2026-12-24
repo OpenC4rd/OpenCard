@@ -12,8 +12,8 @@ import {
 } from './useUnsavedSessionGuard'
 
 type CloseResult = void | Promise<void>
-/** 关闭请求的结果：已完成，或因为要确认未保存的编辑器而交给了用户。 */
-export type CloseOutcome = 'completed' | 'prompted'
+/** 关闭请求的结果：已完成；因为要确认未保存的编辑器而交给了用户；或者用户当场就说不关了。 */
+export type CloseOutcome = 'completed' | 'prompted' | 'cancelled'
 
 type WorkbenchCloseCompletions = {
   sessions: (sessionIds: readonly string[]) => CloseResult

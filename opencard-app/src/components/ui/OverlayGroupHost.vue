@@ -49,7 +49,8 @@ function measure(): void {
   const pinnedWidth = element.style.width
   // 只有宽度松绑：宽度被钉住时 scrollWidth 量不出内容想要的宽度。
   element.style.width = 'auto'
-  const width = element.scrollWidth
+  // scrollWidth 是取整过的，差不到一像素时最长的那行就会变成省略号，所以再和真实宽度比一次。
+  const width = Math.max(element.scrollWidth, Math.ceil(Number.parseFloat(getComputedStyle(element).width) || 0))
   element.style.width = pinnedWidth || 'auto'
   const height = naturalHeight(element)
   const settled = hasSize.value && width === sizedWidth && height === sizedHeight
