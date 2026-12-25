@@ -189,13 +189,15 @@ export function createTableClient({ base, code, name, hostKey, onRejected, load 
         touched.value = true
         // 拿着的被挪走或删掉，就是放下了；要和牌桌一起变，不然会先闪到新位置
         const hand = held.value.find(({ by }) => by === message.by)
-        const placed = new Set(message.ops?.flatMap(op => (op.type === 'move' || op.type === 'delete' ? [op.id] : [])))
-        if (hand?.ids.some(id => placed.has(id))) setHeld({ ...hand, ids: hand.ids.filter(id => !placed.has(id)) })
+        const ops = message.ops ?? []
+        const placed = new Set(ops.flatMap(op => (op.type === 'move' || op.type === 'delete' ? [op.id] : [])))
+        // 只说了结果的，看不出放下了哪些，就当都放下了
+        if (hand) setHeld({ ...hand, ids: message.entities ? [] : hand.ids.filter(id => !placed.has(id)) })
         refresh()
         if (mine) watchReplies()
         for (const kind of ['shuffle', 'roll'] as const) {
           if (message.did?.includes(kind)) {
-            outcome.value = { kind, mine, by: players.value.find(({ id }) => id === message.by), ops: message.ops }
+            outcome.value = { kind, mine, by: players.value.find(({ id }) => id === message.by), ops }
           }
         }
         return

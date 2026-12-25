@@ -19,11 +19,6 @@
   >
     <template v-if="state.ready.value">
       <div v-if="table" ref="worldRef" class="ocstate-canvas__world" :style="worldStyle">
-        <div v-for="{ placed, label: name, mine } in areas ?? []" :key="placed.slot.name" class="ocstate-canvas__area"
-          :class="{ 'is-mine': mine }"
-          :style="{ width: `${placed.slot.w}px`, height: `${placed.slot.h}px`, transform: cssMatrix(placed.matrix) }">
-          <span class="ocstate-canvas__area-name">{{ name }}</span>
-        </div>
         <OcstateNodeView :node="shown!.root" />
         <OcstateOverlay :table="shown!" :selected="marked" :drag="drag" :hands="hands ?? []" />
       </div>
@@ -49,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { OcActionDefinition } from '../../shared/ui/action/action.types'
 import type { OcNodeKey } from '../../shared/ui/node/node.types'
@@ -67,10 +62,10 @@ import { createViewportToolbarItems, handleViewportToolbar } from '../../compone
 import OcstateNodeView from './OcstateNodeView.vue'
 import OcstateOverlay from './OcstateOverlay.vue'
 import OcstateWheel from './OcstateWheel.vue'
-import type { OcstateBoard } from './ocstateBoard'
+import { SEAT_KEY, type OcstateBoard } from './ocstateBoard'
 import { arrowDelta, commandForKey, nudgeOps, type OcstateCommand } from './ocstateCommands'
 import type { DropPlan } from './ocstateDrop'
-import { cssMatrix, entitiesWithin, entityAt, pileOf } from './ocstateGeometry'
+import { entitiesWithin, entityAt, pileOf } from './ocstateGeometry'
 import type { ObjectFile } from './useObjectFiles'
 import type { SourceCommand } from './useObjectSources'
 import type { useOcstateActions } from './useOcstateActions'
@@ -97,50 +92,29 @@ const props = defineProps<{
   emptyText: string
 }>()
 const { t } = useI18n()
-const { document: board, table, hands, areas } = props.state
+const { document: board, table, hands, seat } = props.state
+provide(SEAT_KEY, seat)
 const { selected, edit, run } = props.actions
 
 const viewportRef = ref<HTMLElement | null>(null)
 const worldRef = ref<HTMLElement | null>(null)
 const viewportWidth = ref(0)
 const viewportHeight = ref(0)
-/** 适应视图时要露出来的范围：整张桌子，加上桌子外面的玩家区域。 */
-const wholeBounds = computed(() => {
-  const root = table.value?.root
-  const outside = areas?.value.map(({ placed: { slot } }) => slot) ?? []
-  const left = Math.min(0, ...outside.map(({ x }) => x))
-  return {
-    root: `${root?.w} ${root?.h}`,
-    left,
-    w: Math.max(root?.w ?? 0, ...outside.map(({ x, w }) => x + w)) - left,
-    h: Math.max(root?.h ?? 0, ...outside.map(({ y, h }) => y + h)),
-  }
-})
-const bounds = shallowRef(wholeBounds.value)
 const view = useFittedViewport({
   viewportWidth: () => viewportWidth.value,
   viewportHeight: () => viewportHeight.value,
-  contentWidth: () => bounds.value.w,
-  contentHeight: () => bounds.value.h,
+  contentWidth: () => table.value?.root.w ?? 0,
+  contentHeight: () => table.value?.root.h ?? 0,
   padding: VIEWPORT_PADDING,
   minScale: MIN_SCALE,
   maxScale: MAX_SCALE,
 })
-const { contentTransform, renderedScale, moveBy, zoomBy, stopZoomAnimation } = view
-function resetView(): void {
-  bounds.value = wholeBounds.value
-  view.resetView()
-}
-// 有人加入会多出一块区域；自己挪过视图的不去动它
-watch(wholeBounds, (next) => {
-  const isFitted = view.scale.value === 1 && !view.panX.value && !view.panY.value
-  if (isFitted || next.root !== bounds.value.root) bounds.value = next
-}, { flush: 'sync' })
+const { contentTransform, renderedScale, resetView, moveBy, zoomBy, stopZoomAnimation } = view
 const pan = usePointerPan(viewportRef, { panBy: moveBy, canStart: () => Boolean(table.value), onStart: stopZoomAnimation })
 const isPanning = pan.isPanning
 /** `--ocstate-zoom` 让数字角标和选中框在屏幕上保持固定大小。 */
 const worldStyle = computed(() => ({
-  transform: `${contentTransform.value} translateX(${-bounds.value.left}px)`,
+  transform: contentTransform.value,
   '--ocstate-zoom': String(renderedScale.value),
   '--ocstate-detail': String(detail.value),
 }))
@@ -166,8 +140,10 @@ const hitAt = (event: MouseEvent): string | null => table.value && entityAt(tabl
 function describeDrop(plan: DropPlan | null): string {
   if (!plan) return t(table.value?.slots.size ? 'ocstateEditor.drop.outside' : 'ocstateEditor.drop.noSlot')
   const { slot } = plan.target
-  const area = areas?.value.find(({ placed }) => placed.slot.name === slot.name)
-  if (area && !area.mine) return t('ocstateEditor.drop.inArea', { area: area.label })
+  const player = table.value?.nodes.get(plan.target.owner)?.node.player
+  if (seat && slot.view && player !== seat.you) {
+    return t(player ? 'ocstateEditor.drop.inOthers' : 'ocstateEditor.drop.inUnclaimed', { place: seat.describe(player) })
+  }
   if (plan.pile) return t('ocstateEditor.drop.onPile', { count: plan.pile + plan.places.length })
   if (plan.at) return t('ocstateEditor.drop.at', plan.at)
   return t(slot.arrange === 'row' ? 'ocstateEditor.drop.inRow' : 'ocstateEditor.drop.onTop', { slot: slot.name })
@@ -413,33 +389,6 @@ defineExpose({ resetView })
   top: 0;
   left: 0;
   transform-origin: 0 0;
-}
-
-/* 和 OcstateNodeView 同一套坐标和框线画法 */
-.ocstate-canvas__area {
-  position: absolute;
-  top: 0;
-  left: 0;
-  background: color-mix(in srgb, var(--oc-fg-default) 3%, transparent);
-  box-shadow: inset 0 0 0 calc(var(--oc-border-width) / var(--ocstate-zoom)) var(--oc-border-strong);
-  transform-origin: 0 0;
-}
-
-.ocstate-canvas__area.is-mine {
-  background: var(--oc-bg-accent-subtle);
-  box-shadow: inset 0 0 0 calc(var(--oc-border-width) / var(--ocstate-zoom)) var(--oc-border-accent);
-}
-
-.ocstate-canvas__area-name {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: var(--oc-space-2xs) var(--oc-space-xs);
-  color: var(--oc-fg-muted);
-  font-size: var(--oc-text-xs);
-  white-space: nowrap;
-  transform: scale(calc(1 / var(--ocstate-zoom)));
-  transform-origin: left top;
 }
 
 .ocstate-canvas__marquee {

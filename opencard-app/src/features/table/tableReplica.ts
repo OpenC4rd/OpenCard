@@ -8,7 +8,7 @@ import type { TableApplied } from './tableProtocol'
 
 /** 操作只改 entity，物体定义共用同一份。有一条做不成就整批不算，返回 null。 */
 function applied(document: OcstateDocument, ops: readonly OcstateAct[]): OcstateDocument | null {
-  // 别人在自己区域里做的事，到这里是空的
+  // 自己看不见的事，到这里是空的
   if (!ops.length) return document
   const next = { ...document, entities: structuredClone(document.entities) }
   try {
@@ -17,6 +17,12 @@ function applied(document: OcstateDocument, ops: readonly OcstateAct[]): Ocstate
     // 主机发来的操作可能缺字段
     return null
   }
+}
+
+/** 主机只说了哪些实物变成什么样。 */
+function patched(document: OcstateDocument, changes: NonNullable<TableApplied['entities']>): OcstateDocument {
+  const entries = Object.entries({ ...document.entities, ...changes })
+  return { ...document, entities: Object.fromEntries(entries.flatMap(([id, entity]) => (entity ? [[id, entity]] : []))) }
 }
 
 export function createTableReplica() {
@@ -47,7 +53,9 @@ export function createTableReplica() {
     receive(message: TableApplied, mine: boolean): boolean {
       if (mine && message.ref !== undefined) settle(message.ref)
       if (behind || message.seq <= seq) return true
-      const next = confirmed && message.seq === seq + 1 && Array.isArray(message.ops) ? applied(confirmed, message.ops) : null
+      const { ops, entities } = message
+      const next = !confirmed || message.seq !== seq + 1 ? null
+        : entities ? patched(confirmed, entities) : Array.isArray(ops) ? applied(confirmed, ops) : null
       if (!next) return false
       confirmed = next
       seq = message.seq

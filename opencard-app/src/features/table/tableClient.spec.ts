@@ -112,6 +112,16 @@ describe('keeping up with the host', () => {
     expect(client.document.value!.entities.a).toBeDefined()
   })
 
+  it('takes the outcome when it cannot see everything that was done', () => {
+    host().say({ type: 'held', by: 'p2', ids: ['a'] })
+    host().say({ type: 'applied', seq: 11, by: 'p2', entities: { a: null, b: { object: 'card', x: 9 } } })
+    expect(client.document.value!.entities).toMatchObject({ b: { x: 9 } })
+    expect(client.document.value!.entities).not.toHaveProperty('a')
+    expect(client.held.value).toEqual([])
+    applied(12, 'p2', [top('b')])
+    expect(host().sentOf('sync')).toEqual([])
+  })
+
   it('keeps count of what others do out of sight without touching the table', () => {
     const before = client.document.value
     host().say({ type: 'applied', seq: 11, ops: [] })

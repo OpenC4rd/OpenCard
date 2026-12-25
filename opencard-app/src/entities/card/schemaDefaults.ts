@@ -80,6 +80,7 @@ export const schemaDefaultValuesByType: Record<string, Record<string, unknown>> 
         type: 'slot-block',
         slot: '',
         arrange: 'stack',
+        view: 'visible',
     },
     'simple-container-block': {
         ...BASE_BLOCK_DEFAULTS,

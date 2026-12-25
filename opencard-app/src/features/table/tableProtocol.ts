@@ -1,4 +1,5 @@
 /** 牌桌协议（octable v1）里客户端用到的消息和邀请地址，见 docs/牌桌协议.md。 */
+import type { OcstateEntity } from '../../entities/ocstate/ocstate'
 import type { OcstateAct } from '../../entities/ocstate/ocstateOps'
 
 export const TABLE_PROTOCOL_VERSION = 1
@@ -33,13 +34,17 @@ export interface TableHeld {
 /** 只有房主能要求主机做的事。 */
 export type TableControl = 'restart' | 'undo' | 'redo' | 'record-start' | 'record-stop'
 
-/** 执行过的一批操作；别人在自己区域里做的，`ops` 是空的，也不说是谁。`ops` 里只会有普通操作，用 `OcstateAct` 是因为可能遇到不认识的。 */
+/**
+ * 执行过的一批操作。自己看不见的事，`ops` 是空的，也不说是谁做的；有一部分看不见时没有 `ops`，
+ * 改成 `entities`：哪些实物变成了什么样，`null` 是不见了。`ops` 里只会有普通操作，用 `OcstateAct` 是因为可能遇到不认识的。
+ */
 export interface TableApplied {
   type: 'applied'
   seq: number
   by?: string
   ref?: number
-  ops: OcstateAct[]
+  ops?: OcstateAct[]
+  entities?: Record<string, OcstateEntity | null>
   /** 原来提的是哪种随机要求。 */
   did?: string[]
 }

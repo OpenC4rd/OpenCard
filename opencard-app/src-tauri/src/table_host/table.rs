@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 
 use super::assets::{read_image, Assets};
 use super::ops::{is_name, Object};
+use super::views::{default_panel, view_of};
 
 #[derive(Clone)]
 pub struct Table {
@@ -29,6 +30,19 @@ impl Table {
         let entities = take_entries(&mut head, "entities");
         check_names(&objects, &entities)?;
         let assets = resolve_images(&mut objects);
+        // 桌子自己的不算：再放一张桌子没有意义
+        let desk = head.get("root").and_then(Value::as_str);
+        let desk = desk.and_then(|root| entities.get(root)?["object"].as_str());
+        let has_panel = objects.iter().any(|(name, object)| {
+            let mut slots = object["slots"]
+                .as_object()
+                .into_iter()
+                .flat_map(Map::values);
+            Some(name.as_str()) != desk && slots.any(|slot| view_of(slot).is_some())
+        });
+        if !has_panel {
+            objects.insert("octable-panel".into(), default_panel());
+        }
         let table = Self {
             head: Arc::new(head),
             assets: Arc::new(list_assets(&objects, &assets)),

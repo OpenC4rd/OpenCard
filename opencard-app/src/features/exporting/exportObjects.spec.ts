@@ -9,7 +9,7 @@ import { prepareExportTask } from './exportPlanner'
 import { runExportPlan } from './exportRunner'
 import type { ExportObjectTarget } from './exportTask'
 
-type SlotInit = { slot: string; x?: string; y?: string; arrange?: 'row' | 'free'; rotation?: string; visible?: string }
+type SlotInit = { slot: string; x?: string; y?: string; arrange?: 'row' | 'free'; view?: 'count' | 'hidden'; rotation?: string; visible?: string }
 
 function slot({ x = '0', y = '0', ...init }: SlotInit) {
   return {
@@ -58,12 +58,12 @@ function prepare(
 describe('object export', () => {
   it('writes trimmed faces with slot rectangles in millimetres', async () => {
     const result = await prepare(board([
-      slot({ slot: 'deck', x: '5', y: '4' }),
+      slot({ slot: 'deck', x: '5', y: '4', view: 'hidden' }),
       slot({ slot: 'row', x: '40', y: '4', arrange: 'row' }),
       // 绕中心转 90 度：20×30 变成 30×20，中心不动
       slot({ slot: 'turned', x: '70', y: '4', rotation: '90' }),
       slot({ slot: 'hidden', visible: 'false' }),
-    ], [slot({ slot: 'area', x: '1', y: '2', arrange: 'free' })]), { id: 'profile-1' })
+    ], [slot({ slot: 'area', x: '1', y: '2', arrange: 'free', view: 'count' }), slot({ slot: 'deck', visible: 'false' })]), { id: 'profile-1' })
     if (!result.ok) throw new Error('expected a plan')
 
     expect(result.plan.entries.map(entry => entry.outputPath)).toEqual(['/out/board_Board.ocobject/front.png', '/out/board_Board.ocobject/back.png'])
@@ -75,7 +75,7 @@ describe('object export', () => {
       // 这份文档没有卡牌，自己就是一个物体，所以不写 card
       source: { document: 'board.ocdocument', profile: 'profile-1', fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/) },
       amount: 1,
-      slots: { deck: {}, row: {}, turned: {}, hidden: {}, area: {} },
+      slots: { deck: { view: 'hidden' }, row: {}, turned: {}, hidden: {}, area: { view: 'count' } },
       faces: {
         front: {
           w: 100, h: 60, image: 'front.png',

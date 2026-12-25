@@ -2,19 +2,23 @@
  * 对选中实物的命令：翻面、旋转、洗牌、随机一面、叠放顺序、拿下桌、删除、微调位置。
  * 全部换算成操作，右键菜单和快捷键共用。
  */
-import { ownEntry, type OcstateDocument } from '../../entities/ocstate/ocstate'
+import { hasClosedSlot, ownEntry, type OcstateDocument } from '../../entities/ocstate/ocstate'
 import { movable, placeOf, type OcstateAct, type OcstateOp } from '../../entities/ocstate/ocstateOps'
 import type { OcActionMenuEntry } from '../../shared/ui/action/action.types'
 import type { IconToken } from '../../shared/ui/icon/iconRegistry'
 import { invertMatrix, transformVector } from '../card-rendering/geometry/matrix2d'
+import type { OcstateSeat } from './ocstateBoard'
 import { keepInside, pileOf, sameSize, tenth, type PlacedTable } from './ocstateGeometry'
 
 export type OcstateCommand =
-  'flip' | 'shuffle' | 'roll' | 'turn-right' | 'turn-left' | 'to-front' | 'to-back' | 'off-table' | 'delete'
+  'flip' | 'shuffle' | 'roll' | 'bind' | 'unbind' |
+  'turn-right' | 'turn-left' | 'to-front' | 'to-back' | 'off-table' | 'delete'
 
 /** 编辑开局，还是照着开局试玩。 */
 export type OcstateMode = 'edit' | 'play'
-const ONLY_IN: Partial<Record<OcstateCommand, OcstateMode>> = { shuffle: 'play', roll: 'play', delete: 'edit' }
+const ONLY_IN: Partial<Record<OcstateCommand, OcstateMode>> = {
+  shuffle: 'play', roll: 'play', bind: 'play', unbind: 'play', delete: 'edit',
+}
 export const isAvailable = (command: OcstateCommand, mode: OcstateMode): boolean => (ONLY_IN[command] ?? mode) === mode
 
 const facesOf = (document: OcstateDocument, id: string): string[] =>
@@ -44,6 +48,7 @@ export function commandOps(
   document: OcstateDocument,
   table: PlacedTable,
   selected: readonly string[],
+  seat?: OcstateSeat,
 ): OcstateAct[] {
   const root = table.root.id
   if (command === 'shuffle') return shuffleOps(table, selected)
@@ -57,6 +62,15 @@ export function commandOps(
   if (command === 'roll') {
     const rolled = ids.filter(id => facesOf(document, id).length > 1)
     return rolled.length ? [{ type: 'roll', ids: rolled }] : []
+  }
+  if (command === 'bind' || command === 'unbind') {
+    if (!seat) return []
+    return ids.filter((id) => {
+      const { player, object } = document.entities[id]
+      if (command === 'bind') return !player && hasClosedSlot(ownEntry(document.objects, object))
+      // 房主可以替别人放弃：离线的人占着时用得上
+      return player && (seat.host || player === seat.you)
+    }).map(id => ({ type: 'bind', id, player: command === 'bind' ? seat.you : null }))
   }
   if (command === 'turn-right' || command === 'turn-left') {
     const turned = (rotation = 0) => (rotation + (command === 'turn-right' ? 90 : -90) + 720) % 360
@@ -115,6 +129,8 @@ export function arrowDelta({ key, shiftKey }: KeyboardEvent): { x: number; y: nu
 }
 
 const MENU: [OcstateCommand, IconToken, string[]?][] = [
+  ['bind', 'mdiAccountCheckOutline'],
+  ['unbind', 'mdiAccountRemoveOutline'],
   ['flip', 'mdiFlipToBack', ['F']],
   ['shuffle', 'mdiShuffleVariant', ['S']],
   ['roll', 'mdiDiceMultipleOutline', ['D']],
@@ -133,9 +149,10 @@ export function commandMenu(
   selected: readonly string[],
   mode: OcstateMode,
   title: (command: OcstateCommand) => string,
+  seat?: OcstateSeat,
 ): OcActionMenuEntry[] {
   return MENU
     .filter(([command]) => isAvailable(command, mode))
-    .filter(([command]) => commandOps(command, document, table, selected).length)
+    .filter(([command]) => commandOps(command, document, table, selected, seat).length)
     .map(([key, icon, shortcut]) => ({ key, icon, title: title(key), ...(shortcut && { shortcut }) }))
 }

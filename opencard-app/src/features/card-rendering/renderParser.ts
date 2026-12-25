@@ -272,7 +272,7 @@ function parseBlock(
         strokeMiterLimit: fields.number('strokeMiterLimit'),
       }
     case 'slot-block':
-      return { ...base, type, slot: fields.string('slot'), arrange: fields.option('arrange') }
+      return { ...base, type, slot: fields.string('slot'), arrange: fields.option('arrange'), view: fields.option('view') }
     case 'simple-container-block':
       return {
         ...base,

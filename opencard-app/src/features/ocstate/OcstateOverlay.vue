@@ -29,8 +29,8 @@ import { cssMatrix, nodeMatrix, slotKey, type PlacedTable } from './ocstateGeome
 import type { OcstateDrag } from './useOcstateDrag'
 
 const props = defineProps<{ table: PlacedTable; selected: readonly string[]; drag: OcstateDrag | null; hands: readonly OcstateHand[] }>()
-/** 玩家区域已经写着是谁的了。 */
-const labelOf = ({ name, player }: OcstateSceneSlot) => (player ? undefined : name)
+/** 不给别人看的槽位旁边已经写着是谁的了。 */
+const labelOf = ({ name, view }: OcstateSceneSlot) => (view ? undefined : name)
 /** 名字写在最上面那个的左上方。 */
 const top = ({ nodes }: OcstateHand) => nodes[nodes.length - 1]!
 

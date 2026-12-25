@@ -205,6 +205,25 @@
       "do": [{"type":"rotate","id":"c1","rotation":90}, {"type":"face","id":"c1","face":"side"}, {"type":"delete","id":"c2"}],
       "error": "face-unknown",
       "nameInvolved": "side"
+    },
+    {
+      "name": "绑定：写上主人",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"bind","id":"b1","player":"p2"}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]},"player":"p2"},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "放弃：去掉主人",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"bind","id":"b1","player":"p2"}, {"type":"bind","id":"b1","player":null}],
+      "result": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}}
+    },
+    {
+      "name": "绑定的 entity 不存在",
+      "state": {"format":"ocstate","version":1,"root":"table","objects":{"table":{"slots":{"deck":{},"discard":{},"area":{}},"faces":{"default":{"w":100,"h":100}}},"box":{"slots":{"inside":{}},"faces":{"closed":{"w":20,"h":20},"open":{"w":20,"h":20}}},"card":{"faces":{"front":{"w":6,"h":9},"back":{"w":6,"h":9}}}},"entities":{"table":{"object":"table","slots":{"deck":["c1","c2"],"discard":["b1"],"area":["f1","f2"]}},"b1":{"object":"box","face":"closed","slots":{"inside":["c3"]}},"c1":{"object":"card","face":"back"},"c2":{"object":"card","face":"back"},"c3":{"object":"card","face":"front"},"f1":{"object":"card","face":"back","x":10,"y":20},"f2":{"object":"card","face":"front","x":30,"y":40}}},
+      "do": [{"type":"bind","id":"none","player":"p2"}],
+      "error": "entity-missing",
+      "nameInvolved": "none"
     }
   ]
 }

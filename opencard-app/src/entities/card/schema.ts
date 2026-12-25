@@ -353,6 +353,7 @@ const shapeStrokeAlignmentOptions = ['inside', 'center', 'outside'] as const
 const shapeStrokeJoinOptions = ['miter', 'round', 'bevel'] as const
 const shapeStrokeCapOptions = ['butt', 'round', 'square'] as const
 const slotArrangeOptions = ['stack', 'row', 'free'] as const
+const slotViewOptions = ['visible', 'count', 'hidden'] as const
 const blockBorderStyleOptions = ['solid', 'dashed', 'dotted'] as const
 const cssLengthAutocomplete = ['mm', 'pt', '%'] as const
 
@@ -460,6 +461,14 @@ const rawPropertyEditorSchemaByType: TypePropertyDefinitions = {
             options: slotArrangeOptions,
             optionLabelKeys: {
                 stack: 'propertyEditor.slotArrange.stack', row: 'propertyEditor.slotArrange.row', free: 'propertyEditor.slotArrange.free',
+            },
+            categoryId: 'content',
+        },
+        view: {
+            fieldType: 'string',
+            options: slotViewOptions,
+            optionLabelKeys: {
+                visible: 'propertyEditor.slotView.visible', count: 'propertyEditor.slotView.count', hidden: 'propertyEditor.slotView.hidden',
             },
             categoryId: 'content',
         },

@@ -90,6 +90,7 @@ export function describeAllFields() {
       'Percent sizes are relative to the parent. A later sibling, then a higher zIndex, paints on top.',
       'rotation is in degrees; scale and rotation turn around transformAnchor.',
       'slot-block marks an area where things can be placed when the card becomes a table object; it is not printed.',
+      'view of a slot-block is what players other than the owner of the object see in it.',
       'custom-block also accepts the public fields of its source.',
     ],
   }

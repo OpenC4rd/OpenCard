@@ -68,10 +68,12 @@
   .slot { position: absolute; }
   .frame { position: absolute; left: 0; top: 0; box-shadow: inset 0 0 0 calc(1px / var(--z)) color-mix(in srgb, var(--oc-border-strong) 60%, transparent); pointer-events: none; }
   .frame.target { box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
-  /* 玩家区域 */
-  .frame.area:not(.target) { background: color-mix(in srgb, var(--oc-fg-default) 3%, transparent); box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-strong); }
+  /* 不给别人看的槽位；自己的突出 */
+  .frame.closed { display: flex; align-items: center; justify-content: center; color: var(--oc-fg-muted); line-height: 1; }
+  .frame.closed:not(.target) { background: color-mix(in srgb, var(--oc-fg-default) 3%, transparent); box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-strong); }
   .frame.mine:not(.target) { background: color-mix(in srgb, var(--oc-bg-accent) 10%, transparent); box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-accent); }
-  .frame.area > span { position: absolute; left: 0; top: 0; padding: 2px 6px; color: var(--oc-fg-muted); font-size: 11px; white-space: nowrap; transform: scale(calc(1 / var(--z))); transform-origin: left top; }
+  .player { pointer-events: none; position: absolute; left: 0; top: 0; padding: 2px 6px; color: var(--oc-fg-muted); font-size: 11px; white-space: nowrap; transform: scale(calc(1 / var(--z))); transform-origin: left top; }
+  .player.mine { color: var(--oc-bg-accent); }
   .count { position: absolute; padding: 0 4px; border-radius: var(--oc-radius-control); background: var(--oc-bg-modal-backdrop); color: #fff; font-size: 11px; line-height: 1.5; white-space: nowrap; pointer-events: none; transform: translate(-100%, -100%) scale(calc(1 / var(--z))); transform-origin: right bottom; }
   /* 拿在手里的，浮在桌上 */
   .ghost { position: absolute; z-index: 2; left: 0; top: 0; pointer-events: none; will-change: transform; }
@@ -167,6 +169,8 @@ const ICONS = {
   top: 'M2,2H16V16H2V2M22,8V22H8V18H10V20H20V10H18V8H22Z',
   bottom: 'M2,2H16V16H2V2M22,8V22H8V18H18V8H22M4,4V14H14V4H4Z',
   pile: 'M11.19,2.25C10.93,2.25 10.67,2.31 10.42,2.4L3.06,5.45C2.04,5.87 1.55,7.04 1.97,8.05L6.93,20C7.24,20.77 7.97,21.23 8.74,21.25C9,21.25 9.27,21.22 9.53,21.1L16.9,18.05C17.65,17.74 18.11,17 18.13,16.25C18.14,16 18.09,15.71 18,15.45L13,3.5C12.71,2.73 11.97,2.26 11.19,2.25M14.67,2.25L18.12,10.6V4.25A2,2 0 0,0 16.12,2.25M20.13,3.79V12.82L22.56,6.96C22.97,5.94 22.5,4.78 21.47,4.36M11.19,4.22L16.17,16.24L8.78,19.3L3.8,7.29',
+  bind: 'M21.1,12.5L22.5,13.91L15.97,20.5L12.5,17L13.9,15.59L15.97,17.67L21.1,12.5M11,4A4,4 0 0,1 15,8A4,4 0 0,1 11,12A4,4 0 0,1 7,8A4,4 0 0,1 11,4M11,6A2,2 0 0,0 9,8A2,2 0 0,0 11,10A2,2 0 0,0 13,8A2,2 0 0,0 11,6M11,13C11.68,13 12.5,13.09 13.41,13.26L11.74,14.93L11,14.9C8.03,14.9 4.9,16.36 4.9,17V18.1H11.1L13,20H3V17C3,14.34 8.33,13 11,13Z',
+  unbind: 'M1.46,8.88L2.88,7.46L5,9.59L7.12,7.46L8.54,8.88L6.41,11L8.54,13.12L7.12,14.54L5,12.41L2.88,14.54L1.46,13.12L3.59,11L1.46,8.88M15,4A4,4 0 0,1 19,8A4,4 0 0,1 15,12A4,4 0 0,1 11,8A4,4 0 0,1 15,4M15,5.9A2.1,2.1 0 0,0 12.9,8A2.1,2.1 0 0,0 15,10.1C16.16,10.1 17.1,9.16 17.1,8C17.1,6.84 16.16,5.9 15,5.9M15,13C17.67,13 23,14.33 23,17V20H7V17C7,14.33 12.33,13 15,13M15,14.9C12,14.9 8.9,16.36 8.9,17V18.1H21.1V17C21.1,16.36 17.97,14.9 15,14.9Z',
   cancel: 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
   fit: 'M17 4H20C21.1 4 22 4.9 22 6V8H20V6H17V4M4 8V6H7V4H4C2.9 4 2 4.9 2 6V8H4M20 16V18H17V20H20C21.1 20 22 19.1 22 18V16H20M7 18H4V16H2V18C2 19.1 2.9 20 4 20H7V18M16 10V14H8V10H16M18 8H6V16H18V8Z',
   players: 'M12,5A3.5,3.5 0 0,0 8.5,8.5A3.5,3.5 0 0,0 12,12A3.5,3.5 0 0,0 15.5,8.5A3.5,3.5 0 0,0 12,5M12,7A1.5,1.5 0 0,1 13.5,8.5A1.5,1.5 0 0,1 12,10A1.5,1.5 0 0,1 10.5,8.5A1.5,1.5 0 0,1 12,7M5.5,8A2.5,2.5 0 0,0 3,10.5C3,11.44 3.53,12.25 4.29,12.68C4.65,12.88 5.06,13 5.5,13C5.94,13 6.35,12.88 6.71,12.68C7.08,12.47 7.39,12.17 7.62,11.81C6.89,10.86 6.5,9.7 6.5,8.5C6.5,8.41 6.5,8.31 6.5,8.22C6.2,8.08 5.86,8 5.5,8M18.5,8C18.14,8 17.8,8.08 17.5,8.22C17.5,8.31 17.5,8.41 17.5,8.5C17.5,9.7 17.11,10.86 16.38,11.81C16.5,12 16.63,12.15 16.78,12.3C16.94,12.45 17.1,12.58 17.29,12.68C17.65,12.88 18.06,13 18.5,13C18.94,13 19.35,12.88 19.71,12.68C20.47,12.25 21,11.44 21,10.5A2.5,2.5 0 0,0 18.5,8M12,14C9.66,14 5,15.17 5,17.5V19H19V17.5C19,15.17 14.34,14 12,14M4.71,14.55C2.78,14.78 0,15.76 0,17.5V19H3V17.07C3,16.06 3.69,15.22 4.71,14.55M19.29,14.55C20.31,15.22 21,16.06 21,17.07V19H24V17.5C24,15.76 21.22,14.78 19.29,14.55M12,16C13.53,16 15.24,16.5 16.23,17H7.77C8.76,16.5 10.47,16 12,16Z',
@@ -204,6 +208,9 @@ function applyOp(doc, op) {
   else if (op.type === 'rotate') {
     if (op.rotation === 0) delete entity.rotation
     else entity.rotation = op.rotation
+  } else if (op.type === 'bind') {
+    if (op.player === null) delete entity.player
+    else entity.player = op.player
   } else if (op.type === 'move') {
     if (op.to && !own(entities, op.to.owner)) return false
     place(entities, op.id, op.to)
@@ -321,11 +328,14 @@ function buildScene(doc, held = new Set(), gap = null) {
     const object = own(doc.objects, entity.object)
     const faces = object?.faces || {}
     const face = own(faces, entity.face) || faces[Object.keys(faces)[0]]
-    const node = { id, x: 0, y: 0, w: num(face?.w, 20), h: num(face?.h, 20), rotation: num(entity.rotation), image: face?.image, face: entity.face, faces: Object.keys(faces), placeholder: !face, slots: [] }
+    const node = { id, x: 0, y: 0, w: num(face?.w, 20), h: num(face?.h, 20), rotation: num(entity.rotation), image: face?.image, face: entity.face, faces: Object.keys(faces), placeholder: !face, player: entity.player, slots: [] }
     nodes.set(id, node)
+    // 有不给别人看的槽位，才值得绑定
+    node.closed = Object.values(object?.slots || {}).some(slot => slot?.view === 'count' || slot?.view === 'hidden')
     for (const [name, rect] of Object.entries(face?.layout || {})) {
-      if (!own(object.slots, name)) continue
-      const slot = { owner: id, name, x: num(rect.x), y: num(rect.y), w: num(rect.w), h: num(rect.h), arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack', player: rect.player, piles: [] }
+      const logical = own(object.slots, name)
+      if (!logical) continue
+      const slot = { owner: id, name, x: num(rect.x), y: num(rect.y), w: num(rect.w), h: num(rect.h), arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack', closed: ['count', 'hidden'].includes(logical.view), count: num(own(entity.counts, name)), piles: [] }
       slot.children = list(own(entity.slots, name)).filter(child => !held.has(child)).map(visit).filter(Boolean)
       if (gap?.owner === id && gap.name === name) {
         const at = slot.children.findIndex(child => child.id === gap.before)
@@ -458,9 +468,8 @@ function nodeElement(node) {
     children.push(img, ...element.querySelectorAll(':scope > img.old'))
   } else element.classList.add('empty')
   for (const slot of node.slots) {
-    const frame = el('div', slot.player ? `frame area${slot.player === you ? ' mine' : ''}` : 'frame')
-    if (slot.player) frame.append(el('span', '', slot.player === you ? T('你的区域，别人看不见', 'Your area, hidden from others') : T(`${playerName(slot.player)}的区域`, `${playerName(slot.player)}’s area`)))
-    frame.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${slot.w}px;height:${slot.h}px`
+    const frame = el('div', slot.closed ? `frame closed${node.player === you ? ' mine' : ''}` : 'frame', slot.count || undefined)
+    frame.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${slot.w}px;height:${slot.h}px;font-size:${Math.min(slot.w, slot.h) * 0.4}px`
     const holder = el('div', 'slot')
     holder.style.cssText = `left:${slot.x}px;top:${slot.y}px`
     holder.append(...slot.children.filter(child => !child.covered).map(nodeElement), ...slot.piles.map(pile => {
@@ -470,6 +479,10 @@ function nodeElement(node) {
     }))
     slot.frame = frame
     children.push(frame, holder)
+  }
+  if (node.slots.some(slot => slot.closed)) {
+    children.push(el('span', node.player === you ? 'player mine' : 'player', !node.player ? T('无人使用的面板', 'Unused panel')
+      : node.player === you ? T('你的面板', 'Your panel') : T(`${playerName(node.player)}的面板`, `${playerName(node.player)}’s panel`)))
   }
   element.replaceChildren(...children)
   return element
@@ -487,8 +500,7 @@ function render() {
   for (const id of selected) if (!scene.nodes.has(id) || id === scene.root?.id) selected.delete(id)
   draw(true)
   const size = scene.root ? `${scene.root.w}×${scene.root.h}` : ''
-  // 有人加入会多出一块区域；自己挪过视图的不去动它
-  if (size !== rootSize || (scene.root && !view.moved && Object.values(bounds()).join() !== fitted)) fit()
+  if (size !== rootSize) fit()
   rootSize = size
   drawBar()
 }
@@ -602,15 +614,6 @@ function playOutcome(did, ids) {
   })
 }
 
-/** 适应视图时要露出来的范围：整张桌子，加上桌子外面的玩家区域。 */
-let fitted = ''
-function bounds() {
-  const { w, h, slots } = scene.root
-  const areas = slots.filter(slot => slot.player)
-  const left = Math.min(0, ...areas.map(area => area.x))
-  return { left, w: Math.max(w, ...areas.map(area => area.x + area.w)) - left, h: Math.max(h, ...areas.map(area => area.y + area.h)) }
-}
-
 /** 牌面那几层存多细：缩放停下再换，放得很大时直接画原图。 */
 let detailTimer
 function setDetail() {
@@ -633,10 +636,9 @@ function fit() {
   const { clientWidth: width, clientHeight: height } = $('stage')
   // 底下给操作条留位置，窄屏会折成两行
   const room = height - top - (width < 600 ? 112 : 64)
-  const { left, w, h } = bounds()
-  fitted = [left, w, h].join()
+  const { w, h } = scene.root
   view.z = Math.max(0.02, Math.min((width - 16) / w, room / h))
-  view.x = (width - w * view.z) / 2 - left * view.z
+  view.x = (width - w * view.z) / 2
   view.y = top + (room - h * view.z) / 2
   applyView()
 }
@@ -962,8 +964,12 @@ function barActions() {
   const pile = pileOf(nodes[0])
   const shuffled = (nodes.length > 1 ? nodes : pile).filter(node => sameSize(node, nodes[0]))
   const above = moving(selected)
+  const free = nodes.filter(node => node.closed && !node.player)
+  const mine = nodes.filter(node => node.player === you)
   return [
     turnable.length && ['flip', T('翻面', 'Flip'), () => send(turnable.map(node => ({ type: 'face', id: node.id, face: node.faces[(Math.max(0, node.faces.indexOf(doc.entities[node.id].face)) + 1) % node.faces.length] })))],
+    free.length && ['bind', T('绑定', 'Take'), () => send(free.map(node => ({ type: 'bind', id: node.id, player: you })))],
+    mine.length && ['unbind', T('解除绑定', 'Release'), () => send(mine.map(node => ({ type: 'bind', id: node.id, player: null })))],
     ['left', T('左转', 'Turn left'), turn(-90)],
     ['right', T('右转', 'Turn right'), turn(90)],
     shuffled.length > 1 && shuffled.every(node => node.parent === shuffled[0].parent) && ['shuffle', T('洗牌', 'Shuffle'), () => send([{ type: 'shuffle', ids: shuffled.map(node => node.id) }])],
@@ -1162,7 +1168,7 @@ function replace(message) {
   confirmed.objects ||= {}
   seq = message.seq
   syncing = false
-  // 重新开局、有人加入这类不影响还在路上的操作，它们随后照样有答复
+  // 重新开局、撤销这类不影响还在路上的操作，它们随后照样有答复
   if (message.type === 'welcome' || message.reason === 'sync') pending = []
   watchReplies()
   preload(message.assets)
@@ -1219,7 +1225,13 @@ function receive(message) {
       const hand = hands.get(message.by)
       if (hand) {
         const placed = list(message.ops).filter(op => op.type === 'move' || op.type === 'delete').map(op => op.id)
-        setHand(message.by, hand.ids.filter(id => !placed.includes(id)), hand.x, hand.y)
+        // 只说了结果的，看不出放下了哪些，就当都放下了
+        setHand(message.by, message.entities ? [] : hand.ids.filter(id => !placed.includes(id)), hand.x, hand.y)
+      }
+      // 有一部分自己看不见：主机只说哪些变成了什么样
+      for (const [id, entity] of Object.entries(message.entities || {})) {
+        if (entity) confirmed.entities[id] = entity
+        else delete confirmed.entities[id]
       }
       const ok = list(message.ops).every(op => applyOp(confirmed, op))
       if (message.by === you) {
@@ -1251,6 +1263,7 @@ function receive(message) {
       watchReplies()
       render()
       if (message.error === 'held') toast(T(`${message.name}正拿着它`, `${message.name} is holding it`))
+      else if (message.error === 'owned') toast(T('已经有主人了', 'Someone already has it'))
       else toast(`${T('没做成', 'Not done')}: ${message.error}${message.name === undefined ? '' : ` (${message.name})`}`)
       break
     case 'players': {
@@ -1258,7 +1271,7 @@ function receive(message) {
       const before = names()
       players = list(message.players)
       drawPlayers()
-      // 区域上写着名字
+      // 面板上写着名字
       if (names() !== before) render()
       break
     }

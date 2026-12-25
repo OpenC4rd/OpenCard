@@ -1,5 +1,5 @@
 /**
- * 对牌桌的全部改动：新建、移动、换面、旋转、删除。每次改动是一条能存下来的数据，编辑、撤销、事件记录和联机共用这一套。
+ * 对牌桌的全部改动：新建、移动、换面、旋转、绑定、删除。每次改动是一条能存下来的数据，编辑、撤销、事件记录和联机共用这一套。
  * 每条先检查，不合法就拒绝并说明原因，合法才直接改文档里的 entity。读取那边的兜底只为手改的文件准备。
  */
 import { containedEntities, hasOwn, isOcstateName, ownEntry, type OcstateDocument, type OcstateEntity } from './ocstate'
@@ -21,6 +21,8 @@ export type OcstateOp =
   | { type: 'move'; id: string; to: OcstatePlace | null }
   | { type: 'face'; id: string; face: string }
   | { type: 'rotate'; id: string; rotation: number }
+  /** 换主人；`null` 是没有主人。联机时谁能绑定由主机检查。 */
+  | { type: 'bind'; id: string; player: string | null }
   /** 里面装着的东西留下，变成不在桌上。 */
   | { type: 'delete'; id: string }
 
@@ -28,7 +30,7 @@ export type OcstateOp =
 export type OcstateRandomOp = { type: 'shuffle' | 'roll'; ids: string[] }
 /** 能对牌桌提出的全部要求。 */
 export type OcstateAct = OcstateOp | OcstateRandomOp
-const OP_TYPES: readonly string[] = ['create', 'move', 'face', 'rotate', 'delete'] satisfies OcstateOp['type'][]
+const OP_TYPES: readonly string[] = ['create', 'move', 'face', 'rotate', 'bind', 'delete'] satisfies OcstateOp['type'][]
 /** 只看种类；联机收到的消息里可能有这个版本还不认识的。 */
 export const isOcstateOp = (op: OcstateAct): op is OcstateOp => OP_TYPES.includes(op.type)
 
@@ -191,6 +193,11 @@ export function applyOcstateOp(document: OcstateDocument, op: OcstateAct): Ocsta
     if (!Number.isFinite(op.rotation)) return fail('number-invalid')
     if (op.rotation === 0) delete entity.rotation
     else entity.rotation = op.rotation
+    return { ok: true }
+  }
+  if (op.type === 'bind') {
+    if (op.player === null) delete entity.player
+    else entity.player = op.player
     return { ok: true }
   }
   if (id === document.root) return fail('root', id)

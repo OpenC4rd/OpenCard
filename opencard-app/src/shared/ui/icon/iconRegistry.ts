@@ -5,8 +5,11 @@
  * - 对外提供 token 类型、解析、回退和运行时 token 检查
  */
 import {
+  mdiAccountCheckOutline,
   mdiAccountGroup,
   mdiAccountGroupOutline,
+  mdiAccountPlusOutline,
+  mdiAccountRemoveOutline,
   mdiAlertCircleOutline,
   mdiAlertOutline,
   mdiArrangeBringForward,
@@ -205,8 +208,11 @@ type IconGlyph = {
 }
 
 const iconGlyphs = {
+  mdiAccountCheckOutline,
   mdiAccountGroup,
   mdiAccountGroupOutline,
+  mdiAccountPlusOutline,
+  mdiAccountRemoveOutline,
   mdiAlertCircleOutline,
   mdiAlertOutline,
   mdiArrangeBringForward,

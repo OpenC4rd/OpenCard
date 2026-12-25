@@ -112,18 +112,35 @@ it('takes what someone else holds off the table and shows it in their hand', asy
   expect(host.sentOf('hold')[0]).toMatchObject({ ids: ['a'] })
 })
 
-it('names the areas of the players', async () => {
-  const { host, canvas } = await open()
-  const { areas } = canvas.props('state') as OcstateBoard
-  expect(areas!.value).toEqual([])
-  const layout = { ...desk.faces!.top!.layout, mine: { x: 0, y: 500, w: 90, h: 90, player: 'p1' }, theirs: { x: 99, y: 500, w: 90, h: 90, player: 'p2' } }
-  host.say({ type: 'state', seq: 10, reason: 'players', assets: [], state: {
-    format: 'ocstate', version: 1, root: 'table', entities: { table: { object: 'table' } },
-    objects: { table: { slots: { ...desk.slots, mine: {}, theirs: {} }, faces: { default: { ...desk.faces!.top, layout } } } },
+it('lets players take a panel, and the host add one or release any', async () => {
+  const { host, canvas, menu, actions, wrapper } = await open()
+  const { seat, table } = canvas.props('state') as OcstateBoard
+  const mat = { slots: { hand: { view: 'hidden' } }, faces: { open: { w: 20, h: 20, layout: { hand: { x: 0, y: 0, w: 20, h: 20 } } } } }
+  const say = (entities: object) => host.say({ type: 'state', seq: 10, reason: 'undo', assets: [], state: {
+    format: 'ocstate', version: 1, root: 'table', objects: { table: desk, mat },
+    entities: { table: { object: 'table', slots: { area: Object.keys(entities) } }, ...entities },
   } })
-  expect(areas!.value.map(({ placed, mine, label }) => [placed.slot.name, mine, label])).toEqual([
-    ['mine', true, 'tablePlay.myArea'], ['theirs', false, 'tablePlay.area'],
-  ])
+  const players = (isHost: boolean) => host.say({ type: 'players', players: [{ id: 'p1', name: '我', host: isHost, online: true }, { id: 'p2', name: '小明', online: true }] })
+  say({ free: { object: 'mat' }, mine: { object: 'mat', player: 'p1' }, theirs: { object: 'mat', player: 'p2', counts: { hand: 3 } } })
+  players(false)
+  await flushPromises()
+  expect(menu('free')).toContain('bind')
+  expect([menu('mine').includes('unbind'), menu('theirs').includes('unbind'), menu('mine').includes('bind')]).toEqual([true, false, false])
+  expect(['p1', 'p2', undefined].map(player => seat!.describe(player))).toEqual(['tablePlay.myPanel', 'tablePlay.panel', 'tablePlay.unclaimed'])
+  expect(table.value!.nodes.get('theirs')!.node).toMatchObject({ player: 'p2', slots: [{ view: 'hidden', count: 3 }] })
+  expect(wrapper.text()).not.toContain('tablePlay.addPanel')
+  actions.run('bind', ['free'])
+  expect(host.sentOf('act').map(message => message.do)).toEqual([[{ type: 'bind', id: 'free', player: 'p1' }]])
+
+  players(true)
+  await flushPromises()
+  expect(menu('theirs')).toContain('unbind')
+  expect(wrapper.text()).not.toContain('tablePlay.noPanel')
+  say({})
+  await flushPromises()
+  expect(wrapper.text()).toContain('tablePlay.noPanel')
+  await wrapper.getComponent(TablePlayers).get('.table-players__add').trigger('click')
+  expect(host.sentOf('act')[1]).toMatchObject({ do: [{ type: 'create', object: 'mat', to: { owner: 'table', slot: 'area' } }] })
 })
 
 it('offers the source card only for objects of the own project', async () => {
@@ -132,19 +149,19 @@ it('offers the source card only for objects of the own project', async () => {
 })
 
 it('tells how far everyone has got and gives out the invite', async () => {
-  const wrapper = mount(TablePlayers, { props: { you: 'p1', invites: [], players: [
+  const wrapper = mount(TablePlayers, { props: { you: 'p1', invites: [], seated: new Set(['p1']), players: [
     { id: 'p1', name: '我', host: true, online: true, assets: { done: 52, total: 52 } },
     { id: 'p2', name: '小明', online: true, ping: 23, assets: { done: 37, total: 52 } },
     { id: 'p3', name: '小红', online: false, assets: { done: 1, total: 52 } },
   ] } })
   expect(wrapper.findAll('.oc-row').map(row => row.text())).toEqual([
-    '我tablePlay.hosttablePlay.youtablePlay.synced', '小明37/5223 ms', '小红tablePlay.away',
+    '我tablePlay.hosttablePlay.youtablePlay.synced', '小明tablePlay.noPanel37/5223 ms', '小红tablePlay.away',
   ])
   expect(wrapper.find('img').exists()).toBe(false)
   await wrapper.setProps({ invites: ['http://192.168.1.5:17326/?code=1'] })
   await vi.waitFor(() => expect(wrapper.find('img').attributes('src')).toMatch(/^data:image\/svg\+xml/))
   const writeText = vi.fn(async () => undefined)
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-  await wrapper.get('button').trigger('click')
+  await wrapper.get('.table-players__invite button').trigger('click')
   expect(writeText).toHaveBeenCalledWith('http://192.168.1.5:17326/?code=1')
 })

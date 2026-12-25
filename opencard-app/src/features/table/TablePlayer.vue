@@ -12,7 +12,8 @@
         @clear-filter="clearFilter" @action="actions.run($event.actionKey as OcstateCommand, [$event.key])" />
     </template>
     <template #footer>
-      <TablePlayers :players="client.players.value" :you="client.you.value" :invites="invites" />
+      <TablePlayers :players="client.players.value" :you="client.you.value" :invites="invites" :seated="seated"
+        @add-panel="addPanel" />
     </template>
   </ProjectResourceWorkbench>
 </template>
@@ -30,6 +31,8 @@ import { OFF_TABLE_KEY, buildOcstateTree } from '../ocstate/ocstateTree'
 import type { ObjectFile } from '../ocstate/useObjectFiles'
 import { useObjectSources, type ObjectSources } from '../ocstate/useObjectSources'
 import { useOcstateActions } from '../ocstate/useOcstateActions'
+import { notifyWarning } from '../notifications/titlebarNotices'
+import { addPanelOp } from './addPanel'
 import TablePlayers from './TablePlayers.vue'
 import type { TableClient } from './tableClient'
 import { useTableBoard } from './useTableBoard'
@@ -59,6 +62,15 @@ watch(props.client.outcome, (outcome) => {
     actions.selected.value = [top.id]
   }
 }, { flush: 'sync' })
+
+const seated = computed(() => new Set(Object.values(board.document.value?.entities ?? {}).flatMap(({ player }) => player ?? [])))
+function addPanel(): void {
+  if (!board.document.value || !board.table.value) return
+  // 编号随机取：和看不见的东西重了也没法知道
+  const op = addPanelOp(board.document.value, board.table.value, `panel-${crypto.randomUUID().slice(0, 8)}`)
+  if (op) actions.edit({ label: t('tablePlay.addPanel'), ops: [op] })
+  else notifyWarning(t('tablePlay.noRoomForPanel'))
+}
 
 /** 只列最外层：装在它们里面的跟着一起上桌。 */
 const offTable = computed((): OcNodeCollection => {

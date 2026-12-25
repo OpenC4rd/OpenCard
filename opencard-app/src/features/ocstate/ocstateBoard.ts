@@ -1,9 +1,9 @@
 /** 画布、拖放和命令眼里的牌桌。编辑器给的是打开着的文件，测试空间给的是连着主机的那张桌子。 */
-import type { Ref } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
 import type { OcstateDocument } from '../../entities/ocstate/ocstate'
 import type { OcstateAct, OcstateRandomOp } from '../../entities/ocstate/ocstateOps'
 import type { DragItem } from './ocstateDrop'
-import type { PlacedSlot, PlacedTable } from './ocstateGeometry'
+import type { PlacedTable } from './ocstateGeometry'
 import type { OcstateSceneNode } from '../../entities/ocstate/ocstateScene'
 import type { ObjectFile } from './useObjectFiles'
 
@@ -26,19 +26,21 @@ export interface OcstateHand {
   y: number
 }
 
-/** 桌子外面给某个玩家的一块：里面的东西只有他自己看得见。 */
-export interface OcstateArea {
-  placed: PlacedSlot
-  label: string
-  mine: boolean
+/** 联机时自己是谁，以及怎么称呼一个主人（没有主人时也有说法）。 */
+export interface OcstateSeat {
+  readonly you: string
+  readonly host: boolean
+  describe: (player: string | undefined) => string
 }
+/** 画布给每个节点用；编辑器里没有。 */
+export const SEAT_KEY: InjectionKey<OcstateSeat | undefined> = Symbol('ocstate-seat')
 
 export interface OcstateBoard {
   document: Readonly<Ref<OcstateDocument | null>>
   /** 不含别人正拿着的，所以点不到也叠不上去。 */
   table: Readonly<Ref<PlacedTable | null>>
   hands?: Readonly<Ref<readonly OcstateHand[]>>
-  areas?: Readonly<Ref<readonly OcstateArea[]>>
+  seat?: OcstateSeat
   /** 自己手里拿着这些，离开原处这么远；空的就是放下。 */
   hold?: (ids: readonly string[], x: number, y: number) => void
   /** 可以画了。 */

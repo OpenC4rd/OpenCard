@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ownEntry } from '../../entities/ocstate/ocstate'
 import { buildOcstateScene } from '../../entities/ocstate/ocstateScene'
-import type { OcstateBoard } from '../ocstate/ocstateBoard'
+import type { OcstateBoard, OcstateSeat } from '../ocstate/ocstateBoard'
 import { boardWhile, heldNodes, looseItem, tableItem } from '../ocstate/ocstateDrop'
 import { placeScene } from '../ocstate/ocstateGeometry'
 import { withImageSources, type ObjectFile } from '../ocstate/useObjectFiles'
@@ -40,6 +40,16 @@ export function useTableBoard(
       return { by, items, nodes: heldNodes(items) }
     }).filter(({ items }) => items.length)
   })
+
+  // 延迟一变名单就重来一份，名字没变时不用重画
+  const names = computed(() => JSON.stringify(client.players.value.map(({ id, name }) => [id, name])))
+  const nameOf = computed(() => new Map(JSON.parse(names.value) as [string, string][]))
+  const seat: OcstateSeat = {
+    get you() { return client.you.value },
+    get host() { return Boolean(client.players.value.find(({ id }) => id === client.you.value)?.host) },
+    describe: player => (!player ? t('tablePlay.unclaimed')
+      : player === client.you.value ? t('tablePlay.myPanel') : t('tablePlay.panel', { name: nameOf.value.get(player) ?? player })),
+  }
   return {
     document,
     table: computed(() => {
@@ -50,13 +60,7 @@ export function useTableBoard(
       const { x = 0, y = 0 } = client.held.value.find(({ by }) => by === hand.by) ?? {}
       return { ...hand, x, y, name: client.players.value.find(({ id }) => id === hand.by)?.name ?? '' }
     })),
-    areas: computed(() => [...whole.value?.slots.values() ?? []].flatMap((placed) => {
-      const { player } = placed.slot
-      if (!player) return []
-      const mine = player === client.you.value
-      const name = client.players.value.find(({ id }) => id === player)?.name ?? ''
-      return { placed, mine, label: mine ? t('tablePlay.myArea') : t('tablePlay.area', { name }) }
-    })),
+    seat,
     hold: client.hold,
     outcome: client.outcome,
     ready: computed(() => Boolean(document.value)),

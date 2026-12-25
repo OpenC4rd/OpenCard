@@ -51,7 +51,10 @@ export function createObjectFile(
       const name = block.slot
       if (!isOcstateName(name) || seen.has(name)) return { invalidSlot: name || block.name }
       seen.add(name)
-      object.slots[name] = {}
+      // 两面写得不一样时取更严的，免得有一面忘了写就露出来
+      const views = [block.view, object.slots[name]?.view]
+      const view = (['hidden', 'count'] as const).find(level => views.includes(level))
+      object.slots[name] = { ...(view && { view }) }
       // 隐藏的槽位仍然存在，只是这一面不露出来。
       if (!visible) continue
       layout[name] = {

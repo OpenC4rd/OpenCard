@@ -90,6 +90,7 @@ export type RenderReadySlotBlock = RenderReadyBaseBlock & {
   type: 'slot-block'
   slot: string
   arrange: 'stack' | 'row' | 'free'
+  view: 'visible' | 'count' | 'hidden'
 }
 
 export type RenderReadySimpleContainerLocation = {

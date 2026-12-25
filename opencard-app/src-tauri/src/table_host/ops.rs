@@ -1,4 +1,4 @@
-//! 对牌桌的六种确定性操作。行为、检查顺序和错误名逐条对应 `entities/ocstate/ocstateOps.ts`，
+//! 对牌桌的确定性操作。行为、检查顺序和错误名逐条对应 `entities/ocstate/ocstateOps.ts`，
 //! 两边跑同一份 `docs/octable/cases.json`；改一边必须改另一边。
 
 use std::collections::HashSet;
@@ -241,7 +241,10 @@ pub fn apply(
         return reject("message-invalid", None);
     };
     let kind = text(op, "type")?;
-    if !matches!(kind, "create" | "move" | "face" | "rotate" | "delete") {
+    if !matches!(
+        kind,
+        "create" | "move" | "face" | "rotate" | "bind" | "delete"
+    ) {
         return reject("op-unknown", None);
     }
     let id = text(op, "id")?;
@@ -267,6 +270,17 @@ pub fn apply(
             } else if let Some(entity) = entities[id].as_object_mut() {
                 entity.shift_remove("rotation");
             }
+        }
+        "bind" => {
+            match op.get("player") {
+                Some(Value::String(player)) => entities[id]["player"] = player.as_str().into(),
+                Some(Value::Null) => {
+                    if let Some(entity) = entities[id].as_object_mut() {
+                        entity.shift_remove("player");
+                    }
+                }
+                _ => return reject("message-invalid", None),
+            };
         }
         _ if Some(id) == root => return reject("root", Some(id)),
         "move" => {

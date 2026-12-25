@@ -1,6 +1,5 @@
 //! 牌桌主机：照 `docs/牌桌协议.md` 开一张牌桌，不依赖 Tauri，也能脱离应用单独运行。
 
-mod areas;
 mod assets;
 mod game;
 mod ops;
@@ -10,6 +9,7 @@ mod server;
 mod table;
 #[cfg(test)]
 mod tests;
+mod views;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};

@@ -9,7 +9,7 @@ import { commandMenu, commandOps, isAvailable, type OcstateCommand, type Ocstate
 import type { SourceCommand, useObjectSources } from './useObjectSources'
 
 export function useOcstateActions(
-  { document, table, commit, objectFile }: Pick<OcstateBoard, 'document' | 'table' | 'commit' | 'objectFile'>,
+  { document, table, commit, objectFile, seat }: Pick<OcstateBoard, 'document' | 'table' | 'commit' | 'objectFile' | 'seat'>,
   sources: Pick<ReturnType<typeof useObjectSources>, 'menu' | 'run'>,
   mode: OcstateMode = 'edit',
 ) {
@@ -34,7 +34,7 @@ export function useOcstateActions(
   function run(command: OcstateCommand | SourceCommand, ids: readonly string[] = selected.value): void {
     if (command === 'refresh' || command === 'edit-source') return sources.run(command, objectsOf(ids))
     if (!document.value || !table.value || !isAvailable(command, mode)) return
-    const ops = commandOps(command, document.value, table.value, ids)
+    const ops = commandOps(command, document.value, table.value, ids, seat)
     if (ops.length) edit({ label: t(`ocstateEditor.commands.${command}`), ops })
   }
 
@@ -44,7 +44,7 @@ export function useOcstateActions(
     targets: (id: string): readonly string[] => (selected.value.includes(id) ? selected.value : [id]),
     menu(ids: readonly string[]): OcActionMenuEntry[] {
       if (!document.value || !table.value) return []
-      const commands = commandMenu(document.value, table.value, ids, mode, command => t(`ocstateEditor.commands.${command}`))
+      const commands = commandMenu(document.value, table.value, ids, mode, command => t(`ocstateEditor.commands.${command}`), seat)
       const about = sources.menu(objectsOf(ids))
       return commands.length && about.length ? [...commands, { type: 'divider', key: 'sources' }, ...about] : [...commands, ...about]
     },

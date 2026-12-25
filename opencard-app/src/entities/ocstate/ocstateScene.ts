@@ -3,6 +3,7 @@
  * 坐标单位都是毫米；节点坐标相对所在槽位，槽位坐标相对所属节点。出问题的地方按规格兜底并记一条警告。
  */
 import {
+  closedView,
   containedEntities,
   hasOwn,
   ownEntry,
@@ -12,6 +13,7 @@ import {
   type OcstateFace,
   type OcstateLayoutSlot,
   type OcstateObject,
+  type OcstateSlot,
 } from './ocstate'
 
 export type OcstateIssueCode =
@@ -46,8 +48,10 @@ export interface OcstateSceneSlot {
   w: number
   h: number
   arrange: OcstateArrange
-  /** 这是谁的玩家区域。 */
-  player?: string
+  /** 对主人以外的人不是都看得见。 */
+  view?: OcstateSlot['view']
+  /** 看不见里面，只知道有几个。 */
+  count?: number
   /** 文件里写的全部内容，含画不出来的和正被拿着的；算序号要照它。 */
   ids: readonly string[]
   children: OcstateSceneNode[]
@@ -67,6 +71,8 @@ export interface OcstateSceneNode {
   image?: string
   /** object 或面缺失时画的占位框。 */
   placeholder: boolean
+  /** 主人的玩家编号。 */
+  player?: string
   /** 埋在一摞里，被最上面那张完全盖住，不用画。 */
   covered?: boolean
   slots: OcstateSceneSlot[]
@@ -199,6 +205,7 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
       rotation: finite(entity.rotation),
       ...(face?.image && { image: face.image }),
       placeholder: !face,
+      ...(typeof entity.player === 'string' && { player: entity.player }),
       slots: [],
     }
     if (!object || !face) return node
@@ -215,6 +222,8 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
       }
       const ids = ownEntry(contents, name)
       const childIds = Array.isArray(ids) ? ids : []
+      const view = closedView(logical[name])
+      const count = finite(ownEntry(entity.counts, name))
       const slot: OcstateSceneSlot = {
         name,
         x: finite(rect.x),
@@ -222,7 +231,8 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
         w: finite(rect.w),
         h: finite(rect.h),
         arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack',
-        ...(typeof rect.player === 'string' && { player: rect.player }),
+        ...(view && { view }),
+        ...(count && { count }),
         ids: childIds,
         children: [],
         piles: [],

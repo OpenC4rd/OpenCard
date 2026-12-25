@@ -14,8 +14,11 @@ export interface OcstateLayoutSlot {
   w: number
   h: number
   arrange?: OcstateArrange
-  /** 联机时主机加上的玩家区域是谁的；见 docs/牌桌协议.md。 */
-  player?: string
+}
+
+/** 不是主人的人看到什么：`count` 只有数量，`hidden` 什么都没有；不写就是都看得见。只在联机时有用。 */
+export interface OcstateSlot {
+  view?: 'count' | 'hidden'
 }
 
 export interface OcstateFace {
@@ -26,7 +29,7 @@ export interface OcstateFace {
 }
 
 export interface OcstateObject {
-  slots?: Record<string, object>
+  slots?: Record<string, OcstateSlot>
   faces?: Record<string, OcstateFace>
 }
 
@@ -38,6 +41,10 @@ export interface OcstateEntity {
   x?: number
   y?: number
   slots?: Record<string, string[]>
+  /** 主人的玩家编号，如 `p2`；没有就是没人绑定。 */
+  player?: string
+  /** 只在主机发来的牌桌里有：看不见里面的「数量」槽位各有几个。 */
+  counts?: Record<string, number>
 }
 
 /** 引用都换成了定义的牌桌；场景、操作、结构树和属性面板都只认它。 */
@@ -72,6 +79,12 @@ export const hasOwn = (source: object, key: string): boolean => Object.prototype
 /** 只认自己的键，不会把 `toString` 这类原型上的名字当成定义。 */
 export const ownEntry = <T>(source: Record<string, T> | undefined, key: unknown): T | undefined =>
   (source && typeof key === 'string' && hasOwn(source, key) ? source[key] : undefined)
+
+/** 槽位对主人以外的人的呈现方式；不认识的按看得见处理。 */
+export const closedView = (slot: OcstateSlot | undefined): OcstateSlot['view'] =>
+  (slot?.view === 'count' || slot?.view === 'hidden' ? slot.view : undefined)
+/** 有不给别人看的槽位，才值得绑定；玩家面板就是这样的物体。 */
+export const hasClosedSlot = (object: OcstateObject | undefined): boolean => Object.values(object?.slots ?? {}).some(closedView)
 
 /** 被放在别的东西里的所有 entity；其余的要么是根，要么不在桌上。 */
 export function containedEntities(entities: Readonly<Record<string, OcstateEntity>>): Set<string> {

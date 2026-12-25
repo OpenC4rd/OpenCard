@@ -42,7 +42,7 @@ const NOTHING: ReadonlySet<string> = new Set()
 /** 坐标精确到 0.1 毫米。 */
 export const tenth = (value: number): number => Math.round(value * 10) / 10
 /**
- * 一起放进自由摆放的槽位时，每个的中心都留在里面：露在外面的看着像在别处，其实还归这个槽位，玩家区域尤其不能弄错。
+ * 一起放进自由摆放的槽位时，每个的中心都留在里面：露在外面的看着像在别处，其实还归这个槽位，别人看不见的槽位尤其不能弄错。
  * 整组一起挪进来，放不下就挤一挤；`pinned` 是已经对准了一摞，只收住超出去的。
  */
 export function keepInside(centers: readonly number[], size: number, pinned = false): number[] {

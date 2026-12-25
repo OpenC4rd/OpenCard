@@ -1,4 +1,4 @@
-<!-- 业务 桌边的人：每个人的图片同步到哪了；开放局域网后给出邀请地址和二维码。 -->
+<!-- 业务 桌边的人：每个人的图片同步到哪了，谁还没有面板；开放局域网后给出邀请地址和二维码。 -->
 <template>
   <div class="table-players">
     <OcRow v-for="player in players" :key="player.id" :class="{ 'is-disabled': !player.online }">
@@ -7,6 +7,9 @@
         <OcText v-for="part in describe(player)" :key="part" tone="muted" size="sm">{{ part }}</OcText>
       </template>
     </OcRow>
+    <OcButton v-if="isHost" class="table-players__add" variant="soft" icon="mdiAccountPlusOutline" @click="emit('add-panel')">
+      {{ t('tablePlay.addPanel') }}
+    </OcButton>
     <div v-if="invite" class="table-players__invite">
       <OcText tone="muted" size="sm">{{ t('tablePlay.inviteHint') }}</OcText>
       <OcSelect v-if="invites.length > 1" :model-value="invite" :options="invites.map(value => ({ value, label: value }))"
@@ -29,14 +32,25 @@ import OcSelect from '../../components/standard/OcSelect.vue'
 import { notifyError, notifySuccess } from '../notifications/titlebarNotices'
 import type { TablePlayer } from './tableProtocol'
 
-const props = defineProps<{ players: readonly TablePlayer[]; you: string; invites: readonly string[] }>()
+const props = defineProps<{
+  players: readonly TablePlayer[]
+  you: string
+  invites: readonly string[]
+  /** 已经绑定了面板的人。 */
+  seated: ReadonlySet<string>
+}>()
+const emit = defineEmits<{ 'add-panel': [] }>()
 const { t } = useI18n()
+
+const isHost = computed(() => Boolean(props.players.find(({ id }) => id === props.you)?.host))
 
 function describe({ id, host, online, ping, assets }: TablePlayer): string[] {
   const sync = !assets ? '' : assets.done >= assets.total ? t('tablePlay.synced') : `${assets.done}/${assets.total}`
   return [
     ...(host ? [t('tablePlay.host')] : []),
     ...(id === props.you ? [t('tablePlay.you')] : []),
+    // 加面板是房主的事，只提醒他
+    ...(isHost.value && online && !props.seated.has(id) ? [t('tablePlay.noPanel')] : []),
     online ? sync : t('tablePlay.away'),
     // 房主就在主机那台电脑上，没有延迟可说
     ...(online && !host && ping !== undefined ? [`${ping} ms`] : []),
@@ -67,6 +81,10 @@ async function copy(): Promise<void> {
 <style scoped>
 .table-players {
   padding: var(--oc-space-xs);
+}
+
+.table-players__add {
+  width: 100%;
 }
 
 .table-players__invite {

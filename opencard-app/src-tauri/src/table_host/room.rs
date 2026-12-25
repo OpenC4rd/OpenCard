@@ -14,12 +14,12 @@ use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{timeout_at, Instant};
 
-use super::areas::{area_of, seen_by, Step};
 use super::assets::{Asset, Assets};
 use super::game::Game;
 use super::ops::{place_of, Rejection};
 use super::record::{now, Recorder};
 use super::table::Table;
+use super::views::{change_seen_by, is_open, is_seen, seen_by, Seen};
 
 pub const VERSION: u64 = 1;
 const PLAYER_LIMIT: usize = 16;
@@ -292,11 +292,6 @@ impl Room {
             });
             self.players.len() - 1
         });
-        if known.is_none() {
-            // 桌上的东西没变，只是多了一块区域，编号不加
-            self.game.seat(self.players.len());
-            self.publish_state("players");
-        }
         let player = &mut self.players[index];
         player.host |= is_host;
         player.done = 0;
@@ -311,7 +306,7 @@ impl Room {
         if !name.is_empty() {
             player.name = name;
         } else if player.name.is_empty() {
-            player.name = format!("p{}", index + 1);
+            player.name = player_id(index);
         }
         // 同一个人的旧连接：先从名单里拿掉，它晚到的断开消息就碰不到新连接
         // 要说明是被顶掉的，不然它会当成断线，两边轮流重连、互相顶
@@ -327,10 +322,10 @@ impl Room {
         let welcome = json!({
             "type": "welcome",
             "version": VERSION,
-            "you": format!("p{}", index + 1),
+            "you": player_id(index),
             "token": self.players[index].token,
             "seq": self.seq,
-            "state": seen_by(&self.game.current, index),
+            "state": self.state_seen_by(Some(index)),
             "assets": *self.game.current.assets,
             "players": self.player_list(),
             "held": (0..self.players.len())
@@ -404,7 +399,7 @@ impl Room {
             let several = request["ids"].as_array().into_iter().flatten();
             let named = several.chain(request.get("id"));
             for id in named.clone().chain([&request["to"]["owner"]]) {
-                // 别人区域里的东西对他来说不存在
+                // 看不见的东西对他来说不存在
                 if let Some(id) = id.as_str().filter(|id| !self.is_seen(id, player)) {
                     return Err(Rejection {
                         error: "entity-missing",
@@ -418,13 +413,15 @@ impl Room {
                 }
             }
         }
-        let act = self.game.act(requests)?;
+        let act = self
+            .game
+            .act(requests, &player_id(player), self.players[player].host)?;
         // 挪走或删掉就算放下了，客户端看到 `applied` 自己会知道
         if let Some(hold) = &mut self.players[player].hold {
             hold.ids.retain(|id| {
-                !act.steps.iter().any(|step| {
-                    let kind = &step.op["type"];
-                    step.op["id"] == id.as_str() && (kind == "move" || kind == "delete")
+                !act.ops.iter().any(|op| {
+                    let kind = &op["type"];
+                    op["id"] == id.as_str() && (kind == "move" || kind == "delete")
                 })
             });
             if hold.ids.is_empty() {
@@ -433,42 +430,50 @@ impl Room {
         }
         self.seq += 1;
         let at = now();
-        let applied = |viewer: Option<usize>| {
-            let (ops, did) = act.seen_by(viewer);
+        let applied = |seen: Seen, viewer: usize| {
             let mut applied = json!({ "type": "applied", "seq": self.seq, "at": at });
             // 看不见的事只让编号接得上，不说是谁做的
-            if !ops.is_empty() || viewer.is_none_or(|viewer| viewer == player) {
-                applied["by"] = format!("p{}", player + 1).into();
+            if seen != Seen::Nothing || viewer == player {
+                applied["by"] = player_id(player).into();
                 if let Some(reference) = message.get("ref") {
                     applied["ref"] = reference.clone();
                 }
-                if !did.is_empty() {
-                    applied["did"] = did.into();
-                }
             }
-            applied["ops"] = ops.into();
+            match seen {
+                Seen::Ops => {
+                    if !act.did.is_empty() {
+                        applied["did"] = json!(act.did);
+                    }
+                    applied["ops"] = json!(act.ops);
+                }
+                Seen::Entities(entities) => applied["entities"] = entities.into(),
+                Seen::Nothing => applied["ops"] = json!([]),
+            }
             applied
         };
-        let whole = applied(None);
-        if act.steps.iter().any(Step::is_private) {
+        let whole = applied(Seen::Ops, player);
+        let after = &self.game.current;
+        if is_open(&act.before) && is_open(after) {
+            self.broadcast(&whole);
+        } else {
             let views: Vec<(u64, Value)> = self
                 .joined()
-                .map(|(id, viewer)| (id, applied(Some(viewer))))
+                .map(|(id, viewer)| {
+                    let seen = change_seen_by(&act.before, after, &act.ops, &player_id(viewer));
+                    (id, applied(seen, viewer))
+                })
                 .collect();
             for (id, view) in views {
                 self.send(id, &view);
             }
-        } else {
-            self.broadcast(&whole);
         }
         self.record(whole);
         Ok(())
     }
 
-    /// 某个人看不看得见它：不在别人的区域里。
+    /// 某个人看不看得见它。
     fn is_seen(&self, id: &str, player: usize) -> bool {
-        let table = &self.game.current;
-        area_of(table.root(), &table.entities, id).is_none_or(|owner| owner == player)
+        is_seen(&self.game.current, id, &player_id(player))
     }
 
     /// 换成手里拿着这些；别人先拿到的不给，其余的照给。
@@ -513,7 +518,7 @@ impl Room {
         let Some(Hold { ids, .. }) = &self.players[player].hold else {
             return;
         };
-        let by = format!("p{}", player + 1);
+        let by = player_id(player);
         let text = Utf8Bytes::from(json!({ "type": "drag", "by": by, "x": x, "y": y }).to_string());
         for (other, (client, joined)) in &self.clients {
             // 只是过程，积压多了就少发几次，不能因为这个把人挤掉线
@@ -544,9 +549,9 @@ impl Room {
         }
     }
 
-    /// `viewer` 看到 `player` 手里拿着什么；从自己区域里拿起来的不告诉别人。
+    /// `viewer` 看到 `player` 手里拿着什么；`viewer` 看不见的不说。
     fn held_message(&self, player: usize, viewer: usize) -> Value {
-        let mut message = json!({ "type": "held", "by": format!("p{}", player + 1), "ids": [] });
+        let mut message = json!({ "type": "held", "by": player_id(player), "ids": [] });
         if let Some(Hold { ids, x, y }) = &self.players[player].hold {
             let seen: Vec<&String> = ids.iter().filter(|id| self.is_seen(id, viewer)).collect();
             if !seen.is_empty() {
@@ -663,14 +668,23 @@ impl Room {
         self.record(whole);
     }
 
-    /// 给某个人看的整张牌桌；不给是谁就是全部。
+    /// 某个人看到的牌桌；不给是谁就是全部。
+    fn state_seen_by(&self, viewer: Option<usize>) -> Value {
+        let mut state = self.game.current.to_value();
+        if let Some(viewer) = viewer {
+            state["entities"] = seen_by(&self.game.current, &player_id(viewer)).into();
+        }
+        state
+    }
+
+    /// 换上整张牌桌的消息；不给是谁就是全部。
     fn state_message(&self, reason: &str, viewer: Option<usize>) -> Value {
         let table = &self.game.current;
         json!({
             "type": "state",
             "seq": self.seq,
             "reason": reason,
-            "state": viewer.map_or_else(|| table.to_value(), |viewer| seen_by(table, viewer)),
+            "state": self.state_seen_by(viewer),
             "assets": *table.assets,
         })
     }
@@ -715,7 +729,7 @@ impl Room {
             .iter()
             .enumerate()
             .map(|(index, player)| {
-                let mut entry = json!({ "id": format!("p{}", index + 1), "name": player.name });
+                let mut entry = json!({ "id": player_id(index), "name": player.name });
                 if player.host {
                     entry["host"] = true.into();
                 }
@@ -814,7 +828,7 @@ impl Room {
         self.record(message);
     }
 
-    /// 记录里是完整的，包括只有本人看得见的。
+    /// 记录里是完整的，包括有人看不见的。
     fn record(&mut self, mut message: Value) {
         let Some(recorder) = &mut self.recorder else {
             return;
@@ -867,6 +881,10 @@ impl Room {
             }
         }
     }
+}
+
+fn player_id(index: usize) -> String {
+    format!("p{}", index + 1)
 }
 
 fn rejection(error: &'static str) -> Rejection {

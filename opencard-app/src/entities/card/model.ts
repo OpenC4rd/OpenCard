@@ -144,6 +144,7 @@ export type SlotBlock = BlockIdentity & {
     type: "slot-block"
     slot: string
     arrange?: "stack" | "row" | "free"
+    view?: "visible" | "count" | "hidden"
 }
 
 export type CardBlock =
@@ -385,7 +386,7 @@ type TextBlockInit = BlockInit & {
 type ImageBlockInit = BlockInit & { source?: string; maskSource?: string; fit?: 'cover' | 'contain' | 'fill'; maskFit?: 'cover' | 'contain' | 'fill'; outlineColor?: string; outlineWidth?: string; shadowColor?: string; shadowBlur?: string; shadowOffsetX?: string; shadowOffsetY?: string }
 type QrCodeBlockInit = BlockInit & { content?: string; errorCorrection?: 'L' | 'M' | 'Q' | 'H'; foreground?: string; backgroundColor?: string; quietZone?: string }
 type ShapeBlockInit = BlockInit & { shape?: ShapeBlock['shape']; fill?: string; stroke?: string; strokeWidth?: string; strokeStyle?: ShapeBlock['strokeStyle']; strokeAlignment?: ShapeBlock['strokeAlignment']; strokeJoin?: ShapeBlock['strokeJoin']; strokeCap?: ShapeBlock['strokeCap']; strokeMiterLimit?: string }
-type SlotBlockInit = BlockInit & { slot?: string; arrange?: SlotBlock['arrange'] }
+type SlotBlockInit = BlockInit & { slot?: string; arrange?: SlotBlock['arrange']; view?: SlotBlock['view'] }
 type SimpleContainerBlockInit = BlockInit & { packaged?: string; clip?: string; children?: SimpleContainerBlock['children'] }
 type FlowContainerBlockInit = BlockInit & { packaged?: string; clip?: string; direction?: FlowDirection; gap?: CssValue; children?: FlowContainerBlock['children'] }
 type CustomBlockInit = BlockInit & { source?: string }
@@ -446,7 +447,7 @@ const blockSeedFieldKeys: Record<CardBlock['type'], readonly string[]> = {
     'image-block': ['width', 'height', 'source'],
     'qrcode-block': ['width', 'height', 'content'],
     'shape-block': ['width', 'height', 'shape', 'fill'],
-    'slot-block': ['width', 'height', 'slot', 'arrange'],
+    'slot-block': ['width', 'height', 'slot', 'arrange', 'view'],
     'simple-container-block': ['width', 'height'],
     'flow-container-block': ['width', 'height'],
     'custom-block': [],
