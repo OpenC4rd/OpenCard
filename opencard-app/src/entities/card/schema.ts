@@ -500,6 +500,7 @@ const rawPropertyEditorSchemaByType: TypePropertyDefinitions = {
         width: { fieldType: 'number', suffix: 'mm', unremovable: true, min: 0, categoryId: 'size', bindingScopes: ['project'] },
         height: { fieldType: 'number', suffix: 'mm', unremovable: true, min: 0, categoryId: 'size', bindingScopes: ['project'] },
         bleed: { fieldType: 'number', suffix: 'mm', min: 0, categoryId: 'size', bindingScopes: ['project'] },
+        borderRadius: { fieldType: 'number', suffix: 'mm', min: 0, categoryId: 'size', bindingScopes: ['project'] },
         dpi: { fieldType: 'number', suffix: 'dpi', min: 72, categoryId: 'size', bindingScopes: ['project'] },
         id: { fieldType: 'string', unremovable: true, categoryId: 'advanced', isReadonly: true, isHidden: true, acceptsBinding: false },
         type: { fieldType: 'string', unremovable: true, isReadonly: true, isHidden: true, categoryId: 'advanced', acceptsBinding: false, exposesReference: false },

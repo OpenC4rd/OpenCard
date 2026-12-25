@@ -67,6 +67,12 @@ describe('renderParser', () => {
     expect(result.issues).toEqual([])
   })
 
+  it('gives both faces the corner radius of the document', () => {
+    const { faces } = parseRenderDocument({ ...createDocument(), borderRadius: '3' }).document
+    expect([faces.front.borderRadius, faces.back.borderRadius]).toEqual([3, 3])
+    expect(parseRenderDocument(createDocument()).document.faces.front.borderRadius).toBeUndefined()
+  })
+
   it('parses block notes and visibility without materializing the source', () => {
     const document = createDocument()
     const block = document.faces.front.children[0]!.block

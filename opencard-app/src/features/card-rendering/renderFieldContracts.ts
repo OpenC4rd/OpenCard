@@ -93,6 +93,7 @@ const contractsByType: Readonly<Record<string, Readonly<Record<string, RenderFie
     width: { kind: 'number', defaultValue: '63', min: 0 },
     height: { kind: 'number', defaultValue: '88', min: 0 },
     bleed: { kind: 'number', defaultValue: '0', min: 0 },
+    borderRadius: { kind: 'number', defaultValue: '0', min: 0 },
     dpi: { kind: 'number', defaultValue: '', min: 72 },
   },
   'card-face': {

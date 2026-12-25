@@ -181,6 +181,8 @@ export type CardDocument = {
     height: string
     /** 成品尺寸之外四边外扩的出血，单位 mm。 */
     bleed?: string
+    /** 成品四角的圆角半径，单位 mm。 */
+    borderRadius?: string
     dpi?: number
     faces: Record<CardFaceKey, CardFace>
     instances: CardInstanceRecord[]

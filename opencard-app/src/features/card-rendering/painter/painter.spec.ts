@@ -356,6 +356,17 @@ describe('paintCardScene canvas frame & slicing', () => {
     expect(ctx.fillStyle).toBe('#ffffff')
   })
 
+  it('rounds the card corners unless the bleed is drawn', () => {
+    const clips = (over: Partial<RenderReadyCardFace>) => {
+      const ctx = createMockCanvasContext()
+      paintCardScene(ctx, computeSceneLayout({ ...face(), ...over }), dummyAssets)
+      return ctx.calls.filter(({ method }) => method === 'arcTo' || method === 'clip').map(({ method }) => method)
+    }
+    expect(clips({ borderRadius: 3 })).toEqual(['arcTo', 'arcTo', 'arcTo', 'arcTo', 'clip'])
+    expect(clips({ borderRadius: 3, bleed: 2 })).toEqual([])
+    expect(clips({})).toEqual([])
+  })
+
   it('skips canvas clear and background when onlyBlockId slice filter is set', () => {
     const ctx = createMockCanvasContext()
     const scene = computeSceneLayout(face(at(block('solo', { width: '80', height: '40' }))))

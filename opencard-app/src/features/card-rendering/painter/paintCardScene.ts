@@ -58,9 +58,15 @@ export function paintCardScene(
   if ('imageSmoothingQuality' in ctx) {
     ctx.imageSmoothingQuality = 'high'
   }
+  ctx.save()
   if (!options.onlyBlockId) {
     const bleed = face.bleed ?? 0
     ctx.clearRect(0 - bleed, 0 - bleed, width + bleed * 2, height + bleed * 2)
+    // 带出血的画面留给裁切去切出圆角，这里切掉会让刀口偏一点就露白
+    if (face.borderRadius && !bleed) {
+      roundRectPath(ctx, 0, 0, width, height, face.borderRadius)
+      ctx.clip()
+    }
     ctx.fillStyle = parsePaintStyle(face.background, ctx, { x: 0, y: 0, width, height })
     ctx.fillRect(0 - bleed, 0 - bleed, width + bleed * 2, height + bleed * 2)
   }
@@ -72,6 +78,7 @@ export function paintCardScene(
     }
     paintSceneNode(ctx, node, scene, assets, options)
   }
+  ctx.restore()
 }
 
 function paintSceneNode(

@@ -77,15 +77,18 @@ export async function renderFaceToPng(
   if (!ctx) return new Uint8Array(0)
 
   const mimeType = `image/${options.format ?? 'png'}`
-  // JPEG 没有透明通道：不铺底时透明区域会变成黑色。
-  if (options.format === 'jpeg') {
-    ctx.fillStyle = '#FFFFFF'
-    ctx.fillRect(0, 0, width, height)
-  }
+  ctx.save()
   ctx.scale(scale, scale)
   ctx.translate(bleed, bleed)
   paintCardScene(ctx, scene, assets, options)
   if (options.showSlots) strokeSlotFrames(ctx, scene, 2 / scale)
+  ctx.restore()
+  // JPEG 没有透明通道：不垫底时透明区域会变成黑色。绘制会先清空画布，所以画完再垫。
+  if (options.format === 'jpeg') {
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, width, height)
+  }
 
   try {
     if ('convertToBlob' in canvas && typeof (canvas as OffscreenCanvas).convertToBlob === 'function') {

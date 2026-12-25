@@ -332,7 +332,7 @@ function operation<Args>(
 
 const OPERATIONS: Readonly<Record<string, Operation>> = {
   set_document: operation<{ fields: Values }>(
-    'Set document fields: name, description, notes, version, width, height, bleed (mm) and dpi.',
+    'Set document fields: name, description, notes, version, width, height, bleed, borderRadius (corner radius; all in mm) and dpi.',
     { fields: FIELDS },
     ['fields'],
     ({ document }, { fields: { dpi, ...rest } }) => {

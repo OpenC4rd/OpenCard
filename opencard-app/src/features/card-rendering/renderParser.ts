@@ -86,7 +86,7 @@ export function parseRenderDocument(
 
   const width = fields.number('width')
   const height = fields.number('height')
-  const bleed = fields.number('bleed')
+  const trim = { bleed: fields.number('bleed'), borderRadius: fields.number('borderRadius') || undefined }
   const dpi = typeof source.dpi === 'number' && Number.isFinite(source.dpi) && source.dpi > 0 ? source.dpi : undefined
   const faces = toRecord(source.faces)
   const document: RenderReadyCardDocument = {
@@ -98,8 +98,8 @@ export function parseRenderDocument(
     notes: fields.optionalString('notes'),
     dpi,
     faces: {
-      front: { ...parseFace(faces.front, 'front', width, height, id, context.instanceId, issues, dpi), bleed },
-      back: { ...parseFace(faces.back, 'back', width, height, id, context.instanceId, issues, dpi), bleed },
+      front: { ...parseFace(faces.front, 'front', width, height, id, context.instanceId, issues, dpi), ...trim },
+      back: { ...parseFace(faces.back, 'back', width, height, id, context.instanceId, issues, dpi), ...trim },
     },
   }
 

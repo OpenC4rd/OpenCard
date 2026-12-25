@@ -9,6 +9,7 @@ import type { CardRenderResourceContext } from '../cardRenderResources'
 import type { CardVisualReadinessRegistrar } from './cardRenderReadiness'
 import { createCanvasAssetStore } from '../painter/canvasAssetStore'
 import { paintCardScene } from '../painter/paintCardScene'
+import { roundRectPath } from '../painter/paintStyle'
 import { strokeSlotFrames } from '../painter/slotFrames'
 import { computeSceneLayout, hitTestScene, type CardSceneGraph } from '../geometry'
 import type { CardFaceView } from './cardFaceView'
@@ -54,7 +55,8 @@ const canvasStyle = computed(() => {
   // 位置用 transform 给：CSS 布局量化到 1/64px，变换不量化，位图才能 1:1 落在设备像素上。
   return {
     display: 'block',
-    background: props.face.background,
+    // 圆角外要透出后面的底色
+    ...(props.face.borderRadius && !props.face.bleed ? {} : { background: props.face.background }),
     ...(view ? {
       position: 'absolute' as const,
       left: 0,
@@ -101,7 +103,7 @@ function paint(): void {
   if (!props.view) return
   // 出血线（实线）、裁切线和槽位框（虚线）：只在编辑视图里画，反色保证任何背景上都看得见。
   const line = 1 / pixelScale
-  const { bleed = 0, width: faceWidth, height: faceHeight } = props.face
+  const { bleed = 0, borderRadius = 0, width: faceWidth, height: faceHeight } = props.face
   if (bleed) {
     const outer = bleed - line / 2 // 线向内收半个线宽，不被画布边缘切掉
     ctx.globalCompositeOperation = 'difference'
@@ -110,7 +112,7 @@ function paint(): void {
     ctx.strokeRect(-outer, -outer, faceWidth + outer * 2, faceHeight + outer * 2)
     ctx.globalCompositeOperation = 'source-over'
   }
-  strokeSlotFrames(ctx, sceneGraph.value, line, () => { if (bleed) ctx.rect(0, 0, faceWidth, faceHeight) })
+  strokeSlotFrames(ctx, sceneGraph.value, line, () => { if (bleed) roundRectPath(ctx, 0, 0, faceWidth, faceHeight, borderRadius) })
 }
 
 function handleClick(event: MouseEvent): void {

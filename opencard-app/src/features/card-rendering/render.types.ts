@@ -157,6 +157,8 @@ export type RenderReadyCardFace = {
   height: number
   /** 成品尺寸之外四边外扩的出血；卡面坐标原点仍在成品左上角。 */
   bleed?: number
+  /** 成品四角的圆角半径，直角时没有这一项。带出血时画面仍铺满，圆角只体现在成品线上。 */
+  borderRadius?: number
   dpi?: number
   background: string
   /** 编辑画布上临时藏起的块：不画也点不中，但照常占位；导出的卡面没有这一项。 */
