@@ -1531,6 +1531,8 @@ export default {
     slotArrange: { stack: '叠放', row: '横排', free: '自由摆放' },
     slotView: { visible: '可见', count: '数量', hidden: '隐藏' },
     fontWeight: { light: '细体', normal: '常规', bold: '粗体' },
+    auto: '自动',
+    overflow: { visible: '显示', hidden: '裁切', shrink: '缩小' },
     richText: {
       editSelected: '编辑选中内容',
       editBinding: '编辑 Binding',
@@ -1784,6 +1786,7 @@ export default {
       verticalAlign: '垂直对齐',
       lineHeight: '行高',
       writingMode: '文本流向',
+      overflow: '溢出',
       source: '资源来源',
       imageSource: '图像',
       maskSource: '遮罩',

@@ -231,6 +231,7 @@ function parseBlock(
         verticalAlign: fields.option('verticalAlign'),
         lineHeight: fields.cssLength('lineHeight'),
         writingMode: fields.option('writingMode'),
+        overflow: fields.option('overflow'),
       }
     case 'image-block':
       return {

@@ -7,9 +7,9 @@ import type { CardDocument, CardFaceKey, CardInstanceRecord } from '../../entiti
 import type { OcobjectFile } from '../../entities/ocstate/ocobject'
 import { isOcstateName, type OcstateLayoutSlot, type OcstateObject } from '../../entities/ocstate/ocstate'
 import { sha256Hex } from '../../shared/model/hash'
-import { computeSceneLayout } from '../card-rendering/geometry'
-import type { RenderReadyCardDocument } from '../card-rendering/render.types'
-import { prepareCardRender, type CardRenderEnvironment } from '../card-rendering/renderPipeline'
+import { createCanvasAssetStore } from '../card-rendering/painter/canvasAssetStore'
+import { layoutCardScene } from '../card-rendering/painter/layoutCardScene'
+import { prepareCardRender, type CardRenderEnvironment, type PreparedCardRender } from '../card-rendering/renderPipeline'
 
 /** 毫米留三位小数，去掉浮点误差的尾巴。 */
 const millimeters = (value: number): number => Math.round(value * 1000) / 1000
@@ -36,14 +36,23 @@ export async function cardFingerprint(
 }
 
 /** `images` 是要写出的面和它的图片路径（相对 `object.json`）；槽位名不合法或同一面重复时返回那个名字。 */
-export function createObjectFile(
-  document: RenderReadyCardDocument,
+export async function createObjectFile(
+  { document, resources }: Pick<PreparedCardRender, 'document' | 'resources'>,
   images: readonly (readonly [CardFaceKey, string])[],
   { source, amount }: Pick<OcobjectFile, 'source' | 'amount'>,
-): { text: string } | { invalidSlot: string } {
+): Promise<{ text: string } | { invalidSlot: string }> {
+  const assets = createCanvasAssetStore()
   const object: Required<OcstateObject> = { slots: {}, faces: {} }
   for (const [faceKey, image] of images) {
-    const scene = computeSceneLayout(document.faces[faceKey])
+    const place = () => layoutCardScene(document.faces[faceKey], { resourceContext: resources, assets })
+    let scene = place()
+    const blocks = [...scene.nodeMap.values()].map(node => node.block)
+    // 槽位的位置可能取决于图片和文字有多大，要等图片和字体读到
+    if (blocks.some(({ type }) => type === 'slot-block')
+      && blocks.some(({ type, width, height }) => (type === 'image-block' || type === 'text-block') && !(width && height))) {
+      await assets.preloadSceneAssets(scene, resources)
+      scene = place()
+    }
     const seen = new Set<string>()
     const layout: Record<string, OcstateLayoutSlot> = {}
     for (const { block, visible, worldAabb } of scene.nodeMap.values()) {

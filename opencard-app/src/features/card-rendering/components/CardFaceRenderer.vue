@@ -7,11 +7,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { RenderReadyCardFace } from '../render.types'
 import type { CardRenderResourceContext } from '../cardRenderResources'
 import type { CardVisualReadinessRegistrar } from './cardRenderReadiness'
-import { createCanvasAssetStore } from '../painter/canvasAssetStore'
 import { paintCardScene } from '../painter/paintCardScene'
 import { roundRectPath } from '../painter/paintStyle'
 import { strokeSlotFrames } from '../painter/slotFrames'
-import { computeSceneLayout, hitTestScene, type CardSceneGraph } from '../geometry'
+import { hitTestScene, type CardSceneGraph } from '../geometry'
+import { useCardLayout } from './useCardLayout'
 import type { CardFaceView } from './cardFaceView'
 import { taskScheduler } from '../../../utils/taskScheduler'
 
@@ -72,15 +72,14 @@ const canvasStyle = computed(() => {
   }
 })
 
-const assets = createCanvasAssetStore()
+// 素材与字体是一个个到的：每到一个只登记一次重绘，同一帧里到多少个都只画一遍。
+const repaint = taskScheduler.frame<void>(paint)
+const { assets, layout } = useCardLayout(() => repaint.schedule())
 const renderFace = computed(() => props.visibleRootBlockIds.length
   ? { ...props.face, children: props.face.children.filter(child => props.visibleRootBlockIds.includes(child.block.id)) }
   : props.face)
 
-const sceneGraph = computed<CardSceneGraph>(() => computeSceneLayout(renderFace.value))
-
-// 素材与字体是一个个到的：每到一个只登记一次重绘，同一帧里到多少个都只画一遍。
-const repaint = taskScheduler.frame<void>(paint)
+const sceneGraph = computed<CardSceneGraph>(() => layout(renderFace.value, props.resourceContext))
 
 function paint(): void {
   repaint.cancel()
@@ -132,24 +131,8 @@ function handleClick(event: MouseEvent): void {
   }
 }
 
-const requestRepaint = () => repaint.schedule()
-
-onMounted(() => {
-  assets.onAssetLoaded(requestRepaint)
-  if (typeof document !== 'undefined' && 'fonts' in document) {
-    document.fonts?.addEventListener?.('loadingdone', requestRepaint)
-    void document.fonts?.ready?.then(requestRepaint)
-  }
-  paint()
-})
-
-onBeforeUnmount(() => {
-  repaint.cancel()
-  if (typeof document !== 'undefined' && 'fonts' in document) {
-    document.fonts?.removeEventListener?.('loadingdone', requestRepaint)
-  }
-  assets.clear()
-})
+onMounted(paint)
+onBeforeUnmount(() => repaint.cancel())
 
 watch(() => [props.face, props.resourceContext], () => {
   void assets.preloadSceneAssets(sceneGraph.value, props.resourceContext)

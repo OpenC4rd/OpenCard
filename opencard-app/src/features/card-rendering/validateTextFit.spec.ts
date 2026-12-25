@@ -41,6 +41,14 @@ describe('validateTextFit', () => {
     expect(check({ content: '' })).toEqual([])
   })
 
+  it('reports shrinking text only when even the smallest size does not fit', () => {
+    const content = 'a@br()b@br()c@br()d'
+    expect(check({ content, overflow: 'shrink' })).toEqual([])
+    expect(check({ content, overflow: 'shrink', height: '4mm' })).toHaveLength(1)
+    expect(check({ content, overflow: 'hidden' })).toHaveLength(1)
+    expect(check({ content: '字'.repeat(20), writingMode: 'vertical-rl', overflow: 'shrink' })).toEqual([])
+  })
+
   it('measures vertical text across its columns', () => {
     const column = '字'.repeat(2)
     expect(check({ content: column.repeat(4), writingMode: 'vertical-rl' })).toEqual([])

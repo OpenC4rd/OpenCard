@@ -94,6 +94,8 @@ export type TextLayoutInput = {
   document: CardMarkupDocument
   boxWidth: number
   boxHeight: number
+  /** 框高由内容决定：图片的百分比高度没有依据，当作没写。 */
+  autoHeight?: boolean
   baseFontFamily: string
   baseFontSize: number
   baseFontWeight: 'light' | 'normal' | 'bold'
@@ -107,6 +109,7 @@ export type TextLayoutInput = {
 export type TextLayoutResult = {
   lines: readonly PositionedTextLine[]
   runs: readonly PositionedTextRun[]
+  /** 内容实际占的大小，对齐留出的空白不算。 */
   contentWidth: number
   contentHeight: number
 }

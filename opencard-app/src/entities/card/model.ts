@@ -49,6 +49,8 @@ export type AnchorPosition =
 
 export type AlignmentPosition = 'start' | 'center' | 'end' | 'justify'
 export type VerticalAlignmentPosition = 'top' | 'center' | 'bottom'
+/** 文字放不下时：照样画出去、裁掉、或缩小到放得下。 */
+export type TextOverflow = 'visible' | 'hidden' | 'shrink'
 export type TextWritingMode = 'horizontal-tb' | 'vertical-rl' | 'vertical-lr'
 
 type TextContentBlock = BlockIdentity & {
@@ -381,7 +383,7 @@ type BlockInit = {
 type TextBlockInit = BlockInit & {
     content?: string; fontSize?: CssValue; fontFamily?: string; fontWeight?: TextFontWeight
     color?: string; textAlign?: AlignmentPosition; verticalAlign?: VerticalAlignmentPosition
-    lineHeight?: CssValue; writingMode?: TextWritingMode
+    lineHeight?: CssValue; writingMode?: TextWritingMode; overflow?: TextOverflow
 }
 type ImageBlockInit = BlockInit & { source?: string; maskSource?: string; fit?: 'cover' | 'contain' | 'fill'; maskFit?: 'cover' | 'contain' | 'fill'; outlineColor?: string; outlineWidth?: string; shadowColor?: string; shadowBlur?: string; shadowOffsetX?: string; shadowOffsetY?: string }
 type QrCodeBlockInit = BlockInit & { content?: string; errorCorrection?: 'L' | 'M' | 'Q' | 'H'; foreground?: string; backgroundColor?: string; quietZone?: string }
@@ -442,22 +444,22 @@ function getDefaultBlockName(type: CardBlock['type']): string {
  * 出厂就带值的字段：这里只声明"带哪些字段"，值一律取自 schema 默认值。
  * 未列出的字段保持缺省，在属性面板里显示为"尚未添加"，由用户按需添加。
  */
-const blockSeedFieldKeys: Record<CardBlock['type'], readonly string[]> = {
-    'text-block': ['width', 'height', 'fontSize', 'fontWeight', 'color', 'textAlign', 'verticalAlign', 'lineHeight'],
-    'image-block': ['width', 'height', 'source'],
-    'qrcode-block': ['width', 'height', 'content'],
-    'shape-block': ['width', 'height', 'shape', 'fill'],
-    'slot-block': ['width', 'height', 'slot', 'arrange', 'view'],
-    'simple-container-block': ['width', 'height'],
-    'flow-container-block': ['width', 'height'],
-    'custom-block': [],
+const blockSeedFieldKeys: Partial<Record<CardBlock['type'], readonly string[]>> = {
+    'text-block': ['fontSize', 'fontWeight', 'color', 'textAlign', 'verticalAlign', 'lineHeight'],
+    'image-block': ['source'],
+    'qrcode-block': ['content'],
+    'shape-block': ['shape', 'fill'],
+    'slot-block': ['slot', 'arrange', 'view'],
 }
 
+/** 新建的块先给一个看得见的大小；空的文本块按内容撑开就什么都看不到。 */
+const BLOCK_SEED_SIZE = { width: '32%', height: '18%' }
+
 function createBlockSeed(type: CardBlock['type']): Record<string, unknown> {
-    return Object.fromEntries(blockSeedFieldKeys[type].flatMap(fieldKey => {
+    return { ...BLOCK_SEED_SIZE, ...Object.fromEntries((blockSeedFieldKeys[type] ?? []).flatMap(fieldKey => {
         const value = getDefault(type, fieldKey)
         return value === undefined ? [] : [[fieldKey, value] as const]
-    }))
+    })) }
 }
 
 export function createTextBlock(init: TextBlockInit = {}): TextBlock {

@@ -18,10 +18,16 @@ export type CanvasAssetStore = {
 const MAX_RESOURCE_WAITS = 4
 const FONT_WEIGHTS = { light: 300, normal: 400, bold: 700 }
 
-/** 浏览器只在用到时才读字体文件，画之前不要来，第一次画出的就是替代字体。加载不了时照样用替代字体画。 */
-async function loadFont(font: string, text: string): Promise<void> {
-  if (typeof document === 'undefined') return
-  try { await document.fonts?.load?.(font, text) } catch { /* 字体环境自己会报告加载失败 */ }
+/**
+ * 浏览器只在用到时才读字体文件，画之前不要来，第一次画出的就是替代字体。加载不了时照样用替代字体画。
+ * 返回字体是不是这次才到；不等 `loadingdone`，页面看不见时 WebKit 不发这个事件。
+ */
+async function loadFont(font: string, text: string): Promise<boolean> {
+  if (typeof document === 'undefined') return false
+  try {
+    if (document.fonts?.check?.(font, text)) return false
+    return Boolean((await document.fonts?.load?.(font, text))?.length)
+  } catch { return false /* 字体环境自己会报告加载失败 */ }
 }
 
 /**
@@ -71,6 +77,12 @@ export function createCanvasAssetStore(): CanvasAssetStore {
   const listeners = new Set<() => void>()
   const awaited = new Set<string>()
 
+  function notify(): void {
+    for (const listener of listeners) {
+      try { listener() } catch { /* 一个监听者出错不该拦住其余的 */ }
+    }
+  }
+
   function loadImage(source: string): Promise<LoadedAsset | null> {
     const src = source?.trim()
     if (!src) return Promise.resolve(null)
@@ -79,10 +91,7 @@ export function createCanvasAssetStore(): CanvasAssetStore {
       awaited.add(src)
       void pending.then(image => {
         awaited.delete(src)
-        if (!image) return
-        for (const listener of listeners) {
-          try { listener() } catch { /* 一个监听者出错不该拦住其余的 */ }
-        }
+        if (image) notify()
       })
     }
     return pending
@@ -136,7 +145,7 @@ export function createCanvasAssetStore(): CanvasAssetStore {
           }
         })
         for (const family of families) for (const weight of weights) for (const slant of slants) {
-          loads.push(loadFont(`${slant}${weight} 16px ${family}`, textBlock.content))
+          loads.push(loadFont(`${slant}${weight} 16px ${family}`, textBlock.content).then(arrived => { if (arrived) notify() }))
         }
       }
     }

@@ -38,9 +38,10 @@ function createDefaultContext(): CanvasRenderingContext2D | null {
 
 /**
  * 度量只取决于字体和文字，所以跟着画布上下文活过每一帧：同一张画布重画时不再重新量。
- * 字体到位后数字会变，那一刻起旧结果全部作废。
+ * 字体到位后数字会变，那一刻起旧结果全部作废。字体还在读时量的是替代字体，只用这一次：
+ * 页面看不见时 WebKit 不发 `loadingdone`，等不到它来作废。
  */
-const measuredByContext = new WeakMap<object, { fonts: number, samples: Map<string, TextMetricsSample> }>()
+const measuredByContext = new WeakMap<object, { fonts: number, provisional: boolean, samples: Map<string, TextMetricsSample> }>()
 const MAX_MEASURED_SAMPLES = 8192
 let loadedFonts = 0
 if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => { loadedFonts += 1 })
@@ -53,10 +54,11 @@ export function createCanvasTextMeasurer(ctx?: CanvasRenderingContext2D): TextMe
   const context = ctx ?? createDefaultContext()
   if (!context) return createMockTextMeasurer()
   let measured = measuredByContext.get(context)
-  if (measured?.fonts !== loadedFonts || measured.samples.size > MAX_MEASURED_SAMPLES) {
-    measured = { fonts: loadedFonts, samples: new Map() }
+  if (measured?.fonts !== loadedFonts || measured.provisional || measured.samples.size > MAX_MEASURED_SAMPLES) {
+    measured = { fonts: loadedFonts, provisional: false, samples: new Map() }
     measuredByContext.set(context, measured)
   }
+  const current = measured
   const cache = measured.samples
   return {
     measureText(text, font: FontSpec) {
@@ -65,6 +67,7 @@ export function createCanvasTextMeasurer(ctx?: CanvasRenderingContext2D): TextMe
       if (hit) return hit
       context.font = `${font.italic ? 'italic ' : ''}${WEIGHTS[font.fontWeight]} ${font.fontSize}px ${font.fontFamily}`
       const metrics = context.measureText(text)
+      current.provisional ||= typeof document !== 'undefined' && document.fonts?.status === 'loading'
       const sample = {
         width: metrics.width,
         ascent: metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent ?? font.fontSize * 0.8,

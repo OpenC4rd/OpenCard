@@ -301,7 +301,7 @@ describe('renderParser', () => {
     const result = parseRenderDocument(document)
     const rendered = result.document.faces.front.children[0]!.block
 
-    expect(rendered).toMatchObject({ color: '#000000', width: '32%', content: '' })
+    expect(rendered).toMatchObject({ color: '#000000', width: '', content: '' })
     expect(result.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({
         type: 'card-designer.render-parse.invalid-color',

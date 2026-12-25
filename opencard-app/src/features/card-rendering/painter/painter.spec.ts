@@ -139,7 +139,7 @@ describe('image silhouette effects', () => {
         type: 'image-block', source: 'img.png', maskSource: '', fit: 'fill',
         outlineColor: '#ff0000', outlineWidth: '0mm', shadowColor: '', shadowBlur: '0mm', shadowOffsetX: '0mm', shadowOffsetY: '0mm', ...extra,
       })
-      paintCardScene(ctx, face(at(img)), createMockAssetStore({ 'img.png': { width: 10, height: 10 } }))
+      paintCardScene(ctx, computeSceneLayout(face(at(img))), createMockAssetStore({ 'img.png': { width: 10, height: 10 } }))
       const draws = ctx.calls.filter(call => call.method === 'drawImage').map(call => call.args.slice(-4))
       return { buffers, draws }
     } finally {
@@ -212,7 +212,7 @@ describe('run shadows', () => {
     try {
       const ctx = createMockCanvasContext()
       ;(ctx as unknown as CanvasRenderingContext2D).getTransform = vi.fn(() => ({ a: ratio, b: 0, c: 0, d: ratio }) as DOMMatrix)
-      paintCardScene(ctx, faceWithText(content), createMockAssetStore())
+      paintCardScene(ctx, computeSceneLayout(faceWithText(content)), createMockAssetStore())
       return { ctx, buffers, shadowPasses }
     } finally {
       vi.unstubAllGlobals()

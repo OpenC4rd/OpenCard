@@ -32,6 +32,8 @@ type PropertyConstraintMap = {
         autocomplete?: readonly string[]
         /** 纯数字时在输入框末尾显示的默认单位（只是提示，不改写值）。 */
         defaultUnit?: string
+        /** 没填时显示的提示，说明这时会怎样。 */
+        placeholderKey?: string
         multiline?: boolean
     }
     richText: {}
@@ -341,6 +343,7 @@ export const propertyEditorCategoryDefinitions: Record<PropertyEditorCategoryId,
 }
 
 const textWritingModeOptions = ['horizontal-tb', 'vertical-rl', 'vertical-lr'] as const
+const textOverflowOptions = ['visible', 'hidden', 'shrink'] as const
 const textFontWeightOptions = ['light', 'normal', 'bold'] as const
 const imageFitOptions = ['cover', 'contain', 'fill'] as const
 const imageSourceField: EditorPropertyDefinition = {
@@ -362,8 +365,8 @@ function createBaseBlockPropertyEditorSchema(): Record<string, EditorPropertyDef
         // 名称只能引用字典：它出现在树、表头和文件名里，不该依赖卡牌内容。
         name: { fieldType: 'string', categoryId: 'general', bindingScopes: ['dictionary'] },
         notes: { fieldType: 'string', multiline: true, categoryId: 'general' },
-        width: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
-        height: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
+        width: { fieldType: 'string', placeholderKey: 'propertyEditor.auto', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
+        height: { fieldType: 'string', placeholderKey: 'propertyEditor.auto', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'size' },
         transformAnchor: { fieldType: 'anchorPosition', categoryId: 'transform' },
         translateX: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'transform' },
         translateY: { fieldType: 'string', autocomplete: cssLengthAutocomplete, defaultUnit: 'mm', categoryId: 'transform' },
@@ -415,6 +418,16 @@ function createTextContentBlockPropertyEditorSchema(): Record<string, EditorProp
         textAlign: { fieldType: 'alignPosition', categoryId: 'textLayout' },
         verticalAlign: { fieldType: 'verticalAlignPosition', categoryId: 'textLayout' },
         writingMode: { fieldType: 'string', options: textWritingModeOptions, categoryId: 'textLayout' },
+        overflow: {
+            fieldType: 'string',
+            options: textOverflowOptions,
+            optionLabelKeys: {
+                visible: 'propertyEditor.overflow.visible',
+                hidden: 'propertyEditor.overflow.hidden',
+                shrink: 'propertyEditor.overflow.shrink',
+            },
+            categoryId: 'textLayout',
+        },
     }
 }
 

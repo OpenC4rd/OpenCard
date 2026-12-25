@@ -27,11 +27,12 @@ export type CardDiffHighlight = {
 <script setup lang="ts">
 import { computed, ref, type CSSProperties } from 'vue'
 import OcIcon from '../../../components/base/OcIcon.vue'
-import { computeSceneLayout } from '../geometry'
+import type { CardRenderResourceContext } from '../cardRenderResources'
+import { useCardLayout } from './useCardLayout'
 import type { RenderReadyCardFace } from '../render.types'
 
 type Side = 'before' | 'after'
-type Layer = { face: RenderReadyCardFace; diffHighlights?: readonly CardDiffHighlight[] }
+type Layer = { face: RenderReadyCardFace; resourceContext: CardRenderResourceContext; diffHighlights?: readonly CardDiffHighlight[] }
 
 const SIDES = ['before', 'after'] as const
 const ICONS = { added: 'mdiPlus', removed: 'mdiMinus', changed: 'mdiCircleMedium' } as const
@@ -47,9 +48,10 @@ const props = defineProps<{
   sideBySide: boolean
 }>()
 
+const { layout } = useCardLayout()
 const scenes = computed(() => ({
-  before: computeSceneLayout(props.before.face),
-  after: computeSceneLayout(props.after.face),
+  before: layout(props.before.face, props.before.resourceContext),
+  after: layout(props.after.face, props.after.resourceContext),
 }))
 
 function frames(side: Side) {

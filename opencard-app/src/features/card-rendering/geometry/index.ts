@@ -9,7 +9,7 @@ export {
   type Point2D,
   type Rect2D,
 } from './matrix2d'
-export { composeBlockLocalMatrix, computeSceneLayout, type CardSceneGraph, type SceneNodeLayout } from './sceneLayout'
+export { composeBlockLocalMatrix, computeSceneLayout, type CardSceneGraph, type MeasureContent, type SceneNodeLayout } from './sceneLayout'
 export {
   computeResizedBlockGeometry,
   hitTestScene,

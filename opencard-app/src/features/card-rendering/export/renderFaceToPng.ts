@@ -1,6 +1,6 @@
 import type { RenderReadyCardFace } from '../render.types'
-import { computeSceneLayout, type CardSceneGraph } from '../geometry'
 import { createCanvasAssetStore, type CanvasAssetStore } from '../painter/canvasAssetStore'
+import { layoutCardScene } from '../painter/layoutCardScene'
 import { paintCardScene, type PaintSceneOptions } from '../painter/paintCardScene'
 import { strokeSlotFrames } from '../painter/slotFrames'
 
@@ -17,19 +17,18 @@ export type RenderFaceToPngOptions = PaintSceneOptions & {
 }
 
 export async function renderFaceToPng(
-  sceneOrFace: CardSceneGraph | RenderReadyCardFace,
+  face: RenderReadyCardFace,
   options: RenderFaceToPngOptions = {},
 ): Promise<Uint8Array> {
   if (options.signal?.aborted) {
     throw new DOMException('Export cancelled', 'AbortError')
   }
 
-  const scene: CardSceneGraph = 'rootNodes' in sceneOrFace
-    ? sceneOrFace
-    : computeSceneLayout(sceneOrFace)
-
   const assets = options.assets ?? createCanvasAssetStore()
-  await assets.preloadSceneAssets(scene, options.resourceContext)
+  const layout = () => layoutCardScene(face, { resourceContext: options.resourceContext, assets })
+  await assets.preloadSceneAssets(layout(), options.resourceContext)
+  // 图片和字体到了才知道多大
+  const scene = layout()
 
   if (options.signal?.aborted) {
     throw new DOMException('Export cancelled', 'AbortError')
@@ -39,17 +38,14 @@ export async function renderFaceToPng(
   if (typeof options.dpi === 'number' && Number.isFinite(options.dpi) && options.dpi > 0) {
     const multiplier = typeof options.scale === 'number' && Number.isFinite(options.scale) && options.scale > 0 ? options.scale : 1
     scale = (options.dpi / 25.4) * multiplier
-  } else if ('dpi' in sceneOrFace && typeof sceneOrFace.dpi === 'number' && sceneOrFace.dpi > 0) {
+  } else if (typeof face.dpi === 'number' && face.dpi > 0) {
     const multiplier = typeof options.scale === 'number' && Number.isFinite(options.scale) && options.scale > 0 ? options.scale : 1
-    scale = (sceneOrFace.dpi / 25.4) * multiplier
-  } else if ('face' in sceneOrFace && typeof sceneOrFace.face.dpi === 'number' && sceneOrFace.face.dpi > 0) {
-    const multiplier = typeof options.scale === 'number' && Number.isFinite(options.scale) && options.scale > 0 ? options.scale : 1
-    scale = (sceneOrFace.face.dpi / 25.4) * multiplier
+    scale = (face.dpi / 25.4) * multiplier
   } else {
     const rawScale = options.scale ?? 1
     scale = typeof rawScale === 'number' && Number.isFinite(rawScale) ? rawScale : 1
   }
-  const bleed = scene.face.bleed ?? 0
+  const bleed = face.bleed ?? 0
   const width = Math.max(1, Math.round((scene.width + bleed * 2) * scale))
   const height = Math.max(1, Math.round((scene.height + bleed * 2) * scale))
 

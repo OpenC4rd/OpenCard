@@ -42,6 +42,8 @@ type LogicalLine = {
   items: { unit: Unit; offset: number }[]
   start: number
   length: number
+  /** 不算对齐留白、含缩进的长度：框至少要这么长。 */
+  extent: number
   ascent: number
   descent: number
   /** 横排 = 行高，竖排 = 列宽。 */
@@ -52,14 +54,14 @@ const SEGMENT = new RegExp(`\\s+|[${CJK_CHAR_CLASS}]|[^\\s${CJK_CHAR_CLASS}]+`, 
 /** 不能出现在行首的标点：溢出时挂在上一行行尾。 */
 const NO_LINE_START = new Set([...'，。、；：！？）】」』》〉”’·…—～'])
 
-function resolveSize(value: string | undefined, em: number, percentBase: number, rem: number): number | undefined {
+function resolveSize(value: string | undefined, em: number, percentBase: number | undefined, rem: number): number | undefined {
   const match = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(em|rem|%|pt|mm|cm|in)?\s*$/i.exec(value ?? '')
   if (!match) return undefined
   const n = Number(match[1])
   switch (match[2]?.toLowerCase()) {
     case 'em': return n * em
     case 'rem': return n * rem
-    case '%': return (n * percentBase) / 100
+    case '%': return percentBase === undefined ? undefined : (n * percentBase) / 100
     case 'pt': return (n * 25.4) / 72
     case 'cm': return n * 10
     case 'in': return n * 25.4
@@ -138,6 +140,9 @@ function glyphUnit(ctx: Ctx, text: string, style: ResolvedRunStyle, kind: 'text'
   }
 }
 
+/** 最后一个字后面的那格字间距：看不见，放不放得下和对齐都不算它。 */
+const trailingSpacing = (unit: Unit) => (unit.kind === 'text' ? unit.style.letterSpacing : 0)
+
 function textUnits(ctx: Ctx, value: string, style: ResolvedRunStyle): Unit[] {
   const units: Unit[] = []
   value.split('\n').forEach((line, index) => {
@@ -149,7 +154,7 @@ function textUnits(ctx: Ctx, value: string, style: ResolvedRunStyle): Unit[] {
       }
       const word = glyphUnit(ctx, segment, style, 'text')
       const chars = Array.from(segment)
-      if (word.advance > ctx.limit && chars.length > 1) {
+      if (word.advance - trailingSpacing(word) > ctx.limit && chars.length > 1) {
         units.push(...chars.map((char) => glyphUnit(ctx, char, style, 'text')))
       } else units.push(word)
     }
@@ -176,7 +181,7 @@ function imageUnit(ctx: Ctx, image: CardMarkupImageNode, style: ResolvedRunStyle
   const { input } = ctx
   const fs = style.fontSize
   const w = resolveSize(image.width, fs, input.boxWidth, input.baseFontSize)
-  const h = resolveSize(image.height, fs, input.boxHeight, input.baseFontSize)
+  const h = resolveSize(image.height, fs, input.autoHeight ? undefined : input.boxHeight, input.baseFontSize)
   const objW = Math.max(0, w ?? h ?? fs)
   const objH = Math.max(0, h ?? w ?? fs)
   let ascent = objH
@@ -220,7 +225,7 @@ function breakLines(units: Unit[], limit: number): { units: Unit[]; hard: boolea
       current.push(unit)
       width += unit.advance
     } else {
-      if (current.length > 0 && width + unit.advance > limit + 1e-6 && !NO_LINE_START.has(unit.text)) push(false)
+      if (current.length > 0 && width + unit.advance - trailingSpacing(unit) > limit + 1e-6 && !NO_LINE_START.has(unit.text)) push(false)
       current.push(unit)
       width += unit.advance
     }
@@ -244,7 +249,7 @@ function layoutParagraph(
   return breakLines(units, available).map(({ units: row, hard }, index) => {
     // 行尾那一格字间距不参与对齐，否则居中和右对齐会偏。
     const last = row[row.length - 1]
-    const trailing = last?.kind === 'text' ? last.style.letterSpacing : 0
+    const trailing = last ? trailingSpacing(last) : 0
     const natural = row.reduce((sum, unit) => sum + unit.advance, 0) - trailing
     const extra = Math.max(0, available - natural)
     const after = row.map(() => 0)
@@ -286,6 +291,7 @@ function layoutParagraph(
       items,
       start,
       length: cursor - start - trailing,
+      extent: indent + natural,
       ascent,
       descent,
       cross: lineCross,
@@ -316,7 +322,7 @@ function mergeGlyphRuns(runs: PositionedTextRun[]): PositionedTextRun[] {
 function placeHorizontal(ctx: Ctx, lines: LogicalLine[]): TextLayoutResult {
   const { boxHeight, verticalAlign } = ctx.input
   const contentHeight = lines.reduce((sum, line) => sum + line.cross, 0)
-  const contentWidth = lines.reduce((max, line) => Math.max(max, line.start + line.length), 0)
+  const contentWidth = lines.reduce((max, line) => Math.max(max, line.extent), 0)
   const free = Math.max(0, boxHeight - contentHeight)
   let top = verticalAlign === 'center' ? free / 2 : verticalAlign === 'bottom' ? free : 0
 
@@ -345,7 +351,7 @@ function placeHorizontal(ctx: Ctx, lines: LogicalLine[]): TextLayoutResult {
 function placeVertical(ctx: Ctx, lines: LogicalLine[]): TextLayoutResult {
   const { boxWidth, verticalAlign, writingMode } = ctx.input
   const contentWidth = lines.reduce((sum, line) => sum + line.cross, 0)
-  const contentHeight = lines.reduce((max, line) => Math.max(max, line.start + line.length), 0)
+  const contentHeight = lines.reduce((max, line) => Math.max(max, line.extent), 0)
   const free = Math.max(0, boxWidth - contentWidth)
   const shift = verticalAlign === 'center' ? free / 2 : verticalAlign === 'bottom' ? free : 0
   let consumed = 0

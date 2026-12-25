@@ -1534,6 +1534,8 @@ export default {
     slotArrange: { stack: 'Stacked', row: 'In a row', free: 'Freely placed' },
     slotView: { visible: 'Visible', count: 'Count', hidden: 'Hidden' },
     fontWeight: { light: 'Light', normal: 'Normal', bold: 'Bold' },
+    auto: 'Auto',
+    overflow: { visible: 'Show', hidden: 'Clip', shrink: 'Shrink' },
     richText: {
       editSelected: 'Edit selected content',
       editBinding: 'Edit Binding',
@@ -1787,6 +1789,7 @@ export default {
       verticalAlign: 'Vertical Align',
       lineHeight: 'Line Height',
       writingMode: 'Text Flow',
+      overflow: 'Overflow',
       source: 'Source',
       imageSource: 'Image',
       maskSource: 'Mask',

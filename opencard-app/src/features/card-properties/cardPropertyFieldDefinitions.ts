@@ -58,6 +58,9 @@ export function resolveCardPropertyFields(
       title,
       category: customKeys.has(fieldKey) ? 'customFields' : definition.categoryId,
       order,
+      ...(definition.fieldType === 'string' && definition.placeholderKey
+        ? { placeholder: options.translate(definition.placeholderKey) }
+        : {}),
       ...(definition.fieldType === 'string' && definition.autocomplete?.length
         ? {
             completion: {

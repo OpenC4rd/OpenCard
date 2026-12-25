@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderFaceToPng } from './renderFaceToPng'
-import { computeSceneLayout } from '../geometry'
 import type { RenderReadyCardFace } from '../render.types'
 import type { CanvasAssetStore } from '../painter/canvasAssetStore'
 import { createCardRenderResourceContext } from '../cardRenderResources'
@@ -107,18 +106,6 @@ describe('renderFaceToPng', () => {
   it('computes layout and exports from a raw card face', async () => {
     const face = createSampleFace()
     const bytes = await renderFaceToPng(face)
-
-    expect(lastCanvasInstance).not.toBeNull()
-    expect(lastCanvasInstance!.width).toBe(400)
-    expect(lastCanvasInstance!.height).toBe(600)
-    expect(Array.from(bytes.slice(0, 8))).toEqual(PNG_MAGIC_BYTES)
-  })
-
-  it('exports directly from a pre-computed scene graph without recomputing', async () => {
-    const face = createSampleFace()
-    const scene = computeSceneLayout(face)
-
-    const bytes = await renderFaceToPng(scene)
 
     expect(lastCanvasInstance).not.toBeNull()
     expect(lastCanvasInstance!.width).toBe(400)

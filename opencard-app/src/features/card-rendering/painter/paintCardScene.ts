@@ -1,6 +1,5 @@
 import QRCode from 'qrcode'
 import type {
-  RenderReadyCardFace,
   RenderReadyImageBlock,
   RenderReadyQrCodeBlock,
   RenderReadyShapeBlock,
@@ -8,7 +7,6 @@ import type {
 } from '../render.types'
 import { resolveCardResource, type CardRenderResourceContext } from '../cardRenderResources'
 import {
-  computeSceneLayout,
   evaluateRenderLength,
   type CardSceneGraph,
   type SceneNodeLayout,
@@ -43,14 +41,10 @@ export type PaintSceneOptions = {
 
 export function paintCardScene(
   ctx: CanvasRenderingContext2D,
-  sceneOrFace: CardSceneGraph | RenderReadyCardFace,
+  scene: CardSceneGraph,
   assets: CanvasAssetStore,
   options: PaintSceneOptions = {},
 ): void {
-  const scene: CardSceneGraph = 'rootNodes' in sceneOrFace
-    ? sceneOrFace
-    : computeSceneLayout(sceneOrFace)
-
   const { width, height, face } = scene
 
   // 1. 如果不是单块切片绘制，清空画布并绘制卡面背景
@@ -126,7 +120,13 @@ function paintSceneNode(
       paintImageBlock(ctx, block as RenderReadyImageBlock, w, h, borderRadius, assets, options.resourceContext)
       break
     case 'text-block':
-      paintTextBlock(ctx, block as RenderReadyTextBlock, w, h, assets, options)
+      ctx.save()
+      if (block.overflow === 'hidden') {
+        roundRectPath(ctx, 0, 0, w, h, borderRadius)
+        ctx.clip()
+      }
+      paintTextBlock(ctx, block, w, h, assets, options)
+      ctx.restore()
       break
   }
 

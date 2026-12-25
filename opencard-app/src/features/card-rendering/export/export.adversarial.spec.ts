@@ -534,7 +534,7 @@ describe('Milestone 2 Headless Export Adversarial Suite', () => {
         background: '',
         content: 'Card Title\nSubtitle with text formatting',
         color: '#1e293b',
-        fontSize: '16',
+        overflow: 'visible', fontSize: '16',
         fontFamily: 'Inter',
         fontWeight: 'bold',
         textAlign: 'start',

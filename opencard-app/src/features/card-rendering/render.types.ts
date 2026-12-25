@@ -2,6 +2,7 @@ import type {
   AlignmentPosition,
   AnchorPosition,
   FlowDirection,
+  TextOverflow,
   TextWritingMode,
   VerticalAlignmentPosition,
   CardFaceKey,
@@ -43,6 +44,7 @@ type RenderReadyTextContentBlock = RenderReadyBaseBlock & {
   verticalAlign: VerticalAlignmentPosition
   lineHeight: string
   writingMode: TextWritingMode
+  overflow: TextOverflow
 }
 
 export type RenderReadyTextBlock = RenderReadyTextContentBlock & {

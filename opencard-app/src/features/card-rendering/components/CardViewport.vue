@@ -301,6 +301,7 @@ import OcOverlayToolbar from '../../../components/standard/OcOverlayToolbar.vue'
 import { useContextMenu } from '../../../shared/ui/useContextMenu'
 import CardFaceRenderer from './CardFaceRenderer.vue'
 import CardDiffOverlay from './CardDiffOverlay.vue'
+import { useCardLayout } from './useCardLayout'
 import {
   resolveFullFaceRasterScale,
   resolveVisibleCardFaceView,
@@ -313,7 +314,6 @@ import type { RenderReadyCardFace } from '../render.types'
 import type { CardRenderResourceContext } from '../cardRenderResources'
 import {
   anchorFractions,
-  computeSceneLayout,
   projectWorldDeltaToParentLocation,
   transformPoint,
   type CardSceneGraph,
@@ -560,7 +560,8 @@ const statusFlash = ref<(CardViewportStatusFlash & { sequence: number }) | null>
 let statusFlashSequence = 0
 
 let resizeObserver: ResizeObserver | null = null
-const sceneGraph = computed<CardSceneGraph>(() => computeSceneLayout(props.face))
+const { layout } = useCardLayout()
+const sceneGraph = computed<CardSceneGraph>(() => layout(props.face, props.resourceContext))
 const panInput = taskScheduler.frame(applyPan)
 const transformInput = taskScheduler.frame(applyTransformMove)
 const rotateInput = taskScheduler.frame(applyRotateMove)

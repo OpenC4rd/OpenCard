@@ -109,7 +109,7 @@ async function planObjects(
       folders = [joinPath(profile.output.directory, `${name}${OBJECT_FOLDER_SUFFIX}`)]
     }
     const images = facesOf(rule).map(faceKey => [faceKey, `${faceKey}.${rule.format === 'jpeg' ? 'jpg' : 'png'}`] as const)
-    const file = createObjectFile(render.document, images, {
+    const file = await createObjectFile(render, images, {
       source: {
         document: sourcePath, ...(instance && { card: instance.id }), profile: profile.id,
         fingerprint: await cardFingerprint(document, instance, environment),

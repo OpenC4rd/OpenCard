@@ -4,8 +4,9 @@ const BASE_BLOCK_DEFAULTS = {
     name: '',
     notes: '',
     visible: 'true',
-    width: '32%',
-    height: '18%',
+    // 空就是按内容撑开
+    width: '',
+    height: '',
     translateX: '0mm',
     translateY: '0mm',
     scaleX: '1',
@@ -34,6 +35,7 @@ function createTextContentBlockDefaultValues(): Record<string, unknown> {
         verticalAlign: 'top',
         lineHeight: '150%',
         writingMode: 'horizontal-tb',
+        overflow: 'visible',
     }
 }
 
