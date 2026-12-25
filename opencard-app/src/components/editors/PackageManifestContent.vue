@@ -18,9 +18,17 @@
           <OcText tone="muted">{{ row.label }}</OcText>
         </template>
         <template #append>
-          <OcText mono size="sm" truncate>{{ row.value }}</OcText>
+          <OcText class="package-manifest-content__value" mono size="sm" truncate>{{ row.value }}</OcText>
         </template>
       </OcRow>
+      <OcRow v-if="!manifest.license">
+        <template #title><OcText tone="muted">{{ t('packageManifest.license') }}</OcText></template>
+        <template #append><OcText tone="muted" size="sm">{{ t('packageManifest.licenseNotStated') }}</OcText></template>
+      </OcRow>
+      <div v-if="manifest.description" class="package-manifest-content__about">
+        <OcText tone="muted">{{ t('packageManifest.about') }}</OcText>
+        <OcText as="p" size="sm">{{ manifest.description }}</OcText>
+      </div>
     </OcCard>
 
     <OcCard :variant="cardVariant" :title="t('packageManifest.fonts')" icon="mdiFormatText">
@@ -115,6 +123,8 @@ const identityRows = computed(() => [
   { key: 'coordinate', label: t('packageManifest.coordinate'), value: archive.value?.coordinate ?? '' },
   { key: 'name', label: t('packageManifest.name'), value: manifest.value?.title ?? '' },
   { key: 'fingerprint', label: t('packageManifest.fingerprint'), value: archive.value?.fingerprint ?? '' },
+  ...(manifest.value?.license
+    ? [{ key: 'license', label: t('packageManifest.license'), value: manifest.value.license }] : []),
 ])
 
 /**
@@ -135,10 +145,29 @@ async function copyRowValue(row: { label: string; value: string }): Promise<void
   display: flex;
   flex-direction: column;
   gap: var(--oc-space-md);
+  container-type: inline-size;
+}
+
+/* 行尾不收缩，长的值要自己封顶，才不会把标签挤没、自己也伸出面板。 */
+.package-manifest-content__value {
+  max-width: 60cqw;
 }
 
 .package-manifest-content.is-compact {
   gap: var(--oc-space-xs);
+}
+
+/* 描述要完整换行显示，单行的 OcRow 放不下；左右内缩与行对齐。 */
+.package-manifest-content__about {
+  display: grid;
+  gap: var(--oc-space-2xs);
+  padding: var(--oc-space-xs) var(--oc-space-sm);
+}
+
+.package-manifest-content__about p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* 几何与边框归这个框所有；OcCover 只负责把封面铺满框内。 */

@@ -27,12 +27,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { EditorEmits, EditorProps } from '../../features/editor-runtime/editorProtocol'
 import type { OcActionDefinition } from '../../shared/ui/action/action.types'
 import type { EditorPresentation } from '../../shared/ui/editorPresentation.types'
 import type { OcNode, OcNodeAction, OcNodeActionEvent, OcNodeActivateEvent, OcNodeCollection } from '../../shared/ui/node/node.types'
+import { useMarketStore } from '../../features/market/store/marketStore'
 import { formatPackageCoordinate } from '../../features/workspace/model/packageCoordinate'
 import { getPathBasename } from '../../shared/model/filePath'
 import { useProjectStore } from '../../features/workspace/store/projectStore'
@@ -47,6 +48,8 @@ defineProps<EditorProps>()
 const emit = defineEmits<EditorEmits>()
 const { t } = useI18n()
 const projectStore = useProjectStore()
+const market = useMarketStore()
+onMounted(() => { void market.load() })
 const selectedPath = ref<string | null>(null)
 
 const REVEAL_ACTION_KEY = 'package-manager.reveal'
@@ -97,6 +100,7 @@ const treeData = computed<OcNodeCollection>(() => {
     const title = getPathBasename(file.archivePath)
     const pkg = catalog.get(file.fingerprint)
     const coordinate = pkg ? formatPackageCoordinate(pkg.coordinate) : ''
+    const update = market.findUpdate(coordinate)
     items.set(file.archivePath, {
       label: title,
       visual: { type: 'icon', icon: 'mdiPackageVariantClosed', iconTone: 'file-opencard' },
@@ -104,7 +108,14 @@ const treeData = computed<OcNodeCollection>(() => {
       cover: pkg?.cover
         ? { type: 'image' as const, src: pkg.cover.src, label: `${coordinate || title} ${t('packageManifest.coverAlt')}` }
         : { type: 'icon' as const, icon: 'mdiPackageVariantClosed' },
-      tail: [...(coordinate ? [coordinate] : []), REVEAL_ACTION, removeAction(title)],
+      tail: [
+        ...(coordinate ? [coordinate] : []),
+        ...(update ? [{
+          type: 'badge' as const, icon: 'mdiArrowUpBoldCircleOutline' as const, tone: 'accent' as const,
+          label: t('market.updateAvailable', { version: update.version }),
+        }] : []),
+        REVEAL_ACTION, removeAction(title),
+      ],
     })
   }
   for (const broken of projectStore.unreadableProjectResourcePackages.value) {

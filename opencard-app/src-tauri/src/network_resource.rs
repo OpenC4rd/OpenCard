@@ -1,5 +1,7 @@
+use crate::package_archive::MAX_ARCHIVE_BYTES;
 use futures_util::StreamExt;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::ipc::Channel;
@@ -51,7 +53,8 @@ fn redirect_target_allowed(source_host: &str, target: &reqwest::Url) -> bool {
     target.scheme() == "https" && target.host_str() == Some(source_host)
 }
 
-fn create_client(source_url: &reqwest::Url) -> Result<reqwest::Client, String> {
+/// `cross_host` 只给集市的包用：GitHub Release 一定会跳到另一个域名，内容由索引里的 sha256 把关。
+fn create_client(source_url: &reqwest::Url, cross_host: bool) -> Result<reqwest::Client, String> {
     let source_host = source_url
         .host_str()
         .ok_or_else(|| "Network resource URL has no host".to_string())?
@@ -61,7 +64,12 @@ fn create_client(source_url: &reqwest::Url) -> Result<reqwest::Client, String> {
             return attempt.error("too many network resource redirects");
         }
         let next = attempt.url();
-        if !redirect_target_allowed(&source_host, next) {
+        let allowed = if cross_host {
+            next.scheme() == "https"
+        } else {
+            redirect_target_allowed(&source_host, next)
+        };
+        if !allowed {
             return attempt
                 .error("network resource redirects must remain HTTPS on the original host");
         }
@@ -86,6 +94,34 @@ pub async fn download_network_resource(
     cache_root: String,
     on_progress: Channel<NetworkResourceProgress>,
 ) -> Result<NetworkResourceDownload, String> {
+    download(url, destination_path, cache_root, on_progress, None).await
+}
+
+/// 下载集市里的一个包，并核对索引给出的 sha256；对不上就删掉临时文件并报错。
+#[tauri::command]
+pub async fn download_market_package(
+    url: String,
+    sha256: String,
+    destination_path: String,
+    cache_root: String,
+    on_progress: Channel<NetworkResourceProgress>,
+) -> Result<NetworkResourceDownload, String> {
+    download(url, destination_path, cache_root, on_progress, Some(sha256)).await
+}
+
+async fn download(
+    url: String,
+    destination_path: String,
+    cache_root: String,
+    on_progress: Channel<NetworkResourceProgress>,
+    expected_sha256: Option<String>,
+) -> Result<NetworkResourceDownload, String> {
+    let max_bytes = if expected_sha256.is_some() {
+        MAX_ARCHIVE_BYTES
+    } else {
+        MAX_RESOURCE_BYTES
+    };
+    let mut digest = Sha256::new();
     let parsed_url = reqwest::Url::parse(&url)
         .map_err(|error| format!("Network resource URL is invalid: {error}"))?;
     if parsed_url.scheme() != "https" {
@@ -96,7 +132,7 @@ pub async fn download_network_resource(
     validate_destination(&cache_root, &destination)?;
     remove_temporary_file(&destination).await;
 
-    let response = create_client(&parsed_url)?
+    let response = create_client(&parsed_url, expected_sha256.is_some())?
         .get(parsed_url)
         .send()
         .await
@@ -108,10 +144,10 @@ pub async fn download_network_resource(
         ));
     }
     let total_bytes = response.content_length();
-    if total_bytes.is_some_and(|size| size > MAX_RESOURCE_BYTES) {
+    if total_bytes.is_some_and(|size| size > max_bytes) {
         return Err(format!(
             "Network resource exceeds the {} MiB limit",
-            MAX_RESOURCE_BYTES / 1024 / 1024
+            max_bytes / 1024 / 1024
         ));
     }
     let content_type = response
@@ -144,14 +180,15 @@ pub async fn download_network_resource(
             }
         };
         received_bytes = received_bytes.saturating_add(chunk.len() as u64);
-        if received_bytes > MAX_RESOURCE_BYTES {
+        if received_bytes > max_bytes {
             drop(file);
             remove_temporary_file(&destination).await;
             return Err(format!(
                 "Network resource exceeds the {} MiB limit",
-                MAX_RESOURCE_BYTES / 1024 / 1024
+                max_bytes / 1024 / 1024
             ));
         }
+        digest.update(&chunk);
         if let Err(error) = file.write_all(&chunk).await {
             drop(file);
             remove_temporary_file(&destination).await;
@@ -178,6 +215,13 @@ pub async fn download_network_resource(
             "Could not flush the network resource temporary file: {error}"
         ));
     }
+    drop(file);
+    if expected_sha256
+        .is_some_and(|expected| !expected.eq_ignore_ascii_case(&format!("{:x}", digest.finalize())))
+    {
+        remove_temporary_file(&destination).await;
+        return Err("The downloaded package does not match its checksum".to_string());
+    }
     Ok(NetworkResourceDownload {
         content_type,
         received_bytes,
@@ -191,7 +235,7 @@ mod tests {
     #[test]
     fn redirect_policy_rejects_cross_host_and_non_https_targets() {
         let source = reqwest::Url::parse("https://assets.example.com/image.png").unwrap();
-        assert!(create_client(&source).is_ok());
+        assert!(create_client(&source, false).is_ok());
         assert!(redirect_target_allowed(
             "assets.example.com",
             &reqwest::Url::parse("https://assets.example.com/next.png").unwrap()

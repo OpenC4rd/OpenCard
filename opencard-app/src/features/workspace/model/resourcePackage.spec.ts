@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_PACKAGE_DESCRIPTION_LENGTH,
+  MAX_PACKAGE_LICENSE_LENGTH,
   normalizeResourcePackageManifest,
   resourcePackageCoordinate,
 } from './resourcePackage'
@@ -76,6 +78,30 @@ describe('package manifest cover', () => {
   it('never reports a cover problem as a manifest issue', () => {
     expect(normalizeResourcePackageManifest({ ...manifest([]), cover: 'nested/../cover.png' }).issues)
       .toEqual([])
+  })
+})
+
+describe('package manifest description and license', () => {
+  const read = (fields: Record<string, unknown>) => normalizeResourcePackageManifest({ ...manifest([]), ...fields }).manifest
+
+  it('trims both and keeps only the line breaks of the description', () => {
+    const result = read({ description: ' One\r\nTwo\u0000\tThree ', license: ' CC BY\n4.0 ' })
+    expect(result.description).toBe('One\nTwo Three')
+    expect(result.license).toBe('CC BY 4.0')
+  })
+
+  it('drops empty and non-string values', () => {
+    for (const value of [undefined, 7, '', ' \n ']) {
+      const result = read({ description: value, license: value })
+      expect(result).not.toHaveProperty('description')
+      expect(result).not.toHaveProperty('license')
+    }
+  })
+
+  it('caps the length without splitting a character', () => {
+    const result = read({ description: '😀'.repeat(600), license: 'x'.repeat(100) })
+    expect(result.description).toBe('😀'.repeat(MAX_PACKAGE_DESCRIPTION_LENGTH))
+    expect(result.license).toHaveLength(MAX_PACKAGE_LICENSE_LENGTH)
   })
 })
 

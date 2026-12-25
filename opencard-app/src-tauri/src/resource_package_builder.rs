@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::resource_package::{
+use crate::package_archive::{
     hash_entry_preamble, normalize_archive_path, CONTENT_HASH_TAG, MAX_PATH_BYTES,
 };
 
@@ -66,6 +66,11 @@ pub struct ResourcePackageBuildRequest {
     /// 给人看的名字。留空就回落成包名。
     #[serde(default)]
     pub title: String,
+    /// 简介与许可证都是可选的自述，没写就不进清单。
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub license: String,
     #[serde(default)]
     pub cover: Option<String>,
     #[serde(default)]
@@ -146,6 +151,14 @@ fn build_manifest(request: &ResourcePackageBuildRequest) -> serde_json::Value {
     });
     if let Some(cover) = &request.cover {
         manifest["cover"] = serde_json::json!(cover);
+    }
+    for (key, value) in [
+        ("description", &request.description),
+        ("license", &request.license),
+    ] {
+        if !value.trim().is_empty() {
+            manifest[key] = serde_json::json!(value.trim());
+        }
     }
     // 清单参与指纹：键按名字排好，内容一样写出来的字节就一样，不随代码里写的先后变
     manifest.sort_all_objects();

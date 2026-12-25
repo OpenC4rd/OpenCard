@@ -50,6 +50,16 @@
               <OcFieldInput variant="underline" full-width mono :value="version" :disabled="busy"
                 @input="version = ($event.target as HTMLInputElement).value" />
             </label>
+            <label>
+              <OcText as="span" size="sm">{{ t('resourcePackage.description') }}</OcText>
+              <OcFieldInput as="textarea" variant="underline" full-width resize="vertical" rows="3"
+                :maxlength="MAX_PACKAGE_DESCRIPTION_LENGTH" :value="description" :disabled="busy"
+                @input="description = ($event.target as HTMLTextAreaElement).value" />
+            </label>
+            <label>
+              <OcText as="span" size="sm">{{ t('resourcePackage.license') }}</OcText>
+              <ResourcePackageLicenseField v-model="license" />
+            </label>
             <label class="resource-package-builder__cover">
               <OcText as="span" size="sm">{{ t('resourcePackage.cover') }}</OcText>
               <OcFieldInput variant="underline" full-width mono readonly
@@ -89,20 +99,14 @@ import OcPanel from '../../../components/base/OcPanel.vue'
 import OcText from '../../../components/base/OcText.vue'
 import OcDialog from '../../../components/standard/OcDialog.vue'
 import OcTree from '../../../components/standard/OcTree.vue'
-import { resolveEntryIcon } from '../model/fileTypes'
+import ResourcePackageLicenseField from './ResourcePackageLicenseField.vue'
+import { MAX_PACKAGE_DESCRIPTION_LENGTH, normalizePackageDescription } from '../model/resourcePackage'
 import { formatPackageCoordinate, parsePackageCoordinate } from '../model/packageCoordinate'
 import { toKeySlug } from '../../../shared/model/keySlug'
-import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
 import type { ProjectPackageBuilderState } from '../../app-state/model/appState'
 import { findProjectWorkspaceState, updateProjectWorkspaceState, type ProjectWorkspaceStateRead } from '../../app-state/model/workspaceState'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
-import type {
-  OcNode,
-  OcNodeAction,
-  OcNodeActionEvent,
-  OcNodeCollection,
-  OcNodeExpansionEvent,
-} from '../../../shared/ui/node/node.types'
+import { useResourcePackageSelection } from '../composables/useResourcePackageSelection'
 import { buildResourcePackageFromProject } from '../services/buildResourcePackage'
 import { fileSystemService } from '../services/fileSystemService'
 import { readProjectCover } from '../services/projectCoverService'
@@ -120,15 +124,17 @@ const props = defineProps<{ open: boolean, projectRootPath: string, projectName:
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const projectStore = useProjectStore()
-const appSettingsStore = useAppSettingsStore()
 const appStateStore = useAppStateStore()
 const name = ref('')
 const displayName = ref('')
 const author = ref('')
 const version = ref('1.0.0')
-const selectedFamilyKeys = ref<Set<string>>(new Set())
-const selectedCompositionKeys = ref<Set<string>>(new Set())
-const selectedIconSeriesKeys = ref<Set<string>>(new Set())
+const description = ref('')
+const license = ref('')
+const {
+  selectedFamilyKeys, selectedCompositionKeys, selectedIconSeriesKeys, selectedOtherPaths, selectedCount,
+  treeData, expandedKeys, restore, handleTreeExpansionChange, handleTreeAction,
+} = useResourcePackageSelection(props)
 const busy = ref(false)
 const errorText = ref('')
 const projectCover = ref<ProjectCover | null>(null)
@@ -148,67 +154,18 @@ type PackageBuildRequest = {
   name: string
   title: string
   version: string
+  description: string
+  license: string
   familyKeys: readonly string[]
   compositionKeys: readonly string[]
   iconSeriesKeys: readonly string[]
   otherPaths: readonly string[]
 }
 
-type PackageCandidate = {
-  id: string
-  label: string
-  detail?: string
-}
-
-function projectRelativePath(path: string): string | null {
-  const normalized = path.replace(/\\/g, '/').replace(/\/+$/g, '')
-  const root = props.projectRootPath.replace(/\\/g, '/').replace(/\/+$/g, '')
-  if (!root) return null
-  const absolute = normalized.startsWith('/') || /^[a-z]:\//i.test(normalized)
-  const relative = absolute
-    ? normalized.toLocaleLowerCase().startsWith(`${root.toLocaleLowerCase()}/`)
-      ? normalized.slice(root.length + 1)
-      : ''
-    : normalized
-  const segments = relative.split('/')
-  return relative && !/^[a-z]:/i.test(relative)
-    && segments.every(segment => segment && segment !== '.' && segment !== '..')
-    ? relative
-    : null
-}
-
-/** A remembered build with no selection at all still counts as remembered, so it must not fall back to "all". */
-function restoreSelection(available: readonly string[], cached: readonly string[] | undefined): Set<string> {
-  if (!cached) return new Set(available)
-  const next = new Set(available)
-  for (const key of next) {
-    if (!cached.includes(key)) next.delete(key)
-  }
-  return next
-}
-
-const otherCandidates = computed<readonly PackageCandidate[]>(() => [
-  ...props.entries.map(projectRelativePath)
-    .filter((relative): relative is string => Boolean(relative))
-    .filter(relative => {
-      const lower = relative.toLocaleLowerCase()
-      const hasHiddenPart = relative.split('/').some(part => part.startsWith('.') && part.length > 1)
-      return !lower.startsWith('.git/') && lower !== '.git'
-        && !lower.startsWith('.opencard/')
-        && (!(appSettingsStore.settings.value.workspace?.hideDotFiles ?? true) || !hasHiddenPart)
-    })
-    .map(relative => ({ id: `file:${relative}`, label: relative.split('/').pop() ?? relative, detail: relative })),
-])
-const selectedOtherPaths = ref<Set<string>>(new Set())
-const expandedKeys = computed(() => [...expandedKeySet.value])
-const expandedKeySet = ref<Set<string>>(new Set())
 const packageCoordinate = computed(() => {
   const parsed = parsePackageCoordinate(`${author.value.trim()}/${name.value.trim()}@${version.value.trim()}`)
   return parsed ? formatPackageCoordinate(parsed) : ''
 })
-const selectedCount = computed(() => selectedFamilyKeys.value.size
-  + selectedCompositionKeys.value.size + selectedIconSeriesKeys.value.size
-  + selectedOtherPaths.value.size)
 const canBuild = computed(() => Boolean(packageCoordinate.value && selectedCount.value > 0))
 
 /** 包摘要只列数量：具体带了哪些在左边那棵树里看得见。 */
@@ -219,104 +176,6 @@ const contentSummary = computed<readonly { label: string, value: string }[]>(() 
   { label: t('resourcePackage.otherFiles'), count: selectedOtherPaths.value.size },
 ].filter(row => row.count > 0).map(row => ({ label: row.label, value: String(row.count) })))
 
-const treeData = computed<OcNodeCollection>(() => {
-  const items = new Map<string, OcNode>()
-  const children = new Map<string, string[]>()
-  const rootKeys: string[] = []
-  const selectAction: OcNodeAction = { key: 'select', title: t('resourcePackage.select'), icon: 'mdiCheckboxBlankOutline' }
-  const deselectAction: OcNodeAction = { key: 'deselect', title: t('resourcePackage.deselect'), icon: 'mdiCheckboxMarkedOutline' }
-  const toggleSelection = (selected: boolean): readonly OcNodeAction[] => [selected ? deselectAction : selectAction]
-  const addChild = (parentKey: string, childKey: string): void => {
-    const existing = children.get(parentKey) ?? []
-    if (!existing.includes(childKey)) children.set(parentKey, [...existing, childKey])
-  }
-  const families = projectStore.projectFontFamilies.value
-  const compositions = projectStore.projectFontCompositions.value
-  {
-    const categoryKey = 'category:fonts'
-    const familyGroupKey = 'font-group:families'
-    const compositionGroupKey = 'font-group:compositions'
-    rootKeys.push(categoryKey)
-    items.set(categoryKey, {
-      label: t('resourcePackage.fonts'), visual: { type: 'icon', icon: 'mdiFormatFont', iconTone: 'file-config' },
-    })
-    items.set(familyGroupKey, {
-      label: t('resourcePackage.projectFonts'), visual: { type: 'icon', icon: 'mdiFormatFont' },
-    })
-    items.set(compositionGroupKey, {
-      label: t('resourcePackage.fontCompositions'), visual: { type: 'icon', icon: 'mdiLayersOutline' },
-    })
-    children.set(categoryKey, [familyGroupKey, compositionGroupKey])
-    children.set(familyGroupKey, families.map(family => {
-      const key = `font-family:${family.key}`
-      const selected = selectedFamilyKeys.value.has(family.key)
-      items.set(key, {
-        label: family.name, tail: [family.key, ...toggleSelection(selected)],
-        visual: { type: 'icon', icon: 'mdiFormatFont', iconTone: selected ? 'active' : 'muted' },
-        contextActions: toggleSelection(selected),
-      })
-      return key
-    }))
-    children.set(compositionGroupKey, compositions.map(composition => {
-      const key = `font-composition:${composition.key}`
-      const selected = selectedCompositionKeys.value.has(composition.key)
-      items.set(key, {
-        label: composition.name, tail: [composition.key, ...toggleSelection(selected)],
-        visual: { type: 'icon', icon: 'mdiLayersOutline', iconTone: selected ? 'active' : 'muted' },
-        contextActions: toggleSelection(selected),
-      })
-      return key
-    }))
-  }
-  const iconSeries = projectStore.projectIconSeries.value
-  if (iconSeries.length > 0) {
-    const categoryKey = 'category:icons'
-    rootKeys.push(categoryKey)
-    items.set(categoryKey, {
-      label: t('resourcePackage.icons'), visual: { type: 'icon', icon: 'mdiStickerEmoji', iconTone: 'file-config' },
-    })
-    children.set(categoryKey, iconSeries.map(series => {
-      const key = `icon-series:${series.key}`
-      const selected = selectedIconSeriesKeys.value.has(series.key)
-      items.set(key, {
-        label: series.name, tail: [series.key, ...toggleSelection(selected)],
-        visual: { type: 'icon', icon: 'mdiStickerEmoji', iconTone: selected ? 'active' : 'muted' },
-        contextActions: toggleSelection(selected),
-      })
-      return key
-    }))
-  }
-  {
-    const categoryKey = 'category:other-files'
-    rootKeys.push(categoryKey)
-    items.set(categoryKey, { label: t('resourcePackage.otherFiles'), visual: { type: 'icon', icon: 'mdiFileOutline', iconTone: 'file-config' } })
-    for (const entry of otherCandidates.value) {
-      const segments = (entry.detail ?? entry.label).split('/')
-      let parentKey = categoryKey
-      let folderPath = ''
-      for (const segment of segments.slice(0, -1)) {
-        folderPath = folderPath ? `${folderPath}/${segment}` : segment
-        const folderKey = `folder:other-files:${folderPath}`
-        if (!items.has(folderKey)) {
-          const { icon } = resolveEntryIcon(folderPath, true)
-          items.set(folderKey, { label: segment, visual: { type: 'icon', icon, iconTone: 'muted' } })
-        }
-        addChild(parentKey, folderKey)
-        parentKey = folderKey
-      }
-      const selected = selectedOtherPaths.value.has(entry.detail ?? '')
-      const fileType = resolveEntryIcon(entry.detail ?? entry.label, false, false, props.projectRootPath)
-      items.set(entry.id, {
-        label: segments[segments.length - 1] ?? entry.label,
-        visual: { type: 'icon', icon: fileType.icon, iconTone: selected ? 'active' : fileType.tone },
-        tail: toggleSelection(selected), contextActions: toggleSelection(selected),
-      })
-      addChild(parentKey, entry.id)
-    }
-  }
-  return { rootKeys, items, children }
-})
-
 watch(() => props.open, open => {
   if (!open) return
   const cached = packageBuilderCache()
@@ -325,29 +184,10 @@ watch(() => props.open, open => {
   // 作者默认取项目作者，不再和设置里的作者 ID 联动。
   author.value = cached?.author || projectStore.projectProfile.value?.author || ''
   version.value = cached?.version || '1.0.0'
-  selectedFamilyKeys.value = restoreSelection(
-    projectStore.projectFontFamilies.value.map(family => family.key),
-    cached?.fontFamilyKeys,
-  )
-  selectedCompositionKeys.value = restoreSelection(
-    projectStore.projectFontCompositions.value.map(composition => composition.key),
-    cached?.fontCompositionKeys,
-  )
-  selectedIconSeriesKeys.value = restoreSelection(
-    projectStore.projectIconSeries.value.map(series => series.key),
-    cached?.iconSeriesKeys,
-  )
-  selectedOtherPaths.value = restoreSelection(
-    otherCandidates.value.map(candidate => candidate.detail ?? candidate.label),
-    cached?.otherPaths ?? cached?.imagePaths,
-  )
-  expandedKeySet.value = new Set([
-    'category:fonts', 'font-group:families', 'font-group:compositions', 'category:icons', 'category:other-files',
-    ...otherCandidates.value.flatMap(candidate => {
-      const segments = (candidate.detail ?? candidate.label).split('/')
-      return segments.slice(0, -1).map((_, index) => `folder:other-files:${segments.slice(0, index + 1).join('/')}`)
-    }),
-  ])
+  // 上次特意清空的描述要保持空着，所以只有没记过才取项目描述。
+  description.value = normalizePackageDescription(cached?.description ?? projectStore.projectProfile.value?.description)
+  license.value = cached?.license ?? ''
+  restore(cached)
   errorText.value = ''
   void refreshProjectCover()
 }, { immediate: true })
@@ -368,48 +208,6 @@ function packageBuilderCache(): ProjectWorkspaceStateRead['packageBuilder'] {
     appStateStore.state.value.projects.workspaces,
     props.projectRootPath,
   )?.packageBuilder
-}
-function handleTreeExpansionChange(event: OcNodeExpansionEvent): void {
-  const next = new Set(expandedKeySet.value)
-  if (event.expanded) next.add(event.key)
-  else next.delete(event.key)
-  expandedKeySet.value = next
-}
-function handleTreeAction(event: OcNodeActionEvent): void {
-  const selected = event.actionKey === 'select'
-  if (!selected && event.actionKey !== 'deselect') return
-  if (event.key.startsWith('font-family:')) {
-    const familyKey = event.key.slice('font-family:'.length)
-    const nextFamilies = new Set(selectedFamilyKeys.value)
-    if (selected) nextFamilies.add(familyKey)
-    else nextFamilies.delete(familyKey)
-    selectedFamilyKeys.value = nextFamilies
-    return
-  }
-  if (event.key.startsWith('font-composition:')) {
-    const compositionKey = event.key.slice('font-composition:'.length)
-    const nextCompositions = new Set(selectedCompositionKeys.value)
-    if (selected) nextCompositions.add(compositionKey)
-    else nextCompositions.delete(compositionKey)
-    selectedCompositionKeys.value = nextCompositions
-    return
-  }
-  if (event.key.startsWith('icon-series:')) {
-    const seriesKey = event.key.slice('icon-series:'.length)
-    const nextSeries = new Set(selectedIconSeriesKeys.value)
-    if (selected) nextSeries.add(seriesKey)
-    else nextSeries.delete(seriesKey)
-    selectedIconSeriesKeys.value = nextSeries
-    return
-  }
-  if (event.key.startsWith('file:')) {
-    const path = event.key.slice('file:'.length)
-    const next = new Set(selectedOtherPaths.value)
-    if (selected) next.add(path)
-    else next.delete(path)
-    selectedOtherPaths.value = next
-    return
-  }
 }
 
 /**
@@ -435,6 +233,8 @@ async function build(): Promise<void> {
       name: name.value.trim(),
       title: displayName.value.trim() || name.value.trim(),
       version: version.value.trim(),
+      description: description.value.trim(),
+      license: license.value.trim(),
       familyKeys: [...selectedFamilyKeys.value],
       compositionKeys: [...selectedCompositionKeys.value],
       iconSeriesKeys: [...selectedIconSeriesKeys.value],
@@ -480,6 +280,8 @@ async function runPackageBuild(request: PackageBuildRequest): Promise<void> {
       name: request.name,
       version: request.version,
       title: request.title,
+      description: request.description,
+      license: request.license,
       packageRoots: packageScopeRoots(projectStore.projectResourceEnvironment.value.packages),
       fontSelection: {
         familyKeys: request.familyKeys,
@@ -505,6 +307,8 @@ function rememberBuildInputs(): void {
     title: displayName.value.trim(),
     author: author.value.trim(),
     version: version.value.trim(),
+    description: description.value.trim(),
+    license: license.value.trim(),
     fontFamilyKeys: [...selectedFamilyKeys.value],
     fontCompositionKeys: [...selectedCompositionKeys.value],
     iconSeriesKeys: [...selectedIconSeriesKeys.value],
@@ -531,7 +335,7 @@ function rememberBuildInputs(): void {
 .resource-package-builder__workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(18rem, .8fr); min-height: 0; }
 .resource-package-builder__selection, .resource-package-builder__summary { min-width: 0; min-height: 0; overflow: hidden; }
 .resource-package-builder__selection { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: var(--oc-border-width) solid var(--oc-border-muted); background: var(--oc-bg-base); }
-.resource-package-builder__summary { padding: var(--oc-space-lg); background: var(--oc-bg-block); }
+.resource-package-builder__summary { overflow-y: auto; padding: var(--oc-space-lg); background: var(--oc-bg-block); }
 .resource-package-builder__summary .resource-package-builder__fields { grid-template-columns: 1fr; margin-top: var(--oc-space-lg); }
 .resource-package-builder__section-heading { display: flex; align-items: flex-start; gap: var(--oc-space-sm); padding: var(--oc-space-md) var(--oc-space-lg); border-bottom: var(--oc-border-width) solid var(--oc-border-muted); }
 .resource-package-builder__section-heading > div { display: grid; gap: var(--oc-space-2xs); min-width: 0; }
@@ -541,5 +345,15 @@ function rememberBuildInputs(): void {
 .resource-package-builder__contents > * { display: flex; justify-content: space-between; gap: var(--oc-space-sm); min-width: 0; }
 .resource-package-builder__contents-label { color: var(--oc-fg-muted); }
 .resource-package-builder__contents-value { min-width: 0; text-align: right; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .resource-package-builder__fields, .resource-package-builder__workspace { grid-template-columns: 1fr; } .resource-package-builder__workspace { overflow: auto; } .resource-package-builder__selection { min-height: 22rem; border-right: 0; border-bottom: var(--oc-border-width) solid var(--oc-border-muted); } }
+@media (max-width: 760px) {
+  .resource-package-builder__fields, .resource-package-builder__workspace { grid-template-columns: 1fr; }
+  .resource-package-builder__workspace { overflow: auto; }
+  .resource-package-builder__selection {
+    min-height: 22rem;
+    border-right: 0;
+    border-bottom: var(--oc-border-width) solid var(--oc-border-muted);
+  }
+  /* 上下叠放时整块一起滚，摘要不再自己滚。 */
+  .resource-package-builder__summary { min-height: auto; overflow: visible; }
+}
 </style>

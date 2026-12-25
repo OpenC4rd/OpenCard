@@ -29,6 +29,7 @@ afterEach(() => {
 describe('application page ownership', () => {
   it('switches all page projections while retaining workbench state and global channels', async () => {
     vi.spyOn(networkResourceCacheService, 'usage').mockResolvedValue(0)
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'))
     expect(() => useAppPages()).toThrow('Application pages have not been initialized')
     const listeners = vi.spyOn(window, 'addEventListener')
     let app!: ReturnType<typeof useAppPages>

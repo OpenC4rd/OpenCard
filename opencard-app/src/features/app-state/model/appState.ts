@@ -18,6 +18,8 @@ export type ProjectPackageBuilderState = {
   title: string
   author: string
   version: string
+  description?: string
+  license?: string
   fontFamilyKeys: string[]
   fontCompositionKeys: string[]
   iconSeriesKeys: string[]
@@ -118,6 +120,9 @@ function normalizePackageBuilderState(value: unknown): ProjectPackageBuilderStat
     title: normalizeText(value.title),
     author: normalizeText(value.author),
     version: normalizeText(value.version),
+    // 描述可以分行，不能走会拒绝换行的 normalizeText；没记过要和“记的是空”分开。
+    description: typeof value.description === 'string' ? value.description : undefined,
+    license: typeof value.license === 'string' ? value.license : undefined,
     fontFamilyKeys: normalizeTextList(value.fontFamilyKeys),
     fontCompositionKeys: normalizeTextList(value.fontCompositionKeys),
     iconSeriesKeys: normalizeTextList(value.iconSeriesKeys),

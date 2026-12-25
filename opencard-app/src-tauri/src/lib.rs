@@ -19,6 +19,7 @@ mod file_type_icons;
 mod git_service;
 mod mcp;
 mod network_resource;
+mod package_archive;
 mod project_directory;
 mod resource_package;
 mod resource_package_builder;
@@ -340,6 +341,16 @@ fn open_path(path: String) -> Result<(), String> {
     open_with_default_app(target).map_err(|error| format!("Failed to open '{}': {}", path, error))
 }
 
+/// 用默认浏览器打开一个 GitHub 页面；别的地址不接受，免得成为启动任意程序的入口。
+#[tauri::command]
+fn open_github_page(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/") || url.chars().any(|c| c.is_control() || c == ' ') {
+        return Err(format!("Not a GitHub page: {url}"));
+    }
+    open_with_default_app(Path::new(&url))
+        .map_err(|error| format!("Failed to open '{url}': {error}"))
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
@@ -466,7 +477,9 @@ pub fn run() {
             trash_path,
             reveal_path,
             open_path,
+            open_github_page,
             network_resource::download_network_resource,
+            network_resource::download_market_package,
             git_service::git_inspect,
             git_service::git_initialize,
             git_service::git_status,

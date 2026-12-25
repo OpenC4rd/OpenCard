@@ -184,6 +184,13 @@ export function useSettingsViewModel(
             fieldType: 'boolean',
           }, settings.updates.showReleaseNotesAfterUpdate),
         ], { icon: 'mdiDownload' }),
+        card('market', options.translate('settings.cards.market', 'Market'), [
+          fieldItem('market.repositories', {
+            title: options.translate('settings.fields.marketRepositories', 'More markets'),
+            fieldType: 'string[]', listSeparator: 'semicolon', placeholder: 'owner/repo',
+          }, settings.market.repositories,
+          options.translate('settings.descriptions.marketRepositories', 'GitHub repositories to list besides the official one.')),
+        ], { icon: 'mdiStorefront' }),
         card('tutorials', options.translate('settings.cards.tutorials', 'Tutorials'), [
           fieldItem('tutorials.seen', {
             title: options.translate('settings.fields.seenTutorials', 'Viewed tutorials'),

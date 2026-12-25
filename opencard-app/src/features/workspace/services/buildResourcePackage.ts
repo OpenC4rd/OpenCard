@@ -1,4 +1,6 @@
 import {
+  normalizePackageDescription,
+  normalizePackageLicense,
   type ResourcePackagePublicFont,
   type ResourcePackagePublicIconSeries,
 } from '../model/resourcePackage'
@@ -30,6 +32,8 @@ type ResourcePackageProjectBuildOptions = {
   name: string
   version: string
   title: string
+  description?: string
+  license?: string
   /** 项目的包解开在哪 —— 内化时要从那里取文件。 */
   packageRoots?: PackageScopeRoots
   imageSelection?: { paths: readonly string[] }
@@ -69,6 +73,8 @@ export type ResourcePackageBuildRequest = {
   name: string
   version: string
   title: string
+  description: string
+  license: string
   cover?: string
   files: readonly ResourcePackagePlannedFile[]
   texts: readonly { archivePath: string, text: string }[]
@@ -316,6 +322,8 @@ export async function buildResourcePackageFromProject(
   // 包里没有依赖清单：用到的别人的资源已经内化成包内的普通文件。
   const request: ResourcePackageBuildRequest = {
     outputPath, author, name, version, title,
+    description: normalizePackageDescription(options.description),
+    license: normalizePackageLicense(options.license),
     ...(cover ? { cover } : {}),
     files,
     texts,

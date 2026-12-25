@@ -7,6 +7,9 @@ export const RESOURCE_PACKAGE_TYPE = 'opencard-resource-package' as const
 export const RESOURCE_PACKAGE_EXTENSION = 'ocpack'
 export const RESOURCE_PACKAGE_SUFFIX = `.${RESOURCE_PACKAGE_EXTENSION}`
 
+export const MAX_PACKAGE_DESCRIPTION_LENGTH = 500
+export const MAX_PACKAGE_LICENSE_LENGTH = 64
+
 export type ResourcePackagePublicFont = {
   key: string
   title: string
@@ -35,6 +38,10 @@ export type ResourcePackageManifest = {
   name: string
   version: string
   title: string
+  /** 描述，可以分行。 */
+  description?: string
+  /** 许可证，自由文本；缺失就是没有声明。 */
+  license?: string
   /** 包根相对路径；缺失或指向不存在的文件都按“无封面”处理。 */
   cover?: string
   public: ResourcePackagePublicResources
@@ -48,6 +55,21 @@ type ResourcePackageManifestIssue = {
 type ResourcePackageManifestNormalization = {
   manifest: ResourcePackageManifest
   issues: readonly ResourcePackageManifestIssue[]
+}
+
+/** 按字符截断，不会把一个表情切成半个。 */
+function normalizeText(value: unknown, controls: RegExp, maxLength: number): string {
+  if (typeof value !== 'string') return ''
+  return Array.from(value.replace(controls, ' ').trim()).slice(0, maxLength).join('').trimEnd()
+}
+
+export function normalizePackageDescription(value: unknown): string {
+  const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value
+  return normalizeText(text, /[\u0000-\u0009\u000b-\u001f\u007f]+/g, MAX_PACKAGE_DESCRIPTION_LENGTH)
+}
+
+export function normalizePackageLicense(value: unknown): string {
+  return normalizeText(value, /[\u0000-\u001f\u007f]+/g, MAX_PACKAGE_LICENSE_LENGTH)
 }
 
 function addIssue(issues: ResourcePackageManifestIssue[], path: string, message: string): void {
@@ -149,6 +171,8 @@ export function normalizeResourcePackageManifest(
   const title = typeof source.title === 'string' && source.title.trim()
     ? source.title.trim()
     : coordinate?.name ?? ''
+  const description = normalizePackageDescription(source.description)
+  const license = normalizePackageLicense(source.license)
   const cover = normalizeProjectRelativeCoverPath(source.cover)
   const publicSource = isRecord(source.public) ? source.public : {}
   if (!isRecord(source.public) && source.public !== undefined) addIssue(issues, 'public', 'Expected an object; used empty public indexes')
@@ -159,6 +183,8 @@ export function normalizeResourcePackageManifest(
       name: coordinate?.name ?? '',
       version: coordinate?.version ?? '',
       title,
+      ...(description ? { description } : {}),
+      ...(license ? { license } : {}),
       ...(cover ? { cover } : {}),
       public: {
         fonts: normalizePublicFonts(publicSource.fonts, issues),

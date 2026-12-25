@@ -10,6 +10,7 @@ const store = vi.hoisted(() => ({
   files: [] as Array<{ archivePath: string; fingerprint: string }>,
   unreadable: [] as unknown[],
   revealEntryInFileManager: vi.fn(async () => undefined),
+  findUpdate: vi.fn((_coordinate: string): { version: string } | null => null),
 }))
 
 vi.mock('../../features/workspace/store/projectStore', () => ({
@@ -19,6 +20,10 @@ vi.mock('../../features/workspace/store/projectStore', () => ({
     unreadableProjectResourcePackages: { value: store.unreadable },
     revealEntryInFileManager: store.revealEntryInFileManager,
   }),
+}))
+
+vi.mock('../../features/market/store/marketStore', () => ({
+  useMarketStore: () => ({ load: vi.fn(async () => undefined), findUpdate: store.findUpdate }),
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -107,6 +112,16 @@ describe('PackageManagerEditor', () => {
     album.vm.$emit('node-activate', { key: themePath })
 
     expect(wrapper.emitted('open-file')).toEqual([[themePath]])
+  })
+
+  it('marks a package the market has a newer version of', async () => {
+    store.packages.set('fp-theme', packageEntry({ author: 'alice', name: 'theme', version: '1.0.0', cover: null }))
+    store.files = [{ archivePath: 'D:/project/theme.ocpack', fingerprint: 'fp-theme' }]
+    store.findUpdate.mockReturnValueOnce({ version: '1.1.0' })
+    const wrapper = mountEditor()
+    await flushPromises()
+    expect(store.findUpdate).toHaveBeenCalledWith('alice/theme@1.0.0')
+    expect(wrapper.find('[aria-label="market.updateAvailable"]').exists()).toBe(true)
   })
 
   it('selects the first archive and follows a click into the inspector', async () => {

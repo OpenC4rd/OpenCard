@@ -30,6 +30,8 @@ export const APP_CACHE_SNAPSHOTS_DIRECTORY_NAME = 'snapshots'
 export const APP_CACHE_NETWORK_DIRECTORY_NAME = 'network'
 /** 被移出项目、等待撤销的资产字节，随进程生死。 */
 export const APP_CACHE_STAGED_DIRECTORY_NAME = 'staged'
+/** 集市下载到一半的包和准备投稿的文件，用完就没用了。 */
+export const APP_CACHE_MARKET_DIRECTORY_NAME = 'market'
 
 /** 顶层条目的闭合集合见 docs/实现指南.md#软件存储。 */
 export async function resolveAppStorageRoot(): Promise<string> {

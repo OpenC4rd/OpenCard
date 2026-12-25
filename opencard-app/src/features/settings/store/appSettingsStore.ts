@@ -103,6 +103,7 @@ export function createAppSettingsStore(
 
   function applySetting(candidate: AppSettings, key: AppSettingKey, value: unknown): void {
     if (key === 'tutorials.seen') candidate.tutorials.seen = value as string[]
+    else if (key === 'market.repositories') candidate.market.repositories = value as string[]
     else if (key === 'identity.publisherKey') candidate.identity.publisherKey = value as string
     else if (key === 'versionControl.committerName') candidate.versionControl.committerName = value as string
     else if (key === 'versionControl.committerEmail') candidate.versionControl.committerEmail = value as string

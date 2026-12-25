@@ -2,6 +2,7 @@
 import { isValidAppLocaleId, type AppLocale } from '../../../i18n/appLocale'
 import { normalizeKeySlug, toKeySlug } from '../../../shared/model/keySlug'
 import { isRecord } from '../../../shared/model/record'
+import { normalizeMarketRepositories } from '../../market/model/marketRepository'
 import {
   clampBaseFontSize,
   DEFAULT_BASE_FONT_SIZE,
@@ -144,6 +145,7 @@ const BUILTIN_THEME_DEFINITIONS: Readonly<
 }
 export type AppSettingKey =
   | 'tutorials.seen'
+  | 'market.repositories'
   | 'identity.publisherKey'
   | 'versionControl.committerName'
   | 'versionControl.committerEmail'
@@ -182,6 +184,8 @@ export type AppSettingKey =
 export interface AppSettings {
   version: typeof APP_SETTINGS_VERSION
   tutorials: { seen: string[] }
+  /** 官方以外的包集市，写成 `owner/repo`。 */
+  market: { repositories: string[] }
   identity: {
     publisherKey: string
   }
@@ -284,6 +288,7 @@ export type SettingsIntent =
 
 const DEFAULT_PUBLISHER_KEY = createPublisherKey()
 export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
+  market: { repositories: [] },
   version: APP_SETTINGS_VERSION,
   tutorials: { seen: [] },
   identity: Object.freeze({ publisherKey: DEFAULT_PUBLISHER_KEY }),
@@ -604,6 +609,7 @@ export function createPublisherKey(): string {
 export function createDefaultAppSettings(): AppSettings {
   return {
     version: APP_SETTINGS_VERSION,
+    market: { repositories: [] },
     tutorials: { seen: [] },
     identity: { ...DEFAULT_APP_SETTINGS.identity },
     versionControl: { ...DEFAULT_APP_SETTINGS.versionControl },
@@ -644,6 +650,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
 
   return {
     version: APP_SETTINGS_VERSION,
+    market: { repositories: normalizeMarketRepositories(isRecord(value.market) ? value.market.repositories : []) },
     tutorials: { seen: Array.isArray(tutorials.seen)
       ? [...new Set(tutorials.seen.filter((id): id is string => typeof id === 'string').map(id => id.trim()).filter(Boolean))]
       : [] },
@@ -658,16 +665,10 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       createInitialCommit: booleanOr(versionControl.createInitialCommit, defaults.versionControl.createInitialCommit),
     },
     appearance: {
-      theme: appearance.theme === 'system' || appearance.theme === 'light' || appearance.theme === 'dark'
-        ? appearance.theme
-        : DEFAULT_APP_SETTINGS.appearance.theme,
+      theme: oneOf(appearance.theme, ['system', 'light', 'dark'], defaults.appearance.theme),
       locale: appearance.locale === 'system' || isValidAppLocaleId(appearance.locale)
-        ? appearance.locale
-        : DEFAULT_APP_SETTINGS.appearance.locale,
-      glassIntensity: clampPercentage(
-        appearance.glassIntensity,
-        DEFAULT_APP_SETTINGS.appearance.glassIntensity,
-      ),
+        ? appearance.locale : defaults.appearance.locale,
+      glassIntensity: clampPercentage(appearance.glassIntensity, defaults.appearance.glassIntensity),
       baseFontSize: clampBaseFontSize(appearance.baseFontSize),
       phaseImageSpeed: clampPhaseImageSpeed(appearance.phaseImageSpeed),
       transitionSpeed: oneOf(appearance.transitionSpeed, ['0.5x', '1x', '2x', 'off'], DEFAULT_APP_SETTINGS.appearance.transitionSpeed),

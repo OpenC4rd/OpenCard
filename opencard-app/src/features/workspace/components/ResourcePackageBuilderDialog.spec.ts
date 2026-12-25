@@ -24,7 +24,7 @@ const projectStore = vi.hoisted(() => ({
   projectIconSeries: { value: [
     { key: 'status', name: 'Status', source: 'icons/status.png', icons: [] },
   ] },
-  projectProfile: { value: { author: 'publisher-test' } },
+  projectProfile: { value: { author: 'publisher-test', description: 'Project text' } },
   projectResourceEnvironment: { value: { packages: new Map() } },
 }))
 
@@ -103,6 +103,8 @@ describe('ResourcePackageBuilderDialog', () => {
       author: 'publisher-test',
       version: '1.0.0',
       title: 'Project',
+      description: 'Project text',
+      license: '',
       outputPath: '/output/theme.ocpack',
       fontSelection: { familyKeys: ['latin', 'cjk'], compositionKeys: ['body'] },
       iconSelection: { seriesKeys: ['status'] },
@@ -196,6 +198,9 @@ describe('ResourcePackageBuilderDialog', () => {
           title: 'Theme Pack',
           author: 'publisher-test',
           version: '2.1.0',
+          // 清空过的描述不会被项目描述填回来。
+          description: '',
+          license: 'MIT',
           fontFamilyKeys: ['cjk'],
           fontCompositionKeys: [],
           iconSeriesKeys: [],
@@ -213,6 +218,8 @@ describe('ResourcePackageBuilderDialog', () => {
       name: 'Theme',
       title: 'Theme Pack',
       version: '2.1.0',
+      description: '',
+      license: 'MIT',
       fontSelection: { familyKeys: ['cjk'], compositionKeys: [] },
       iconSelection: { seriesKeys: [] },
       otherSelection: { paths: ['images/nested/banner.svg'] },
@@ -222,6 +229,8 @@ describe('ResourcePackageBuilderDialog', () => {
   it('remembers the build inputs for the project on submit', async () => {
     const wrapper = mountBuilder()
     await flushPromises()
+    await wrapper.get('textarea').setValue(' Line one\nLine two ')
+    await wrapper.get('[role="combobox"]').setValue('My own terms')
     await toggle(wrapper, 'font-family:latin', 'deselect')
     await toggle(wrapper, 'font-composition:body', 'deselect')
     await toggle(wrapper, 'icon-series:status', 'deselect')
@@ -234,11 +243,52 @@ describe('ResourcePackageBuilderDialog', () => {
       author: 'publisher-test',
       version: '1.0.0',
       title: 'Project',
+      description: 'Line one\nLine two',
+      license: 'My own terms',
       fontFamilyKeys: ['cjk'],
       fontCompositionKeys: [],
       iconSeriesKeys: [],
       imagePaths: [],
       otherPaths: ['images/card.png', 'images/nested/banner.svg', 'images/notes.txt'],
     })
+  })
+
+  it('suggests licenses, and Enter only takes one that is highlighted', async () => {
+    const wrapper = mountBuilder()
+    await flushPromises()
+    const field = wrapper.get<HTMLInputElement>('[role="combobox"]')
+    const press = async (key: string, keyCode = 0) => {
+      const event = new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true })
+      field.element.dispatchEvent(event)
+      await nextTick()
+      return event.defaultPrevented
+    }
+
+    await field.trigger('click')
+    expect(field.attributes('aria-expanded')).toBe('true')
+    expect(await press('Enter')).toBe(false)
+    expect(field.element.value).toBe('')
+
+    await press('ArrowDown')
+    expect(await press('Enter')).toBe(true)
+    expect(field.element.value).toBe('CC BY 4.0')
+    expect(field.attributes('aria-expanded')).toBe('false')
+
+    await field.setValue('My own terms')
+    expect(field.attributes('aria-expanded')).toBe('false')
+    expect(await press('Enter')).toBe(false)
+
+    await field.setValue('mi')
+    await flushPromises()
+    // 确认输入法组词的回车不算选中候选。
+    await press('Enter', 229)
+    expect(field.element.value).toBe('mi')
+    await press('Enter')
+    expect(field.element.value).toBe('MIT')
+
+    await field.trigger('click')
+    await press('Escape')
+    expect(field.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.emitted('close')).toBeUndefined()
   })
 })

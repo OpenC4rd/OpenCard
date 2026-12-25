@@ -1,9 +1,7 @@
 import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import type { SpacePage } from '../spacePage'
 import type { ShellPage } from '../shellLocation'
 import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
-import ComingSoonPageContent from '../components/ComingSoonPageContent.vue'
 import { useShellNavigation } from './useShellNavigation'
 import { useApplicationServices } from './useApplicationServices'
 import { useApplicationActions } from './useApplicationActions'
@@ -13,6 +11,7 @@ import { createWorkbenchPage } from './createWorkbenchPage'
 import { createCollaborationPage } from './createCollaborationPage'
 import { createCreateProjectPage } from './createCreateProjectPage'
 import { createExportPage } from './createExportPage'
+import { createMarketPage } from './createMarketPage'
 import { createTestPage } from './createTestPage'
 import { createExportTemplatePage } from './createExportTemplatePage'
 import { createAboutPage } from './createAboutPage'
@@ -24,7 +23,6 @@ import { useAppStateStore } from '../../app-state/store/appStateStore'
 
 /** Initialize each page once in the application scope; selecting a page only selects its VM. */
 function createAppPages(destroyWindow: () => Promise<void>) {
-  const { t } = useI18n()
   onUnmounted(() => resolveConfirmation(false))
   const navigation = useShellNavigation()
   let workbench: ReturnType<typeof createWorkbenchPage>
@@ -62,12 +60,6 @@ function createAppPages(destroyWindow: () => Promise<void>) {
   templateExport = createExportTemplatePage(workbench.templateTree)
   const exportProfilesRevision = ref(0)
   useMcpServer({ workbench, lifecycle: application.lifecycle, onExportProfilesChange: () => { exportProfilesRevision.value += 1 } })
-  const market: SpacePage = {
-    key: 'market', navigation: { key: 'market', icon: 'mdiStorefront', labelKey: 'app.shell.space.market', railGroup: 'secondary' },
-    content: ComingSoonPageContent, sidebar: computed(() => []),
-    contentProps: computed(() => ({ title: t('app.shell.space.market'), icon: 'mdiStorefront' })),
-    header: computed(() => ({ title: t('app.shell.space.market'), titleLoading: false, icon: 'mdiStorefront', actions: [] })),
-  }
   const pages: Record<ShellPage, SpacePage> = {
     welcome: createWelcomePage(), workbench: workbench.page,
     collaboration: createCollaborationPage({
@@ -76,7 +68,7 @@ function createAppPages(destroyWindow: () => Promise<void>) {
       version: workbench.versionControl, activateChange: workbench.handleChangesNodeActivate, openFile: workbench.open,
     }),
     export: createExportPage({ ...workbench.projectExport, profilesRevision: exportProfilesRevision }),
-    market,
+    market: createMarketPage({ openSetting: settings.openSetting }),
     settings: settings.page,
     test: test.page,
     'create-project': creation.page, 'export-template': templateExport.page, about: createAboutPage(services),

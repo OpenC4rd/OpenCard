@@ -90,12 +90,15 @@ describe('buildResourcePackageFromProject', () => {
       fontSelection: { familyKeys: ['latin', 'cjk'], compositionKeys: ['body'] },
       iconSelection: { seriesKeys: ['status'] },
       imageSelection: { paths: ['images/card.png'] },
+      description: ' Line one\r\nLine two ', license: ' MIT ',
       outputPath: '/out/theme.ocpack',
     })
     const request = lastRequest()
 
     // 身份由打包的人填：包外面没有任何东西能替它说清楚自己是谁。
-    expect(request).toMatchObject({ ...IDENTITY, outputPath: '/out/theme.ocpack' })
+    expect(request).toMatchObject({
+      ...IDENTITY, description: 'Line one\nLine two', license: 'MIT', outputPath: '/out/theme.ocpack',
+    })
     expect(request.publicFonts).toEqual([{ key: 'latin', title: 'Latin' }, { key: 'cjk', title: 'CJK' }, { key: 'body', title: 'Body' }])
     expect(request.publicIconSeries).toEqual([{ key: 'status', title: 'Status', count: 1 }])
     // 选中的字体家族没引用到的字体不进包。

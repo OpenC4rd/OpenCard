@@ -30,6 +30,8 @@ describe('appState', () => {
             packageBuilder: {
               name: 'Theme',
               version: '2.1.0',
+              description: 'Line one\nLine two',
+              license: '',
               fontFamilyKeys: ['latin', 'latin', 42],
               fontCompositionKeys: ['body'],
               iconSeriesKeys: [],
@@ -46,6 +48,8 @@ describe('appState', () => {
         name: 'Theme',
         author: '',
         version: '2.1.0',
+        description: 'Line one\nLine two',
+        license: '',
         title: '',
         fontFamilyKeys: ['latin'],
         fontCompositionKeys: ['body'],

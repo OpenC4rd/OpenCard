@@ -95,6 +95,24 @@ describe('PackageManifestEditor', () => {
     expect(archives.readResourcePackageCover).not.toHaveBeenCalled()
   })
 
+  it('shows the license and the whole description, and says when there is no license', async () => {
+    const plain = await mountEditor()
+    expect(plain.text()).toContain('packageManifest.licenseNotStated')
+    expect(plain.text()).not.toContain('packageManifest.about')
+
+    archives.readResourcePackageArchive.mockResolvedValue({
+      coordinate: 'alice/theme@1.2.3',
+      manifest: { ...manifest, description: 'Line one\nLine two', license: 'CC BY 4.0' },
+      fingerprint: 'fp-theme',
+      rootPath: null,
+      unpacked: false,
+    })
+    const wrapper = await mountEditor()
+    expect(wrapper.text()).toContain('Line one\nLine two')
+    expect(wrapper.text()).toContain('CC BY 4.0')
+    expect(wrapper.text()).not.toContain('packageManifest.licenseNotStated')
+  })
+
   it('reports a file it cannot read', async () => {
     archives.readResourcePackageArchive.mockRejectedValue(new Error('Package archive is corrupt'))
 

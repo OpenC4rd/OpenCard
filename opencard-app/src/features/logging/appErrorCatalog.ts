@@ -122,12 +122,12 @@ export const APP_ERROR_CATALOG = {
   },
   'OC-E3016': {
     area: '项目与资源',
-    meaning: { 'zh-CN': '无法读取项目里的资源包', 'en-US': 'Could not read the project resource packages' },
+    meaning: { 'zh-CN': '无法读取项目里的素材包', 'en-US': 'Could not read the project resource packages' },
     solution: '检查 .opencard/packages 下的 .ocpack 文件是否完整、项目目录是否可读，然后重新打开项目。',
   },
   'OC-E3017': {
     area: '项目与资源',
-    meaning: { 'zh-CN': '无法解开资源包', 'en-US': 'Could not unpack the resource package' },
+    meaning: { 'zh-CN': '无法解开素材包', 'en-US': 'Could not unpack the resource package' },
     solution: '确认归档完整、磁盘剩余空间足够且缓存目录可写；删掉 ~/.opencard/cache/snapshots 可以让程序重新解一次。',
   },
   'OC-E4001': {
