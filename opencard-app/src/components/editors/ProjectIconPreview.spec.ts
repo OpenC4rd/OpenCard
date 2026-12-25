@@ -29,11 +29,22 @@ describe('ProjectIconPreview', () => {
     expect(wrapper.get('.project-icon-preview__icon').attributes('style')).toContain('font-size: 200px')
 
     wrapper.getComponent(OcOverlayToolbar).vm.$emit('select', { key: 'viewport.zoom-out' })
-    await wrapper.vm.$nextTick()
-    expect(label(wrapper)).toContain('1000%')
+    await vi.waitFor(() => expect(label(wrapper)).toContain('1000%'))
     wrapper.getComponent(OcOverlayToolbar).vm.$emit('select', { key: 'viewport.fit' })
     await wrapper.vm.$nextTick()
     expect(label(wrapper)).toContain('1250%')
+  })
+
+  it('zooms around the pointer', async () => {
+    const wrapper = mountPreview(sprite)
+    await wrapper.vm.$nextTick()
+    const translate = () => wrapper.get<HTMLElement>('.project-icon-preview__icon').element.style.transform.match(/-?[\d.]+/g)!.map(Number)
+    const zoom = () => Number.parseFloat(wrapper.get<HTMLElement>('.project-icon-preview__icon').element.style.fontSize) / 200
+    // 画布中心是 (132, 132)，指针在它右边 100 像素：指着的那一点不动，图标就往左让
+    wrapper.element.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: 232, clientY: 132 }))
+    await vi.waitFor(() => expect(zoom()).toBeCloseTo(Math.exp(0.18), 4))
+    expect(translate()[0]).toBeCloseTo(100 - 100 * zoom(), 2)
+    expect(translate()[1]).toBeCloseTo(0, 5)
   })
 
   it('reads 100% only when the icon is drawn at its actual size', async () => {
@@ -73,8 +84,7 @@ describe('ProjectIconPreview', () => {
     const wrapper = mountPreview(sprite)
     await wrapper.vm.$nextTick()
     wrapper.getComponent(OcOverlayToolbar).vm.$emit('select', { key: 'viewport.zoom-out' })
-    await wrapper.vm.$nextTick()
-    expect(label(wrapper)).toContain('1000%')
+    await vi.waitFor(() => expect(label(wrapper)).toContain('1000%'))
 
     // The panel grows: nothing moves until the user asks to fit again.
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(528)

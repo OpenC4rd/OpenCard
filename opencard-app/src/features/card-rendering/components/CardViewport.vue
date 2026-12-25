@@ -332,13 +332,11 @@ import {
   VIEWPORT_FIT_PADDING,
   VIEWPORT_MAX_SCALE,
   VIEWPORT_MIN_SCALE,
-  VIEWPORT_WHEEL_ZOOM_SENSITIVITY,
-  VIEWPORT_ZOOM_ANIMATION_EPSILON,
-  VIEWPORT_ZOOM_ANIMATION_SMOOTHING,
-  normalizeViewportWheelDelta,
   resolveViewportSafeRegion,
+  wheelZoomFactor,
   type ViewportInsets,
 } from '../../../shared/ui/viewport/viewportNavigation'
+import { useZoomPan, type ViewportTransform } from '../../../shared/ui/viewport/useZoomPan'
 
 type ResizeHandle = 'lt' | 'rt' | 'lb' | 'rb' | 'l' | 'r' | 't' | 'b'
 type ResizeMode = 'absolute' | 'flow' | 'none'
@@ -419,11 +417,6 @@ type RotationControl = {
   valueLabel: string
   fadePath: string
   ghost: RotationGhost | null
-}
-type ViewportTransform = {
-  x: number
-  y: number
-  scale: number
 }
 const TRANSFORM_EPSILON = 0.0001
 const SELECTION_INSET_STEP = 1
@@ -531,15 +524,14 @@ const comparisonAfterStageRef = ref<HTMLElement | null>(null)
 const comparisonAfterLayerRef = ref<HTMLElement | null>(null)
 const viewportWidth = ref(0)
 const viewportHeight = ref(0)
-const panX = ref(props.transform?.x ?? 0)
-const panY = ref(props.transform?.y ?? 0)
-const scale = ref(props.transform ? clamp(props.transform.scale, VIEWPORT_MIN_SCALE, VIEWPORT_MAX_SCALE) : (96 / 25.4))
-const targetPanX = ref(panX.value)
-const targetPanY = ref(panY.value)
-const targetScale = ref(scale.value)
+const { panX, panY, scale, applyTransform, moveBy, zoomBy: zoomAround, stopZoomAnimation, isAnimating } = useZoomPan({
+  minScale: VIEWPORT_MIN_SCALE,
+  maxScale: VIEWPORT_MAX_SCALE,
+  originAt: (value, viewportX) => resolveZoomOrigin(resolveComparisonZoomLayer(viewportX), value),
+  initial: props.transform ?? { x: 0, y: 0, scale: SCREEN_PIXELS_PER_MM },
+})
 const isPanning = ref(false)
-const lastPointerX = ref(0)
-const lastPointerY = ref(0)
+let lastPointer = { x: 0, y: 0 }
 const selectionWorldFrame = ref<SelectionFrame | null>(null)
 let selectionSyncScheduled = false
 let selectionSyncInFlight = false
@@ -569,7 +561,6 @@ let statusFlashSequence = 0
 
 let resizeObserver: ResizeObserver | null = null
 const sceneGraph = computed<CardSceneGraph>(() => computeSceneLayout(props.face))
-let zoomAnimationFrame: number | null = null
 const panInput = taskScheduler.frame(applyPan)
 const transformInput = taskScheduler.frame(applyTransformMove)
 const rotateInput = taskScheduler.frame(applyRotateMove)
@@ -579,13 +570,7 @@ let pendingTransformEchoes: ViewportTransform[] = []
 let previousDimensionCursor = ''
 
 function applyViewportTransform(transform: ViewportTransform | undefined) {
-  const nextTransform = transform ?? { x: 0, y: 0, scale: 1 }
-  panX.value = nextTransform.x
-  panY.value = nextTransform.y
-  scale.value = clamp(nextTransform.scale, VIEWPORT_MIN_SCALE, VIEWPORT_MAX_SCALE)
-  targetPanX.value = panX.value
-  targetPanY.value = panY.value
-  targetScale.value = scale.value
+  applyTransform(transform ?? { x: 0, y: 0, scale: 1 })
 }
 
 function hasSameViewportTransform(left: ViewportTransform | null, right: ViewportTransform) {
@@ -595,16 +580,9 @@ function hasSameViewportTransform(left: ViewportTransform | null, right: Viewpor
     && Math.abs(left!.scale - right.scale) < TRANSFORM_EPSILON
 }
 
-const baseOffsetX = computed(() => {
-  return getBaseOffsetXForScale(scale.value)
-})
-
-const baseOffsetY = computed(() => {
-  return getBaseOffsetYForScale(scale.value)
-})
-
-const translateX = computed(() => baseOffsetX.value + panX.value)
-const translateY = computed(() => baseOffsetY.value + panY.value)
+const stageOrigin = computed(() => resolveZoomOrigin(null, scale.value))
+const translateX = computed(() => stageOrigin.value.x + panX.value)
+const translateY = computed(() => stageOrigin.value.y + panY.value)
 
 const viewportDotGridStyle = computed<CSSProperties>(() => {
   const mm = props.dotGridSpacingMm ?? 5
@@ -685,7 +663,10 @@ function resolveComparisonZoomLayer(viewportX: number): CardViewportComparisonLa
 
 function resolveZoomOrigin(layer: CardViewportComparisonLayer | null, value: number): { x: number; y: number } {
   if (!layer || props.comparison?.viewMode !== 'side-by-side') {
-    return { x: getBaseOffsetXForScale(value), y: getBaseOffsetYForScale(value) }
+    return {
+      x: viewportWidth.value > 0 ? (viewportWidth.value - props.face.width * value) / 2 : 0,
+      y: viewportHeight.value > 0 ? (viewportHeight.value - props.face.height * value) / 2 : 0,
+    }
   }
   const safeRegion = comparisonSafeRegion.value
   const halfWidth = safeRegion.width / 2
@@ -1272,8 +1253,7 @@ function handleMouseDown(event: MouseEvent) {
   event.preventDefault()
   stopZoomAnimation()
   isPanning.value = true
-  lastPointerX.value = event.clientX
-  lastPointerY.value = event.clientY
+  lastPointer = { x: event.clientX, y: event.clientY }
   stopPan?.()
   stopPan = trackPointerDrag(event, {
     onMove: move => panInput.schedule({ x: move.clientX, y: move.clientY }),
@@ -1291,16 +1271,8 @@ function handleMouseMove(event: MouseEvent) {
 
 function applyPan(point: { x: number; y: number }): void {
   if (!isPanning.value) return
-  const deltaX = point.x - lastPointerX.value
-  const deltaY = point.y - lastPointerY.value
-
-  panX.value += deltaX
-  panY.value += deltaY
-  targetPanX.value = panX.value
-  targetPanY.value = panY.value
-
-  lastPointerX.value = point.x
-  lastPointerY.value = point.y
+  moveBy(point.x - lastPointer.x, point.y - lastPointer.y)
+  lastPointer = point
 }
 
 let stopPan: (() => void) | null = null
@@ -1318,12 +1290,7 @@ function handleWheel(event: WheelEvent) {
   if (!viewport) return
 
   const rect = viewport.getBoundingClientRect()
-  const mouseX = event.clientX - rect.left
-  const mouseY = event.clientY - rect.top
-  const normalizedDelta = normalizeWheelDelta(event.deltaY, event.deltaMode)
-  if (Math.abs(normalizedDelta) < 0.01) return
-  const nextScale = targetScale.value * Math.exp(-normalizedDelta * VIEWPORT_WHEEL_ZOOM_SENSITIVITY)
-  zoomAt(nextScale, mouseX, mouseY)
+  zoomByWheelAt(event.deltaY, event.deltaMode, event.clientX - rect.left, event.clientY - rect.top)
 }
 
 function zoomByWheelAt(
@@ -1332,51 +1299,16 @@ function zoomByWheelAt(
   viewportX: number,
   viewportY: number,
 ): void {
-  const normalizedDelta = normalizeWheelDelta(deltaY, deltaMode)
-  if (Math.abs(normalizedDelta) < 0.01) return
-  zoomAt(
-    targetScale.value * Math.exp(-normalizedDelta * VIEWPORT_WHEEL_ZOOM_SENSITIVITY),
-    viewportX,
-    viewportY,
-  )
+  zoomAround(wheelZoomFactor({ deltaY, deltaMode }, viewportHeight.value || window.innerHeight), viewportX, viewportY)
 }
 
 function zoomBy(factor: number): void {
   const region = resolveViewportSafeRegion(viewportWidth.value, viewportHeight.value, props.viewportInsets)
-  zoomAt(
-    targetScale.value * factor,
-    region.centerX,
-    region.centerY,
-  )
-}
-
-function zoomAt(nextValue: number, viewportX: number, viewportY: number): void {
-  const previousScale = targetScale.value
-  const nextScale = clamp(nextValue, VIEWPORT_MIN_SCALE, VIEWPORT_MAX_SCALE)
-  if (Math.abs(nextScale - previousScale) < 0.0001) return
-
-  const comparisonLayer = resolveComparisonZoomLayer(viewportX)
-  const previousOrigin = resolveZoomOrigin(comparisonLayer, previousScale)
-  const nextOrigin = resolveZoomOrigin(comparisonLayer, nextScale)
-  const previousTranslateX = previousOrigin.x + targetPanX.value
-  const previousTranslateY = previousOrigin.y + targetPanY.value
-  const worldX = (viewportX - previousTranslateX) / previousScale
-  const worldY = (viewportY - previousTranslateY) / previousScale
-
-  targetScale.value = nextScale
-  targetPanX.value = viewportX - nextOrigin.x - worldX * nextScale
-  targetPanY.value = viewportY - nextOrigin.y - worldY * nextScale
-  startZoomAnimation()
+  zoomAround(factor, region.centerX, region.centerY)
 }
 
 function resetView(): void {
-  stopZoomAnimation()
-  panX.value = 0
-  panY.value = 0
-  scale.value = 96 / 25.4
-  targetPanX.value = 0
-  targetPanY.value = 0
-  targetScale.value = 96 / 25.4
+  applyTransform({ x: 0, y: 0, scale: SCREEN_PIXELS_PER_MM })
 }
 
 function fitView(targetRect?: { left: number; top: number; width: number; height: number }, animated = false): void {
@@ -1418,76 +1350,12 @@ function fitContent(
     VIEWPORT_MAX_SCALE,
   )
 
-  stopZoomAnimation()
-  targetPanX.value = regionLeft + regionWidth / 2
-    - getBaseOffsetXForScale(nextScale) - (contentRect.left + contentRect.width / 2) * nextScale
-  targetPanY.value = regionTop + regionHeight / 2
-    - getBaseOffsetYForScale(nextScale) - (contentRect.top + contentRect.height / 2) * nextScale
-  targetScale.value = nextScale
-  if (animated) { startZoomAnimation(); return }
-  panX.value = targetPanX.value
-  panY.value = targetPanY.value
-  scale.value = nextScale
-}
-
-function normalizeWheelDelta(deltaY: number, deltaMode: number): number {
-  return normalizeViewportWheelDelta(deltaY, deltaMode, viewportHeight.value || window.innerHeight)
-}
-
-function getBaseOffsetXForScale(value: number): number {
-  if (viewportWidth.value <= 0) {
-    return 0
-  }
-  return (viewportWidth.value - props.face.width * value) / 2
-}
-
-function getBaseOffsetYForScale(value: number): number {
-  if (viewportHeight.value <= 0) {
-    return 0
-  }
-  return (viewportHeight.value - props.face.height * value) / 2
-}
-
-function startZoomAnimation() {
-  if (zoomAnimationFrame !== null) {
-    return
-  }
-
-  const animate = () => {
-    const scaleDelta = targetScale.value - scale.value
-    const panXDelta = targetPanX.value - panX.value
-    const panYDelta = targetPanY.value - panY.value
-
-    if (
-      Math.abs(scaleDelta) < VIEWPORT_ZOOM_ANIMATION_EPSILON &&
-      Math.abs(panXDelta) < VIEWPORT_ZOOM_ANIMATION_EPSILON &&
-      Math.abs(panYDelta) < VIEWPORT_ZOOM_ANIMATION_EPSILON
-    ) {
-      scale.value = targetScale.value
-      panX.value = targetPanX.value
-      panY.value = targetPanY.value
-      zoomAnimationFrame = null
-      return
-    }
-
-    scale.value += scaleDelta * VIEWPORT_ZOOM_ANIMATION_SMOOTHING
-    panX.value += panXDelta * VIEWPORT_ZOOM_ANIMATION_SMOOTHING
-    panY.value += panYDelta * VIEWPORT_ZOOM_ANIMATION_SMOOTHING
-
-    zoomAnimationFrame = requestAnimationFrame(animate)
-  }
-
-  zoomAnimationFrame = requestAnimationFrame(animate)
-}
-
-function stopZoomAnimation() {
-  if (zoomAnimationFrame !== null) {
-    cancelAnimationFrame(zoomAnimationFrame)
-    zoomAnimationFrame = null
-  }
-  targetScale.value = scale.value
-  targetPanX.value = panX.value
-  targetPanY.value = panY.value
+  const origin = resolveZoomOrigin(null, nextScale)
+  applyTransform({
+    x: regionLeft + regionWidth / 2 - origin.x - (contentRect.left + contentRect.width / 2) * nextScale,
+    y: regionTop + regionHeight / 2 - origin.y - (contentRect.top + contentRect.height / 2) * nextScale,
+    scale: nextScale,
+  }, animated)
 }
 
 function handleBlockClick(blockId: string, event: MouseEvent) {
@@ -2343,12 +2211,11 @@ watch(
       return
     }
 
-    if (zoomAnimationFrame !== null) {
+    if (isAnimating()) {
       return
     }
 
     pendingTransformEchoes = []
-    stopZoomAnimation()
     applyViewportTransform(nextTransform)
     lastEmittedTransform = { ...nextTransform }
     requestSelectionFrameSync()
@@ -2387,7 +2254,6 @@ onBeforeUnmount(() => {
   stopTransform()
   stopRotate()
   stopFaceDimensionDrag()
-  stopZoomAnimation()
   resizeObserver?.disconnect()
   resizeObserver = null
   document.fonts?.removeEventListener('loadingdone', requestSelectionFrameSync)

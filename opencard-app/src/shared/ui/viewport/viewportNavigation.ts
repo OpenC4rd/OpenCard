@@ -2,7 +2,7 @@
 export const SCREEN_PIXELS_PER_MM = 96 / 25.4
 export const VIEWPORT_MIN_SCALE = 0.1 * SCREEN_PIXELS_PER_MM
 export const VIEWPORT_MAX_SCALE = 20 * SCREEN_PIXELS_PER_MM
-export const VIEWPORT_WHEEL_ZOOM_SENSITIVITY = 0.0015
+const VIEWPORT_WHEEL_ZOOM_SENSITIVITY = 0.0015
 export const VIEWPORT_ZOOM_ANIMATION_SMOOTHING = 0.25
 export const VIEWPORT_ZOOM_ANIMATION_EPSILON = 0.001
 export const VIEWPORT_FIT_PADDING = 32
@@ -27,7 +27,7 @@ const VIEWPORT_WHEEL_LINE_HEIGHT = 16
 const VIEWPORT_MAX_WHEEL_DELTA_PX = 240
 
 
-export function normalizeViewportWheelDelta(
+function normalizeViewportWheelDelta(
   deltaY: number,
   deltaMode: number,
   pageHeight: number,
@@ -69,7 +69,7 @@ export const VIEWPORT_ZOOM_STEP = 1.25
 export const VIEWPORT_KEYBOARD_PAN_STEP = 32
 
 /** 一次滚轮对应的缩放倍数。 */
-export function wheelZoomFactor(event: WheelEvent, pageHeight: number): number {
+export function wheelZoomFactor(event: Pick<WheelEvent, 'deltaY' | 'deltaMode'>, pageHeight: number): number {
   return Math.exp(-normalizeViewportWheelDelta(event.deltaY, event.deltaMode, pageHeight) * VIEWPORT_WHEEL_ZOOM_SENSITIVITY)
 }
 

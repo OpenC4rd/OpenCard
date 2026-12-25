@@ -20,13 +20,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { clamp } from '../../shared/model/number'
 import type { ProjectIconCatalogEntry } from '../../features/workspace/services/projectIconCatalog'
 import ProjectIconView from '../../features/workspace/components/ProjectIconView.vue'
 import { iconSize } from '../../shared/model/iconGeometry'
 import { readProjectIconSize } from '../../features/workspace/services/projectIconDimensionResolver'
 import { handleViewportKey, wheelZoomFactor } from '../../shared/ui/viewport/viewportNavigation'
 import { usePointerPan } from '../../shared/ui/viewport/usePointerPan'
+import { useZoomPan } from '../../shared/ui/viewport/useZoomPan'
 import OcOverlayToolbar from '../standard/OcOverlayToolbar.vue'
 import { createViewportToolbarItems, handleViewportToolbar } from '../standard/overlayToolbarItems'
 
@@ -40,14 +40,12 @@ const UNMEASURED_BOX = 128
 const props = defineProps<{ entry: ProjectIconCatalogEntry }>()
 const { t } = useI18n()
 const viewportRef = ref<HTMLElement | null>(null)
-const scale = ref(1)
-const panX = ref(0)
-const panY = ref(0)
-function panBy(deltaX: number, deltaY: number): void {
-  panX.value += deltaX
-  panY.value += deltaY
-}
-const pan = usePointerPan(viewportRef, { panBy })
+/** 视口中心，图标从这里起画。 */
+const center = () => ({ x: (viewportRef.value?.clientWidth ?? 0) / 2, y: (viewportRef.value?.clientHeight ?? 0) / 2 })
+const { panX, panY, scale, applyTransform, moveBy, zoomBy: zoomAround, stopZoomAnimation } = useZoomPan({
+  minScale: MIN_SCALE, maxScale: MAX_SCALE, originAt: center,
+})
+const pan = usePointerPan(viewportRef, { panBy: moveBy, onStart: stopZoomAnimation })
 const isPanning = pan.isPanning
 
 /**
@@ -136,31 +134,26 @@ function handleToolbarSelect(payload: { key: string, value?: string }): void {
   handleViewportToolbar(payload, renderedScale.value, { zoomBy, reset: resetView })
 }
 
-/** 以画布中心缩放：图标始终居中长大，平移量不动。比例相对“适应画布”，回到 1 就是适应。 */
-function setScale(nextValue: number): void {
-  scale.value = clamp(nextValue, MIN_SCALE, MAX_SCALE)
-}
-
 function zoomBy(factor: number): void {
-  setScale(scale.value * factor)
+  const { x, y } = center()
+  zoomAround(factor, x, y)
 }
 
 /** Fits the icon in the canvas as it is now. Opening an icon, the fit button and double-click all land here. */
 function resetView(): void {
   fitBase.value = measureFit()
-  scale.value = 1
-  panX.value = 0
-  panY.value = 0
+  applyTransform({ x: 0, y: 0, scale: 1 })
 }
 
 function handleWheel(event: WheelEvent): void {
   const viewport = viewportRef.value
   if (!viewport) return
-  zoomBy(wheelZoomFactor(event, viewport.clientHeight || window.innerHeight))
+  const rect = viewport.getBoundingClientRect()
+  zoomAround(wheelZoomFactor(event, viewport.clientHeight || window.innerHeight), event.clientX - rect.left, event.clientY - rect.top)
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  handleViewportKey(event, { zoomBy, reset: resetView, panBy })
+  handleViewportKey(event, { zoomBy, reset: resetView, panBy: moveBy })
 }
 </script>
 

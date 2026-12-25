@@ -72,8 +72,9 @@ import {
   fitContentScale,
   handleViewportKey,
 } from '../../shared/ui/viewport/viewportNavigation'
-import { useFittedViewport, type ViewportTransform } from '../../shared/ui/viewport/useFittedViewport'
+import { useFittedViewport } from '../../shared/ui/viewport/useFittedViewport'
 import { usePointerPan } from '../../shared/ui/viewport/usePointerPan'
+import type { ViewportTransform } from '../../shared/ui/viewport/useZoomPan'
 import { useProjectStore } from '../../features/workspace/store/projectStore'
 import OcText from '../base/OcText.vue'
 import OcOverlayToolbar from '../standard/OcOverlayToolbar.vue'
@@ -204,7 +205,7 @@ function handleToolbarSelect(payload: { key: string, value?: string }): void {
   if (payload.key === 'toggle-pixelated') props.session.updateViewState('image-preview', { pixelated: !pixelated.value })
 }
 
-function applyViewportTransform(value?: ViewportTransform): void {
+function applyViewportTransform(value: ViewportTransform = { x: 0, y: 0, scale: 1 }): void {
   lastEmittedTransform = view.applyTransform(value)
 }
 
