@@ -60,6 +60,8 @@ type UseCdeTreeOpsOptions = {
   refreshDocumentState: (structural?: boolean) => void
   markDocumentChanged: (mode?: CdeDocumentChangeMode, target?: string, structural?: boolean) => void
   exportCustomBlock?: (block: CardBlock) => void
+  /** 删除前先问用户；同意后调用 run。 */
+  confirmDelete?: (run: () => void) => void
 }
 
 export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
@@ -214,7 +216,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
 
   function handleBlockAction(event: OcNodeActionEvent): void {
     if (event.actionKey === 'delete' && options.selectedBlockKeys.value.includes(event.key)) {
-      deleteBlocks(options.selectedBlockKeys.value)
+      requestDeleteBlocks(options.selectedBlockKeys.value)
       return
     }
     selectKeys([event.key])
@@ -232,7 +234,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
 
   function handleRootAction(actionKey: string): void {
     if (actionKey === 'delete-selected') {
-      deleteBlocks(options.selectedBlockKeys.value)
+      requestDeleteBlocks(options.selectedBlockKeys.value)
       return
     }
     const target = actionKey.endsWith('-selected') ? selectedBlock.value : null
@@ -254,7 +256,7 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
         if (target) duplicateBlock(target)
         return
       case 'delete':
-        if (target) deleteBlocks([target.id])
+        if (target) requestDeleteBlocks([target.id])
         return
       case 'bring-forward':
       case 'bring-forward-selected':
@@ -508,6 +510,12 @@ export function useCdeTreeOps(options: UseCdeTreeOpsOptions) {
     options.selectedBlockKeys.value = pastedIds
     options.markDocumentChanged('action', 'clipboard-paste', true)
     return pastedIds
+  }
+
+  function requestDeleteBlocks(keys: readonly string[]): void {
+    if (keys.length === 0) return
+    if (options.confirmDelete) options.confirmDelete(() => deleteBlocks(keys))
+    else deleteBlocks(keys)
   }
 
   function deleteBlocks(requestedKeys: readonly string[]): void {

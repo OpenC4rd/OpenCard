@@ -12,6 +12,8 @@ import {
   createTextBlock,
 } from '../../entities/card/model'
 import type { SessionNavigationToken } from '../editor-runtime/model/editorIssue'
+import enUS from '../../locales/en-US'
+import { useAppSettingsStore } from '../settings/store/appSettingsStore'
 import * as notices from '../notifications/titlebarNotices'
 import { fileSystemService } from '../workspace/services/fileSystemService'
 import {
@@ -197,6 +199,44 @@ describe('CardDesignEditor issue navigation', () => {
     const updated = emittedDocument(wrapper)
     expect(updated.faces.front.children).toEqual([])
     expect(structureTree.props('selectedKeys')).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('asks before deleting a block while a card is selected, until told not to', async () => {
+    const settings = useAppSettingsStore()
+    settings.updateSetting('workspace.confirmBlockDelete', true)
+    const wrapper = mountCde({
+      props: { cardDesignerView: { activeFace: 'front', selectedInstanceId: 'instance-1' } },
+      stubs: { OcTree: cdeStub('OcTree', { props: { role: String, selectedKeys: Array }, emits: ['action'] }) },
+    })
+    const blocks = () => (editorViewport(wrapper).props('face') as FaceBlockShape).children[0]?.block.children.length
+    const requestDelete = async (key: string) => {
+      editorTrees(wrapper).structureTree.vm.$emit('action', { key, actionKey: 'delete' })
+      await nextTick()
+    }
+    const dialog = () => wrapper.findComponent({ name: 'DeleteBlockDialog' }).findComponent({ name: 'OcDialog' })
+    const press = async (label: string) => {
+      await dialog().findAll('button').find(button => button.text() === label)!.trigger('click')
+      await nextTick()
+    }
+
+    await requestDelete('text-1')
+    expect(dialog().props('open')).toBe(true)
+    await dialog().get('input[type=checkbox]').setValue(true)
+    await press(enUS.cardDesigner.deleteBlock.cancel)
+    expect(blocks()).toBe(1)
+    expect(settings.settings.value.workspace.confirmBlockDelete).toBe(true)
+
+    await requestDelete('text-1')
+    await dialog().get('input[type=checkbox]').setValue(true)
+    await press(enUS.cardDesigner.deleteBlock.confirm)
+    expect(blocks()).toBe(0)
+    expect(settings.settings.value.workspace.confirmBlockDelete).toBe(false)
+
+    await requestDelete('container-1')
+    expect(dialog().props('open')).toBe(false)
+    expect(blocks()).toBeUndefined()
+    settings.updateSetting('workspace.confirmBlockDelete', true)
     wrapper.unmount()
   })
 

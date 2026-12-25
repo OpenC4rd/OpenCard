@@ -237,6 +237,7 @@
       @close="exportCustomBlockTarget = null" @submit="confirmExportCustomBlock" />
     <CardCombinationDialog :initial-cards="combinationCards" :instances="cardDoc?.instances ?? []" :display-name="displayName"
       @close="combinationCards = null" @submit="createCombinations" />
+    <DeleteBlockDialog ref="deleteBlockDialog" :card-selected="selectedCardId !== BLUEPRINT_CARD_ID" />
     <DataTableWorkbookImportDialog :result="pendingDataTableWorkbookImport" @cancel="cancelDataTableWorkbookImport"
       @confirm="confirmDataTableWorkbookImport" />
   </div>
@@ -270,6 +271,7 @@ import PropertyEditor from '../../shared/ui/property-editor/PropertyEditor.vue'
 import type { PropertyEditorFieldActionIntent, PropertyFieldCapabilities } from '../../shared/ui/property-editor/propertyEditor.types'
 import AdditionalFieldCreateDialog from '../../shared/ui/property-editor/AdditionalFieldCreateDialog.vue'
 import CardCombinationDialog from './CardCombinationDialog.vue'
+import DeleteBlockDialog from './DeleteBlockDialog.vue'
 import ExportCustomBlockDialog from './ExportCustomBlockDialog.vue'
 import CdeTablePreviewInfo from './CdeTablePreviewInfo.vue'
 import OcEmpty from '../../components/base/OcEmpty.vue'
@@ -929,6 +931,8 @@ const { canvasFace, ...canvasHiding } = useCdeCanvasHiding({
   getViewFace: () => viewFace.value,
 })
 
+const deleteBlockDialog = ref<InstanceType<typeof DeleteBlockDialog> | null>(null)
+
 // 结构树与块编辑协议。
 const {
   blockTreeData,
@@ -959,6 +963,7 @@ const {
   refreshDocumentState,
   markDocumentChanged,
   exportCustomBlock: exportContainerAsCustomBlock,
+  confirmDelete: run => deleteBlockDialog.value?.request(run),
 })
 
 async function copySelectedBlocks(): Promise<void> {

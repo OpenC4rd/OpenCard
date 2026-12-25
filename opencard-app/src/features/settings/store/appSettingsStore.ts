@@ -139,6 +139,8 @@ export function createAppSettingsStore(
       candidate.workspace.dataTableFieldMenuMode = value as AppSettings['workspace']['dataTableFieldMenuMode']
     } else if (key === 'workspace.structureTreeScrollToSelection') {
       candidate.workspace.structureTreeScrollToSelection = value as boolean
+    } else if (key === 'workspace.confirmBlockDelete') {
+      candidate.workspace.confirmBlockDelete = value === true
     } else if (key === 'workspace.hideDotFiles') {
       candidate.workspace.hideDotFiles = value as boolean
     } else if (key === 'workspace.showWelcomeBackground') {

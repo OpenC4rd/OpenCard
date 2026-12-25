@@ -400,6 +400,10 @@ export function useSettingsViewModel(
             title: options.translate('settings.fields.structureTreeScrollToSelection', 'Scroll to selected block'), fieldType: 'boolean',
           }, settings.workspace.structureTreeScrollToSelection,
           options.translate('settings.descriptions.structureTreeScrollToSelection', 'Scrolls the structure tree to the selected block.')),
+          fieldItem('workspace.confirmBlockDelete', {
+            title: options.translate('settings.fields.confirmBlockDelete', 'Block deletion reminder'), fieldType: 'boolean',
+          }, settings.workspace.confirmBlockDelete,
+          options.translate('settings.descriptions.confirmBlockDelete', 'Reminds you that deleting a block affects every card.')),
         ], { icon: 'mdiFileTreeOutline' }),
         card('canvas-assist', options.translate('settings.cards.canvasAssist', 'Canvas assist'), [
           fieldItem('workspace.cdeDotGridSpacingMm', {

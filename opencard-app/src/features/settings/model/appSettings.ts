@@ -170,6 +170,7 @@ export type AppSettingKey =
   | 'rendering.customBlockMaxNodes'
   | 'workspace.structureTreeSelectionBehavior'
   | 'workspace.structureTreeScrollToSelection'
+  | 'workspace.confirmBlockDelete'
   | 'workspace.dataTableFieldMenuMode'
   | 'workspace.hideDotFiles'
   | 'workspace.showWelcomeBackground'
@@ -240,6 +241,8 @@ export interface AppSettings {
     autoSaveIntervalSeconds: number
     structureTreeSelectionBehavior: StructureTreeSelectionBehavior
     structureTreeScrollToSelection: boolean
+    /** 选中卡牌时删除块，先提醒会影响整套卡。 */
+    confirmBlockDelete: boolean
     dataTableFieldMenuMode: 'category' | 'expanded'
     hideDotFiles: boolean
     /** 欢迎页的背景效果（桌游封面墙 + 引力背景）。 */
@@ -336,6 +339,7 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = Object.freeze({
     autoSaveIntervalSeconds: 30,
     structureTreeSelectionBehavior: 'expand-exclusive',
     structureTreeScrollToSelection: true,
+    confirmBlockDelete: true,
     dataTableFieldMenuMode: 'category',
     hideDotFiles: true,
     showWelcomeBackground: true,
@@ -388,9 +392,7 @@ function clampTitleBarNoticeHistoryLimit(value: unknown): number {
 }
 
 function clampTipsIntervalMinutes(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return DEFAULT_APP_SETTINGS.shell.tipsIntervalMinutes
-  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_APP_SETTINGS.shell.tipsIntervalMinutes
   return Math.min(MAX_TIPS_INTERVAL_MINUTES, Math.max(MIN_TIPS_INTERVAL_MINUTES, Math.round(value)))
 }
 
@@ -673,10 +675,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       phaseImageSpeed: clampPhaseImageSpeed(appearance.phaseImageSpeed),
       transitionSpeed: oneOf(appearance.transitionSpeed, ['0.5x', '1x', '2x', 'off'], DEFAULT_APP_SETTINGS.appearance.transitionSpeed),
       micaBackground: appearance.micaBackground === true,
-      themes: {
-        dark: normalizeThemeSettings('dark', themes.dark),
-        light: normalizeThemeSettings('light', themes.light),
-      },
+      themes: { dark: normalizeThemeSettings('dark', themes.dark), light: normalizeThemeSettings('light', themes.light) },
     },
     shell: {
       titleBarNoticeHistoryLimit: clampTitleBarNoticeHistoryLimit(shell.titleBarNoticeHistoryLimit),
@@ -707,6 +706,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       dataTableFieldMenuMode: oneOf(workspace.dataTableFieldMenuMode, ['category', 'expanded'], 'category'),
       structureTreeScrollToSelection: booleanOr(workspace.structureTreeScrollToSelection,
         defaults.workspace.structureTreeScrollToSelection),
+      confirmBlockDelete: booleanOr(workspace.confirmBlockDelete, defaults.workspace.confirmBlockDelete),
       hideDotFiles: booleanOr(workspace.hideDotFiles, defaults.workspace.hideDotFiles),
       showWelcomeBackground: booleanOr(workspace.showWelcomeBackground, defaults.workspace.showWelcomeBackground),
       showSelectionPositionOnMove: booleanOr(workspace.showSelectionPositionOnMove, defaults.workspace.showSelectionPositionOnMove),
