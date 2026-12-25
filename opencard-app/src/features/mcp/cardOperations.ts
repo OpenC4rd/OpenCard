@@ -5,6 +5,7 @@ import { isInstanceBlockFieldOverridable } from '../../entities/card/instance'
 import {
   createBlock,
   createBlockAdditionalField,
+  deleteBlockProperty,
   isCardStoredValue,
   removeBlockAdditionalFieldDefinition,
   type AdditionalFieldDefinition,
@@ -183,6 +184,8 @@ class Editor {
   addBlock(container: BlockContainer, spec: BlockSpec): void {
     const id = this.newId(spec.id)
     const block = createBlock(spec.type as 'text-block', id ? { id } : {}) as CardBlock
+    // 界面里新建的块带一个初始大小；这里没写就是没写，按内容撑开
+    for (const side of ['width', 'height']) deleteBlockProperty(block, side)
     if (block.type === 'slot-block') block.slot = this.nextSlot()
     this.setBlockFields(block, spec.fields ?? {})
     if (spec.children && !isBlockContainer(block)) throw new McpToolError(`A ${spec.type} cannot hold children`)
@@ -253,6 +256,23 @@ class Editor {
       }
     }
     for (const [blockId, overrides] of Object.entries(card.data)) if (Object.keys(overrides).length === 0) delete card.data[blockId]
+  }
+
+  /** 脚本能反复跑：写到的卡牌整张换成给的内容，没有的新建。父卡可以排在后面，所以先建齐再填。 */
+  putCards(cards: readonly (CardValues & { id: string; name: string })[], removeOthers: boolean): void {
+    const ids = new Set(cards.map(card => card.id))
+    if (ids.size < cards.length) throw new McpToolError('Every card needs its own id')
+    if (removeOthers) this.removeCards(this.document.instances.filter(card => !ids.has(card.id)).map(card => card.id))
+    const existing = new Set(this.document.instances.map(card => card.id))
+    const targets = cards.map(({ id, name }) => {
+      if (!existing.has(id)) this.newId(id)
+      return { ...createCard(name), id }
+    })
+    const replaced = new Map(targets.map(card => [card.id, card]))
+    this.document.instances = this.document.instances.map(card => replaced.get(card.id) ?? card)
+    this.insertCards(targets.filter(card => !existing.has(card.id)))
+    cards.forEach(({ id: _id, ...card }, position) => this.setCard(targets[position]!, card))
+    if (removeOthers) this.document.instances = targets
   }
 
   removeCards(ids: readonly string[]): void {
@@ -431,6 +451,16 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     { id: text, ...CARD_FIELDS },
     ['id'],
     (editor, { id, ...card }) => editor.setCard(editor.card(id), card),
+  ),
+  put_cards: operation<{ cards: (CardValues & { id: string; name: string })[]; removeOthers?: boolean }>(
+    'Write many cards at once: each is created, or replaced completely if its id exists. Safe to run again after fixing the ' +
+    'data. Cards may extend others in the same list.',
+    {
+      cards: { type: 'array', minItems: 1, items: objectSchema({ id: text, ...CARD_FIELDS }, ['id', 'name']) },
+      removeOthers: { type: 'boolean', description: 'Also remove every card not listed and follow the order of the list.' },
+    },
+    ['cards'],
+    (editor, { cards, removeOthers }) => editor.putCards(cards, removeOthers ?? false),
   ),
   move_card: operation<{ id: string; index: number }>('Reorder a card.', { id: text, index }, ['id', 'index'], (editor, { id, index }) => {
     const moved = editor.card(id)

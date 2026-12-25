@@ -67,11 +67,14 @@ function mergeRecord<T>(target: Record<string, T>, changes: Record<string, T | n
 
 async function describeProject(host: McpHost) {
   const { project } = host
-  if (!project.projectPath.value) {
+  const path = project.projectPath.value
+  const missing = path !== '' && !(await fileSystemService.fileExists(path))
+  if (!path || missing) {
     const templates = useProjectTemplateStore()
     await templates.load()
     return {
       open: false,
+      ...(missing ? { note: `The project open in OpenCard, ${path}, was moved or deleted; open another one.` } : {}),
       recentProjects: host.recentProjects(),
       templates: templates.templates.value.map(({ key, name, description }) => ({ key, name, description })),
     }

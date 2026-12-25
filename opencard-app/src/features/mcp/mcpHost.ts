@@ -57,6 +57,7 @@ function findSession(host: McpHost, relativePath: string): EditorSession | undef
 export async function readProjectText(host: McpHost, relativePath: string): Promise<string> {
   const session = findSession(host, relativePath)
   if (!session) return await host.project.readFile(relativePath)
+  await session.reloadFromDisk()
   await session.flush()
   return session.state.draftContent
 }
@@ -76,6 +77,12 @@ export async function editProjectText(
     const { state } = session
     if (state.mode === 'diff')
       throw new McpToolError(`${relativePath} is showing a version comparison in OpenCard; the user must leave it first`)
+    // 目录监听要等一会儿才报，刚被脚本改过的文件在这里先跟上
+    await session.reloadFromDisk()
+    if (state.changedOnDisk)
+      throw new McpToolError(
+        `${relativePath} was changed on disk while OpenCard has unsaved edits to it; the user must save or undo them first`,
+      )
     await session.flush()
     saved = !state.isDirty
     const before = state.draftContent

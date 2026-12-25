@@ -16,7 +16,7 @@ import { composeExportPage } from '../exporting/composeExportPage'
 import { createDefaultOpenCardContent } from '../workspace/store/editorSessionManager'
 import { applyCardOperations, OPERATIONS_SCHEMA } from './cardOperations'
 import { createProjectFile, editProjectText, projectRelativePath, readProjectText, type McpHost } from './mcpHost'
-import { defineTool, McpToolError, type McpImage, type McpSchema, type McpTool } from './mcpTool'
+import { defineTool, findSchemaProblem, McpToolError, type McpImage, type McpSchema, type McpTool } from './mcpTool'
 
 const BLUEPRINT = 'blueprint'
 const MAX_IMAGES = 12
@@ -58,6 +58,20 @@ function summarizeIssues(entries: readonly { card: string; issues: readonly Card
     }
   }
   return [...summaries.values()]
+}
+
+/** 只留这次改动带来的问题：同一张卡或母版上早就有的不再重复。 */
+function newIssues(
+  before: Awaited<ReturnType<typeof collectIssues>>,
+  after: Awaited<ReturnType<typeof collectIssues>>,
+): Awaited<ReturnType<typeof collectIssues>> {
+  const keyOf = (card: string, { type, location, token, parameters }: CardPipelineIssue) =>
+    JSON.stringify([card, type, location.faceKey, location.blockId, location.fieldKey, token ?? parameters])
+  const known = new Set(before.flatMap(({ card, issues }) => issues.map(issue => keyOf(card, issue))))
+  return after.map(({ card, issues }) => ({
+    card,
+    issues: issues.filter(issue => !known.has(keyOf(card, issue)) && !known.has(keyOf(BLUEPRINT, issue))),
+  }))
 }
 
 /** 去掉写不了也用不上的内部字段。 */
@@ -152,15 +166,27 @@ async function prepareCards(
   return await prepare()
 }
 
-function summarizeRenders(prepared: Awaited<ReturnType<typeof prepareCards>>): IssueSummary[] {
-  return summarizeIssues(prepared.map(({ card, render }) => ({
+function renderIssues(prepared: Awaited<ReturnType<typeof prepareCards>>): { card: string; issues: CardPipelineIssue[] }[] {
+  return prepared.map(({ card, render }) => ({
     card,
     issues: [...render.issues, ...validateTextFit(render.document, card === BLUEPRINT ? null : card, render.resources)],
-  })))
+  }))
 }
 
-async function checkDocument(host: McpHost, path: string, document: CardDocument, language?: string): Promise<IssueSummary[]> {
-  return summarizeRenders(await prepareCards(host, path, document, [null, ...document.instances], language))
+async function collectIssues(host: McpHost, path: string, document: CardDocument, language?: string) {
+  return renderIssues(await prepareCards(host, path, document, [null, ...document.instances], language))
+}
+
+async function readOperations(file: string): Promise<unknown[]> {
+  let operations: unknown
+  try {
+    operations = JSON.parse(await fileSystemService.readFile(normalizePath(file)))
+  } catch (error) {
+    throw new McpToolError(`Could not read ${file} as JSON: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  const problem = findSchemaProblem({ type: 'array', minItems: 1 }, operations, 'operationsFile')
+  if (problem) throw new McpToolError(problem)
+  return operations as unknown[]
 }
 
 export function createDocumentTools(host: McpHost): McpTool[] {
@@ -219,26 +245,37 @@ export function createDocumentTools(host: McpHost): McpTool[] {
         return { data: compact({ path, faces: document.faces, cardCount: document.instances.length }) }
       },
     }),
-    defineTool<{ path: string; operations: unknown[] }>({
+    defineTool<{ path: string; operations?: unknown[]; operationsFile?: string }>({
       name: 'edit_document',
       title: 'Edit card document',
       destructive: true,
       description:
-        'Change a card document with a batch of operations and save it. Returns the new blocks and cards and any rendering problems. ' +
+        'Change a card document with a batch of operations and save it. Returns the new blocks and cards and the rendering problems ' +
+        'this change caused. For many cards write the operations to a JSON file with a script and pass operationsFile. ' +
         'An open document updates live in OpenCard and one call is one undo step. Render cards afterwards to check the look.',
-      properties: { path: pathSchema, operations: OPERATIONS_SCHEMA },
-      required: ['path', 'operations'],
-      run: async ({ path: input, operations }) => {
+      properties: {
+        path: pathSchema,
+        operations: OPERATIONS_SCHEMA,
+        operationsFile: { type: 'string', description: 'Instead of operations: absolute path of a JSON file holding that same array.' },
+      },
+      required: ['path'],
+      run: async ({ path: input, operations: inline, operationsFile }) => {
         const path = documentPath(host, input)
+        if ((inline === undefined) === (operationsFile === undefined)) throw new McpToolError('Pass either operations or operationsFile')
+        const operations = inline ?? await readOperations(operationsFile!)
+        let before: CardDocument | undefined
         let result: ReturnType<typeof applyCardOperations> | undefined
         const catalog = host.project.renderEnvironment.value.customBlockCatalog
         const saved = await editProjectText(host, path, content => {
-          result = applyCardOperations(parseDocument(path, content), operations, {
+          before = parseDocument(path, content)
+          result = applyCardOperations(before, operations, {
             publicFields: block => resolveCustomBlockPublicFields(block, catalog),
           })
           return stringifyCardDocument(result.document)
         })
-        return { data: { ...saved, created: result!.created, problems: await checkDocument(host, path, result!.document) } }
+        const problems = newIssues(await collectIssues(host, path, before!), await collectIssues(host, path, result!.document))
+        const cardCount = result!.document.instances.length
+        return { data: { ...saved, created: result!.created, cardCount, problems: summarizeIssues(problems) } }
       },
     }),
     defineTool<{ path: string; language?: string }>({
@@ -253,7 +290,8 @@ export function createDocumentTools(host: McpHost): McpTool[] {
       required: ['path'],
       run: async ({ path: input, language }) => {
         const path = documentPath(host, input)
-        return { data: { problems: await checkDocument(host, path, parseDocument(path, await readProjectText(host, path)), language) } }
+        const document = parseDocument(path, await readProjectText(host, path))
+        return { data: { problems: summarizeIssues(await collectIssues(host, path, document, language)) } }
       },
     }),
     defineTool<{ path: string; cards?: string[]; faces?: CardFaceKey[]; dpi?: number; language?: string; sheet?: boolean }>({
@@ -309,12 +347,14 @@ export function createDocumentTools(host: McpHost): McpTool[] {
         } finally {
           assets.clear()
         }
+        // 换字体不影响这台电脑上看到的样子，留给 check_document 说
+        const problems = summarizeIssues(renderIssues(prepared)).filter(({ problem }) => problem !== 'resource.system-font')
         const images: McpImage[] = sheet
           ? [{ data: toBase64((await composeExportPage(layout, new Map(drawn.entries()), drawDpi, new AbortController().signal)).jpeg),
             mimeType: 'image/jpeg' }]
           : drawn.map(bytes => ({ data: toBase64(bytes), mimeType: 'image/png' }))
         return {
-          data: { ...(sheet ? { columns: layout.columns } : {}), images: order, problems: summarizeRenders(prepared) },
+          data: { ...(sheet ? { columns: layout.columns } : {}), images: order, problems },
           images,
         }
       },
