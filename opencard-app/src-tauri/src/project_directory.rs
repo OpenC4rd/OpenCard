@@ -39,7 +39,12 @@ fn count_children(path: &Path) -> Option<ChildCounts> {
         hidden_children: 0,
     };
     for entry in std::fs::read_dir(path).ok()?.flatten() {
-        if entry.file_name().to_string_lossy().starts_with('.') {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("._") {
+            continue;
+        }
+        if name.starts_with('.') {
             counts.hidden_children += 1
         } else {
             counts.visible_children += 1

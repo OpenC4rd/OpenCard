@@ -105,6 +105,9 @@ export interface FileSystemService {
   stopWatching(id: string): Promise<void>
 }
 
+/** macOS 在 exFAT 这类磁盘上给每个文件配的 `._` 伴生文件，不是用户的内容。 */
+const isCompanionFile = (name: string) => name.startsWith('._')
+
 class FileSystemServiceImpl implements FileSystemService {
   async openProject(title: string): Promise<string | null> {
     return await this.pickDirectory(title)
@@ -223,7 +226,7 @@ class FileSystemServiceImpl implements FileSystemService {
 
   async readDirectory(path: string, recursive: boolean = false): Promise<DirEntry[]> {
     if (!recursive) {
-      return await readDir(path)
+      return (await readDir(path)).filter(entry => !isCompanionFile(entry.name))
     }
 
     return await this.readDirectoryEntries(path, Number.POSITIVE_INFINITY)
@@ -253,7 +256,7 @@ class FileSystemServiceImpl implements FileSystemService {
               path: dirPath, requestId, countChildren: options.countChildren ?? false,
             })
             options.signal?.throwIfAborted()
-            entries.push(...batch.entries)
+            entries.push(...batch.entries.filter(entry => !isCompanionFile(entry.name)))
             if (batch.done) break
             await taskScheduler.yieldToUi(options.signal)
           }
@@ -261,7 +264,7 @@ class FileSystemServiceImpl implements FileSystemService {
           options.signal?.removeEventListener('abort', cancel)
           await invoke('cancel_project_directory', { requestId })
         }
-      } else await taskScheduler.forEach(await readDir(dirPath), entry => entries.push(entry), options.signal)
+      } else await taskScheduler.forEach(await fileSystemService.readDirectory(dirPath), entry => entries.push(entry), options.signal)
       options.signal?.throwIfAborted()
       const readMs = performance.now() - readStartedAt
       directoryWalkMetrics.reads += 1

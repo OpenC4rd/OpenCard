@@ -34,6 +34,8 @@ export type EditorSessionState = {
    * clears this and leaves the session dirty, which is when the mark means something.
    */
   autoSavePending?: boolean
+  /** 别处改过这个文件，而这里还有没保存的改动：两边只能留一个，由用户决定。 */
+  changedOnDisk?: boolean
   isPreview: boolean
   /** undefined: not declared yet; null: use the resource name. */
   presentation?: EditorPresentation | null
@@ -78,10 +80,14 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
 
   function updateContent(content: string, meta?: ContentHistoryOperationMeta): void {
     if (closed || state.mode === 'diff') return
+    applyContent(content, meta)
+    scheduleImmediateSave()
+  }
+
+  function applyContent(content: string, meta?: ContentHistoryOperationMeta): void {
     if (history.kind(state.id) === 'none' || (history.kind(state.id) === 'monaco' && !history.getMonacoModel(state.id))) {
       publish(content, content !== state.savedContent)
     } else history.recordContent(state.id, content, meta)
-    scheduleImmediateSave()
   }
 
   /** Every content change of an immediate-save editor goes to disk: edits, and undo/redo alike. */
@@ -152,6 +158,7 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
       state.editorId = resolveFileTypeById(state.fileTypeId).editorId
     }
     state.savedContent = savedContent
+    state.changedOnDisk = false
     if (!newerContent && savedContent !== content) {
       history.recordContent(state.id, savedContent)
       state.draftContent = savedContent
@@ -167,6 +174,27 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     return result
   }
   function save(path?: string): Promise<SessionSaveResult> { return enqueueSave(path) }
+
+  /** 磁盘上的内容换了就跟上，能撤销；自己还有没保存的改动时不动，只标记出来。和保存排队，免得读到一半的自己。 */
+  function reloadFromDisk(): Promise<void> {
+    const result = saveQueue.then(async () => {
+      const path = state.path
+      if (closed || !path || declaration()?.content === 'none') return
+      const source = state.resourceKind === 'workspace' ? project : fileSystemService
+      const content = await source.readFile(path).catch(() => null)
+      await flush()
+      // 文件没了就保留编辑器里的这一份
+      if (closed || content === null || state.path !== path) return
+      state.changedOnDisk = content !== state.savedContent && content !== state.draftContent && state.isDirty
+      if (content === state.savedContent || state.changedOnDisk) return
+      state.savedContent = content
+      history.markSaved(state.id, content)
+      applyContent(content)
+      state.isDirty = state.draftContent !== content
+    })
+    saveQueue = result.catch(() => {})
+    return result
+  }
 
   function release(): void {
     if (closed && bindings === 0) history.release(state.id)
@@ -209,7 +237,7 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
       const type = resolveFileType(path, project.projectPath.value)
       Object.assign(state, { path, name: getPathBasename(path), fileTypeId: type.id, editorId: type.editorId, presentation: null })
     },
-    flush, save,
+    flush, save, reloadFromDisk,
     saveAs: () => enqueueSave(undefined, true),
     undo: () => travel('undo'),
     redo: () => travel('redo'),

@@ -209,6 +209,7 @@ export default {
       saved: 'Saved “{name}”.',
       saveCancelled: 'Saving “{name}” was cancelled.',
       saveSkipped: 'There is nothing to save for “{name}”.',
+      changedOnDisk: '“{name}” was changed elsewhere while you have unsaved edits here. Saving will overwrite those changes.',
       autoSaveFailed: 'Auto-save failed',
     },
     unsavedEditors: {

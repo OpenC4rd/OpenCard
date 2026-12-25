@@ -50,6 +50,15 @@ describe('fileSystemService native file actions', () => {
 
 })
 
+describe('fileSystemService listing', () => {
+  it('leaves out macOS companion files but keeps other dot files', async () => {
+    const entries = ['a.ocdocument', '._a.ocdocument', '.opencard'].map(name => ({ name, isDirectory: false }))
+    mocks.readDir.mockResolvedValue(entries)
+    expect((await fileSystemService.readDirectory('/project')).map(({ name }) => name)).toEqual(['a.ocdocument', '.opencard'])
+    expect((await fileSystemService.readDirectoryEntries('/project')).map(({ name }) => name)).toEqual(['a.ocdocument', '.opencard'])
+  })
+})
+
 describe('fileSystemService recursive listing', () => {
   afterEach(() => vi.unstubAllGlobals())
   beforeEach(() => {

@@ -10,7 +10,7 @@ import { useTutorialStore } from '../../tutorials/tutorialStore'
 import { useStoredResourcePackageStore } from '../../workspace/store/storedResourcePackageStore'
 import type { AppSettingKey } from '../../settings/model/appSettings'
 import { fileSystemService } from '../../workspace/services/fileSystemService'
-import { notifyAppError, notifyError, notifySuccess } from '../../notifications/titlebarNotices'
+import { notifyAppError, notifySuccess } from '../../notifications/titlebarNotices'
 import { editorHistoryManager } from '../../editor-runtime/history/editorHistoryManager'
 import type { SessionIssueNavigationRequest } from '../../editor-runtime/model/editorIssue'
 import { resolveFileType } from '../../workspace/model/fileTypes'
@@ -27,6 +27,7 @@ import { useWorkbenchStart } from './useWorkbenchStart'
 import { releaseFileDiff } from '../../version-control/fileDiffRuntimes'
 import { useWorkbenchVersionActions } from './useWorkbenchVersionActions'
 import { createProjectExportStorage } from './useExportSpace'
+import { useSessionFiles } from './useSessionFiles'
 import { useWorkbenchVersionControl } from './useWorkbenchVersionControl'
 import { useWorkbenchFileTree } from './useWorkbenchFileTree'
 import { useWorkbenchIssues } from './useWorkbenchIssues'
@@ -106,33 +107,7 @@ export function createWorkbenchPage(options: {
     isWorkbenchMode.value ? activeSession.value : null
   ))
 
-  let autoSaveTimer: number | null = null
-  function restartAutoSaveTimer(): void {
-    if (autoSaveTimer !== null) {
-      window.clearInterval(autoSaveTimer)
-      autoSaveTimer = null
-    }
-    const workspaceSettings = settingsStore.settings.value.workspace
-    if (!workspaceSettings.autoSave) return
-    autoSaveTimer = window.setInterval(() => {
-      void Promise.all(sessions.value.filter(session => session.state.isDirty && session.state.path).map(async session => {
-        return await session.save() === 'saved' ? session.state.name : null
-      }))
-        .then(names => names.filter(name => name !== null).forEach(name => notifySuccess(t('app.notifications.saved', { name }), 'mdiContentSaveOutline')))
-        .catch(error => notifyError(error instanceof Error ? error.message : t('app.notifications.autoSaveFailed')))
-    }, workspaceSettings.autoSaveIntervalSeconds * 1000)
-  }
-  watch(
-    () => [
-      settingsStore.settings.value.workspace.autoSave,
-      settingsStore.settings.value.workspace.autoSaveIntervalSeconds,
-    ] as const,
-    restartAutoSaveTimer,
-    { immediate: true },
-  )
-  onUnmounted(() => {
-    if (autoSaveTimer !== null) window.clearInterval(autoSaveTimer)
-  })
+  useSessionFiles(sessions)
 
   const versionControl = useWorkbenchVersionControl({
     projectPath, activeSession, locale, translate: t, fileChanges, getRelativeProjectPath,

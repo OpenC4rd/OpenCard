@@ -206,6 +206,7 @@ export default {
       saved: '已保存“{name}”。',
       saveCancelled: '已取消保存“{name}”。',
       saveSkipped: '“{name}”没有需要保存的内容。',
+      changedOnDisk: '“{name}”在别处被改过，这里还有没保存的修改。保存会盖掉别处的修改。',
       autoSaveFailed: '自动保存失败',
     },
     unsavedEditors: {

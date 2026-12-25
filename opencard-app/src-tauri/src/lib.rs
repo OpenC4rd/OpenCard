@@ -41,7 +41,7 @@ static WATCHER_ID: AtomicU64 = AtomicU64::new(1);
  */
 fn is_ignored_change(path: &str) -> bool {
     let normalized = path.replace('\\', "/").to_lowercase();
-    normalized.ends_with("/.git") || normalized.contains("/.git/")
+    normalized.ends_with("/.git") || normalized.contains("/.git/") || normalized.contains("/._")
 }
 
 // 存储 watcher 的全局状态
