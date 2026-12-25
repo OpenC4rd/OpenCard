@@ -45,6 +45,7 @@ type CardRichTextIssueType =
   | 'card-designer.rich-text.invalid-markup'
   | 'card-designer.rich-text.limit-exceeded'
   | 'card-designer.rich-text.overflow'
+  | 'card-designer.rich-text.cut-off'
 type CardResourceIssueType =
   | 'card-designer.resource.remote-blocked'
   | 'card-designer.resource.system-font'
@@ -74,6 +75,7 @@ const cardIssueMessageKeys: Readonly<Record<CardIssueType, string>> = {
   'card-designer.rich-text.invalid-markup': 'app.problems.richTextCodes.INVALID_MARKUP',
   'card-designer.rich-text.limit-exceeded': 'app.problems.richTextCodes.LIMIT_EXCEEDED',
   'card-designer.rich-text.overflow': 'app.problems.richTextCodes.OVERFLOW',
+  'card-designer.rich-text.cut-off': 'app.problems.richTextCodes.CUT_OFF',
   'card-designer.resource.remote-blocked': 'app.problems.resourceCodes.REMOTE_BLOCKED',
   'card-designer.resource.system-font': 'app.problems.resourceCodes.SYSTEM_FONT',
   'card-designer.resource.package-missing': 'app.problems.resourceCodes.PACKAGE_MISSING',

@@ -283,6 +283,7 @@ export default {
         INVALID_MARKUP: 'Rich-text markup failed syntax validation; the original content was preserved',
         LIMIT_EXCEEDED: 'Rich-text embeds exceeded the safety limit; additional embeds were not rendered',
         OVERFLOW: 'The text does not fit its box; use a smaller font, less text or a larger box',
+        CUT_OFF: 'The text runs off the card or a clipping container and is cut off; use less text, a smaller font or move it',
       },
       resourceCodes: {
         REMOTE_BLOCKED: 'The remote resource used by field "{fieldName}" was blocked by the project security policy',

@@ -280,6 +280,7 @@ export default {
         INVALID_MARKUP: '富文本标记语法未通过检查，已保留原始内容',
         LIMIT_EXCEEDED: '富文本内嵌块超过安全限制，超出部分未渲染',
         OVERFLOW: '文字超出了文本框，可以缩小字号、精简内容或放大文本框',
+        CUT_OFF: '文字伸到了卡牌或裁切容器外面，会被切掉，可以精简内容、缩小字号或移动位置',
       },
       resourceCodes: {
         REMOTE_BLOCKED: '属性“{fieldName}”使用的远程资源已被项目安全策略阻止',
