@@ -97,7 +97,9 @@ export function describeAllFields() {
       'Percent sizes are relative to the parent. A later sibling, then a higher zIndex, paints on top.',
       'rotation is in degrees; scale and rotation turn around transformAnchor.',
       'width and height are optional. Without them text, images, QR codes and flow containers take the size of their content (text ' +
-      'wraps at the width of its parent); shapes, slots and simple containers fill the parent.',
+      'wraps at the width of its parent); shapes, slots and simple containers fill the parent. ' +
+      'In a flow-container-block, children without a size along its direction share the space ' +
+      'the others leave, so an icon with a width and a text without one fit side by side.',
       'overflow of a text-block: visible lets text that does not fit stick out, hidden clips it, shrink reduces the whole text until ' +
       'it fits, down to 4pt. Use shrink instead of a fontSize per card. It needs a height, or a width for vertical text.',
       'slot-block marks an area where things can be placed when the card becomes a table object; it is not printed.',

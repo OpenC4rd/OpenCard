@@ -95,6 +95,21 @@ describe('layoutCardScene', () => {
     expect(rect('a')).toEqual([21, 0, 4, 4])
   })
 
+  it('shares what sized children leave among the others', () => {
+    const icon = { id: 'icon', name: 'icon', type: 'shape-block', width: '7mm', height: '7mm' }
+    const row = layout([at(flow('row', 'lr', [[icon], [text('rules', '字'.repeat(15))]]))])
+    expect([row.rect('rules'), row.rect('row')]).toEqual([[8, 0, 32, 8], [0, 0, 40, 8]])
+    // 短的只占自己那点，剩下的给长的
+    const mixed = layout([at(flow('row', 'lr', [[text('short', '字')], [text('a', '字'.repeat(9))], [text('b', '字'.repeat(9))]]))])
+    expect([mixed.rect('short'), mixed.rect('a'), mixed.rect('b')]).toEqual([[0, 0, 4, 4], [5, 0, 16, 12], [22, 0, 16, 12]])
+    // 竖排容器里文字不会变矮，让位的是图片
+    const column = layout([at(flow('column', 'tb', [[image({})], [text('long', '字'.repeat(50))]], { height: '35mm' }))],
+      pictures({ 'a.png': [100, 100] }))
+    expect([column.rect('image'), column.rect('long')]).toEqual([[0, 0, 14, 14], [0, 15, 40, 20]])
+    const nested = layout([at(flow('row', 'lr', [[icon], [flow('inner', 'tb', [[text('deep', '字'.repeat(15))]])]]))])
+    expect(nested.rect('inner')).toEqual([8, 0, 32, 8])
+  })
+
   it('keeps the ratio of images and QR codes', () => {
     const assets = pictures({ 'a.png': [200, 100] })
     expect(layout([at(image({}))], assets).rect('image')).toEqual([0, 0, 40, 20])

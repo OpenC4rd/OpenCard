@@ -98,6 +98,10 @@ export function resolveBlockTranslation(block: RenderReadyCardBlock, width: numb
 
 const containerOf = (block: RenderReadyCardBlock) => (block.type === 'custom-block' ? block.content : block)
 const isVerticalFlow = ({ direction }: RenderReadyFlowContainerBlock) => direction === 'tb' || direction === 'bt'
+/** 主轴、另一轴。 */
+const flowAxes = (flow: RenderReadyFlowContainerBlock) => (
+  isVerticalFlow(flow) ? ['height', 'width'] as const : ['width', 'height'] as const
+)
 
 /** 宽、高没填就按内容量；`stretch` 是流式容器替子项定下的那一边。形状、槽位这些没有内容大小的填满上级。 */
 function sizeBlock(block: RenderReadyCardBlock, parent: Size, measure?: MeasureContent, stretch: Partial<Size> = {}): Sized {
@@ -114,20 +118,41 @@ function sizeBlock(block: RenderReadyCardBlock, parent: Size, measure?: MeasureC
   return { size: { width: known.width ?? content?.width ?? basis.width, height: known.height ?? content?.height ?? basis.height }, basis }
 }
 
+/**
+ * 没填主轴尺寸的子项共用其余子项剩下的空间：放得下就各按内容，放不下就平分，不够一份的只占自己那点。
+ * 竖排容器里的文字给多少高度都不会变矮，这种按原样占着，剩下的再分。
+ */
 function sizeFlowChildren(container: RenderReadyFlowContainerBlock, cross: number | undefined, basis: Size, measure?: MeasureContent) {
-  const crossKey = isVerticalFlow(container) ? 'width' : 'height'
-  return container.children
+  const [mainKey, crossKey] = flowAxes(container)
+  const items = container.children
     .map((child, order) => ({ child, order }))
     .sort((a, b) => a.child.location.index - b.child.location.index || a.order - b.order)
-    .map(({ child: { block, location } }) => ({
-      block, location,
-      ...sizeBlock(block, basis, measure, location.align === 'justify' && cross !== undefined ? { [crossKey]: cross } : {}),
-    }))
+    .map(({ child: { block, location } }) => {
+      const stretch = location.align === 'justify' && cross !== undefined ? { [crossKey]: cross } : {}
+      const fit = (main: number) => sizeBlock(block, { ...basis, [mainKey]: main }, measure, stretch)
+      return { block, location, fit, ...fit(basis[mainKey]) }
+    })
+  const shown = items.filter(({ block }) => block.visible)
+  let space = basis[mainKey] - evaluateRenderLength(container.gap, basis[mainKey]) * Math.max(0, shown.length - 1)
+  let flexible = shown.filter(({ block }) => !block[mainKey])
+  for (const item of shown) if (!flexible.includes(item)) space -= item.size[mainKey]
+  while (flexible.length > 0) {
+    const share = Math.max(0, space / flexible.length)
+    let settled = flexible.filter(({ size }) => size[mainKey] <= share + 1e-6)
+    if (settled.length === 0) {
+      for (const item of flexible) Object.assign(item, item.fit(share))
+      settled = flexible.filter(({ size }) => size[mainKey] > share + 1e-6)
+      if (settled.length === 0) break
+    }
+    for (const item of settled) space -= item.size[mainKey]
+    flexible = flexible.filter(item => !settled.includes(item))
+  }
+  return items
 }
 
 /** 流式容器的内容：主轴是各项加间距，另一轴取最大的一项。 */
 function measureFlow(container: RenderReadyFlowContainerBlock, known: Partial<Size>, basis: Size, measure?: MeasureContent): Size {
-  const [mainKey, crossKey] = isVerticalFlow(container) ? ['height', 'width'] as const : ['width', 'height'] as const
+  const [mainKey, crossKey] = flowAxes(container)
   const sizes = (cross?: number) => sizeFlowChildren(container, cross, basis, measure)
     .filter(({ block }) => block.visible).map(({ size }) => size)
   const cross = known[crossKey] ?? Math.max(0, ...sizes().map(size => size[crossKey]))
