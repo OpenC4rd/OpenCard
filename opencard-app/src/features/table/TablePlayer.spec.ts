@@ -112,6 +112,20 @@ it('takes what someone else holds off the table and shows it in their hand', asy
   expect(host.sentOf('hold')[0]).toMatchObject({ ids: ['a'] })
 })
 
+it('names the areas of the players', async () => {
+  const { host, canvas } = await open()
+  const { areas } = canvas.props('state') as OcstateBoard
+  expect(areas!.value).toEqual([])
+  const layout = { ...desk.faces!.top!.layout, mine: { x: 0, y: 500, w: 90, h: 90, player: 'p1' }, theirs: { x: 99, y: 500, w: 90, h: 90, player: 'p2' } }
+  host.say({ type: 'state', seq: 10, reason: 'players', assets: [], state: {
+    format: 'ocstate', version: 1, root: 'table', entities: { table: { object: 'table' } },
+    objects: { table: { slots: { ...desk.slots, mine: {}, theirs: {} }, faces: { default: { ...desk.faces!.top, layout } } } },
+  } })
+  expect(areas!.value.map(({ placed, mine, label }) => [placed.slot.name, mine, label])).toEqual([
+    ['mine', true, 'tablePlay.myArea'], ['theirs', false, 'tablePlay.area'],
+  ])
+})
+
 it('offers the source card only for objects of the own project', async () => {
   expect((await open(new Map([['ice', mine]]))).menu('a')).toContain('edit-source')
   expect((await open()).menu('a')).not.toContain('edit-source')

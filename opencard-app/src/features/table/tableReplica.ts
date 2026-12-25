@@ -8,6 +8,8 @@ import type { TableApplied } from './tableProtocol'
 
 /** 操作只改 entity，物体定义共用同一份。有一条做不成就整批不算，返回 null。 */
 function applied(document: OcstateDocument, ops: readonly OcstateAct[]): OcstateDocument | null {
+  // 别人在自己区域里做的事，到这里是空的
+  if (!ops.length) return document
   const next = { ...document, entities: structuredClone(document.entities) }
   try {
     return applyOcstateOps(next, ops).ok ? next : null

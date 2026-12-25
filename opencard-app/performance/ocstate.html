@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>牌桌画布：很多牌时的平移、缩放和拖动</title>
+<style>#app { position: fixed; inset: 0; background: var(--oc-bg-base); }</style>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    // 参数：cards 总数，piles 分成几摞（0 是全部散开），images 有几种不同的牌面，px 图片宽多少像素
+    import { createApp, h, ref } from 'vue'
+    import OcstateCanvas from '/src/features/ocstate/OcstateCanvas.vue'
+    import { useOcstateActions } from '/src/features/ocstate/useOcstateActions.ts'
+    import { placeScene } from '/src/features/ocstate/ocstateGeometry.ts'
+    import { buildOcstateScene } from '/src/entities/ocstate/ocstateScene.ts'
+    import { applyOcstateOps } from '/src/entities/ocstate/ocstateOps.ts'
+    import { setOcTheme } from '/src/shared/ui/foundation/index.ts'
+    import { i18n } from '/src/i18n/index.ts'
+    import '/src/styles.css'
+
+    const query = new URLSearchParams(location.search)
+    const count = Number(query.get('cards') ?? 400)
+    const piles = Number(query.get('piles') ?? 0)
+    const px = Number(query.get('px') ?? 744)
+    const kinds = Number(query.get('images') ?? 40)
+
+    /** 和导出的卡面差不多大的图。 */
+    function paint(index) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: px, height: px * 1.4 })
+      const context = canvas.getContext('2d')
+      context.scale(px / 744, px / 744)
+      context.fillStyle = `hsl(${index * 37 % 360} 60% 45%)`
+      context.fillRect(0, 0, 744, 1039)
+      context.fillStyle = 'white'
+      context.font = '300px sans-serif'
+      context.fillText(index, 100, 600)
+      for (let line = 0; line < 60; line += 1) context.fillRect(index * line * 7 % 744, line * 17, 80, 5)
+      return new Promise(resolve => canvas.toBlob(blob => resolve(URL.createObjectURL(blob))))
+    }
+    const images = await Promise.all(Array.from({ length: kinds }, (_, index) => paint(index)))
+    const size = { w: 1600, h: 1000 }
+    const objects = { table: { slots: { area: {} }, faces: { default: { ...size, layout: { area: { x: 0, y: 0, ...size, arrange: 'free' } } } } } }
+    images.forEach((image, index) => { objects[`card-${index}`] = { faces: { front: { w: 63, h: 88, image }, back: { w: 63, h: 88, image: images[0] } } } })
+    const entities = { table: { object: 'table', slots: { area: [] } } }
+    for (let index = 0; index < count; index += 1) {
+      const spot = piles ? index % piles : index
+      entities[`c${index}`] = { object: `card-${index % kinds}`, x: 50 + spot % 24 * 64, y: 60 + Math.floor(spot / 24) * (piles ? 95 : 50) }
+      entities.table.slots.area.push(`c${index}`)
+    }
+    const document_ = ref({ format: 'ocstate', version: 1, root: 'table', objects, entities })
+    const table = ref(placeScene(buildOcstateScene(document_.value).root))
+    const board = {
+      document: document_, table, ready: ref(true), objectFile: () => null,
+      commit({ ops }) {
+        const next = { ...document_.value, entities: structuredClone(JSON.parse(JSON.stringify(document_.value.entities))) }
+        const result = applyOcstateOps(next, ops)
+        if (result.ok) {
+          document_.value = next
+          table.value = placeScene(buildOcstateScene(next).root)
+        }
+        return result
+      },
+    }
+    setOcTheme(query.get('theme') ?? 'light')
+    createApp({ setup() {
+      const actions = useOcstateActions(board, { menu: () => [], run() {} }, 'play')
+      Object.assign(window, { actions, board })
+      return () => h(OcstateCanvas, { state: board, actions, label: '', emptyText: '' })
+    } }).use(i18n).mount('#app')
+    window.ready = true
+  </script>
+</body>
+</html>

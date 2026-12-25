@@ -4,7 +4,7 @@ import type { OcstateDocument } from '../../entities/ocstate/ocstate'
 import { buildOcstateScene } from '../../entities/ocstate/ocstateScene'
 import { transformPoint } from '../card-rendering/geometry/matrix2d'
 import { boardWhile, heldNodes, planDrop, type DragItem } from './ocstateDrop'
-import { entityAt, pileOf, placeScene, slotAt } from './ocstateGeometry'
+import { entitiesWithin, entityAt, pileOf, placeScene, slotAt } from './ocstateGeometry'
 
 /** 一张 600×400 的桌子：整面自由摆放，右上角一摞、下方一排；板子自己还有一个自由槽位。 */
 const document: OcstateDocument = {
@@ -52,6 +52,25 @@ describe('what is under the pointer', () => {
     expect(entityAt(table, { x: -5, y: 5 })).toBeNull()
   })
 
+  it('frames only what is wholly inside, and a container instead of its contents', () => {
+    expect(entitiesWithin(table, { x: 440, y: 260 }, { x: 360, y: 150 })).toEqual(['a1', 'a2', 'a3'])
+    expect(entitiesWithin(table, { x: 360, y: 160 }, { x: 395, y: 260 })).toEqual(['a3'])
+    // 板子转过，占 x 150–250、y 50–250
+    expect(entitiesWithin(table, { x: 149, y: 49 }, { x: 251, y: 251 })).toEqual(['board'])
+    expect(entitiesWithin(table, { x: 215, y: 55 }, { x: 245, y: 85 })).toEqual(['s1'])
+  })
+
+  it('marks what a tall pile hides', () => {
+    const ids = Array.from({ length: 15 }, (_, index) => `t${index}`)
+    const tall = buildOcstateScene({
+      ...document,
+      objects: { ...document.objects, card: { faces: { front: { w: 60, h: 90, image: 'x' } } } },
+      entities: { table: { object: 'table', slots: { deck: ids } }, ...Object.fromEntries(ids.map(id => [id, { object: 'card' }])) },
+    })
+    const deck = tall.root!.slots.find(({ name }) => name === 'deck')!
+    expect(deck.children.filter(({ covered }) => covered).map(({ id }) => id)).toEqual(['t12', 't13'])
+  })
+
   it('picks the slot a drop belongs to', () => {
     const at = (x: number, y: number, skip: string[] = []) => {
       const slot = slotAt(table, { x, y }, new Set(skip))
@@ -94,6 +113,18 @@ describe('planDrop', () => {
     // 大小不同的不会叠到一起
     expect(plan([fresh('token')], 402, 203)!.places).toMatchObject([{ x: 402, y: 203 }])
     expect(plan([fresh('card')], 402, 203, 1)!.places).toMatchObject([{ x: 402, y: 203 }])
+  })
+
+  it('keeps every centre of a group inside the slot, in formation while it fits', () => {
+    // 一组伸出右边和下边，整组挪进来；叠着的还叠着
+    const group = [item('a1'), item('a2'), { ...item('a3'), dx: 150, dy: 60 }]
+    expect(plan(group, 500, 380)!.places).toMatchObject([{ x: 450, y: 340 }, { x: 450, y: 340 }, { x: 600, y: 400 }])
+    expect(plan(group, 500, 380)!.at).toEqual({ x: 450, y: 340 })
+    // 比槽位还宽就挤一挤，不会摞到一起
+    const wide = [0, 400, 800].map((dx, order) => ({ ...fresh('token', `w${order}`), dx }))
+    expect(plan(wide, 100, 290)!.places.map(({ x }) => x)).toEqual([0, 300, 600])
+    // 对准了一摞时这一摞不动
+    expect(plan([fresh('card'), { ...fresh('card', 'far'), dx: 300 }], 401, 200)!.places).toMatchObject([{ x: 400 }, { x: 600 }])
   })
 
   it('measures inside the slot when its owner is turned', () => {

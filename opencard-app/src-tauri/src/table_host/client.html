@@ -56,6 +56,10 @@
   .node { position: absolute; }
   .node::before, .node::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .node img { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; }
+  /* 只有 WebKit 认得这个字体名，做法和原因同 OcstateNodeView.vue */
+  @supports (font: -apple-system-body) {
+    .layered .node img { right: auto; bottom: auto; width: calc(100% * var(--detail)); height: calc(100% * var(--detail)); transform: scale(calc(1 / var(--detail))); transform-origin: 0 0; will-change: transform; }
+  }
   .node.empty { background: color-mix(in srgb, var(--oc-fg-default) 5%, transparent); }
   /* 空框画在里面的东西下面（::before），选中框画在图片上面（::after） */
   .node.empty::before { box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-strong); }
@@ -64,6 +68,10 @@
   .slot { position: absolute; }
   .frame { position: absolute; left: 0; top: 0; box-shadow: inset 0 0 0 calc(1px / var(--z)) color-mix(in srgb, var(--oc-border-strong) 60%, transparent); pointer-events: none; }
   .frame.target { box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
+  /* 玩家区域 */
+  .frame.area:not(.target) { background: color-mix(in srgb, var(--oc-fg-default) 3%, transparent); box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-strong); }
+  .frame.mine:not(.target) { background: color-mix(in srgb, var(--oc-bg-accent) 10%, transparent); box-shadow: inset 0 0 0 calc(1px / var(--z)) var(--oc-border-accent); }
+  .frame.area > span { position: absolute; left: 0; top: 0; padding: 2px 6px; color: var(--oc-fg-muted); font-size: 11px; white-space: nowrap; transform: scale(calc(1 / var(--z))); transform-origin: left top; }
   .count { position: absolute; padding: 0 4px; border-radius: var(--oc-radius-control); background: var(--oc-bg-modal-backdrop); color: #fff; font-size: 11px; line-height: 1.5; white-space: nowrap; pointer-events: none; transform: translate(-100%, -100%) scale(calc(1 / var(--z))); transform-origin: right bottom; }
   /* 拿在手里的，浮在桌上 */
   .ghost { position: absolute; z-index: 2; left: 0; top: 0; pointer-events: none; will-change: transform; }
@@ -71,6 +79,16 @@
   /* 别人的位置一次次传来，中间补平滑 */
   .ghost.remote { transition: transform 60ms linear; }
   .holder { position: absolute; padding: 0 4px; border-radius: var(--oc-radius-control); background: var(--oc-bg-accent); color: var(--oc-accent-fg); font-size: 11px; line-height: 1.5; white-space: nowrap; transform: scale(calc(1 / var(--z))) translateY(-100%); transform-origin: left top; }
+  #marquee { position: fixed; z-index: 3; border: 1px solid var(--oc-border-accent); background: color-mix(in srgb, var(--oc-bg-accent) 12%, transparent); pointer-events: none; }
+  /* 操作轮盘，样子同 OcstateWheel.vue */
+  #wheel { position: fixed; z-index: 3; width: 208px; height: 208px; transform: translate(-50%, -50%); pointer-events: none; }
+  #wheel > svg { width: 100%; height: 100%; filter: drop-shadow(var(--oc-shadow-md)); }
+  #wheel path { fill: var(--oc-fg-default); }
+  #wheel .sector { fill: var(--oc-bg-surface); stroke: var(--oc-border-default); }
+  #wheel .sector.active { fill: var(--oc-bg-accent); }
+  #wheel .active + svg path { fill: var(--oc-accent-fg); }
+  #wheel > span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 84px; text-align: center; font-size: 12px; }
+  #wheel circle { fill: var(--oc-bg-surface); }
   .landing { position: absolute; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 calc(2px / var(--z)) var(--oc-border-accent); }
 
   header { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
@@ -102,6 +120,8 @@
 </style>
 
 <main id="stage"><div id="world"></div></main>
+<div id="marquee" hidden></div>
+<div id="wheel" hidden></div>
 <header>
   <div class="panel title"><b id="title">octable</b><span id="status"></span><span id="rec" hidden></span></div>
   <div class="panel"><button id="fit"></button><button id="who"></button></div>
@@ -257,8 +277,9 @@ function arrange(slot, doc) {
     item.cx = num(at.x, slot.w / 2)
     item.cy = num(at.y, slot.h / 2)
     const key = `${item.cx} ${item.cy}`
-    const pile = piles.get(key) || { count: 0 }
+    const pile = piles.get(key) || { count: 0, layers: [] }
     piles.set(key, pile)
+    pile.layers.push(item)
     const offset = Math.min(pile.count, 12) * 0.35
     item.x = item.cx - item.w / 2 + offset
     item.y = item.cy - item.h / 2 - offset
@@ -272,6 +293,11 @@ function arrange(slot, doc) {
     pile.y = item.cy - offset + x * sin + y * cos
   }
   slot.piles = [...piles.values()].filter(pile => pile.count > 1)
+  // 错位到头以后的都在同一处，被最上面那张盖住的不用画
+  for (const { layers } of piles.values()) {
+    const top = layers[layers.length - 1]
+    layers.slice(12, -1).forEach(item => { item.covered = loaded.has(top.image) && item.w === top.w && item.h === top.h && item.rotation === top.rotation })
+  }
 }
 
 /** 根没写对时，挑不在任何槽位里、直接装得最多的那个。 */
@@ -299,7 +325,7 @@ function buildScene(doc, held = new Set(), gap = null) {
     nodes.set(id, node)
     for (const [name, rect] of Object.entries(face?.layout || {})) {
       if (!own(object.slots, name)) continue
-      const slot = { owner: id, name, x: num(rect.x), y: num(rect.y), w: num(rect.w), h: num(rect.h), arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack', piles: [] }
+      const slot = { owner: id, name, x: num(rect.x), y: num(rect.y), w: num(rect.w), h: num(rect.h), arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack', player: rect.player, piles: [] }
       slot.children = list(own(entity.slots, name)).filter(child => !held.has(child)).map(visit).filter(Boolean)
       if (gap?.owner === id && gap.name === name) {
         const at = slot.children.findIndex(child => child.id === gap.before)
@@ -352,6 +378,16 @@ function slotAt(node, point, skip) {
 
 const sameSize = (a, b) => Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5
 
+/** 每个的中心都留在槽位里，做法和原因同 ocstateGeometry.ts 的 keepInside。 */
+function keepInside(centers, size, pinned) {
+  const [low, high] = [Math.min(...centers), Math.max(...centers)]
+  const shift = pinned ? 0 : Math.min(Math.max(0, -low), size - high)
+  return centers.map(center => {
+    const inside = !pinned && high - low > size ? (center - low) / (high - low) * size : Math.min(Math.max(center + shift, 0), size)
+    return inside === center ? center : tenth(inside)
+  })
+}
+
 /** `items` 从下到上：{ node, dx, dy }，偏移是中心离指针多远（桌面毫米）。返回每个该去哪。 */
 function planDrop(scene, items, lead, point, snap) {
   const skip = new Set(items.map(item => item.node.id))
@@ -368,11 +404,12 @@ function planDrop(scene, items, lead, point, snap) {
     base = others.filter(other => sameSize(other, lead.node) && distance(other) <= snap).sort((a, b) => distance(a) - distance(b))[0]
     // 成摞看坐标完全相等，叠上去时直接抄同伴的坐标
     landing = base ? { x: base.cx, y: base.cy } : { x: tenth(center.x), y: tenth(center.y) }
-    places = items.map(item => {
-      const at = centerOf(item)
-      const axis = key => (Math.abs(at[key] - center[key]) < 1e-6 ? landing[key] : tenth(landing[key] + at[key] - center[key]))
-      return { owner, slot: name, x: axis('x'), y: axis('y') }
-    })
+    const along = (key, size) => keepInside(items.map(item => {
+      const at = centerOf(item)[key]
+      return Math.abs(at - center[key]) < 1e-6 ? landing[key] : tenth(landing[key] + at - center[key])
+    }), size, Boolean(base))
+    const [xs, ys] = [along('x', slot.w), along('y', slot.h)]
+    places = items.map((_, order) => ({ owner, slot: name, x: xs[order], y: ys[order] }))
   } else {
     next = slot.arrange === 'row' ? others.find(other => other.cx >= center.x) : undefined
     landing = { x: slot.w / 2, y: slot.h / 2 }
@@ -421,11 +458,12 @@ function nodeElement(node) {
     children.push(img, ...element.querySelectorAll(':scope > img.old'))
   } else element.classList.add('empty')
   for (const slot of node.slots) {
-    const frame = el('div', 'frame')
+    const frame = el('div', slot.player ? `frame area${slot.player === you ? ' mine' : ''}` : 'frame')
+    if (slot.player) frame.append(el('span', '', slot.player === you ? T('你的区域，别人看不见', 'Your area, hidden from others') : T(`${playerName(slot.player)}的区域`, `${playerName(slot.player)}’s area`)))
     frame.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${slot.w}px;height:${slot.h}px`
     const holder = el('div', 'slot')
     holder.style.cssText = `left:${slot.x}px;top:${slot.y}px`
-    holder.append(...slot.children.map(nodeElement), ...slot.piles.map(pile => {
+    holder.append(...slot.children.filter(child => !child.covered).map(nodeElement), ...slot.piles.map(pile => {
       const count = el('span', 'count', pile.count)
       count.style.cssText = `left:${pile.x}px;top:${pile.y}px`
       return count
@@ -449,10 +487,9 @@ function render() {
   for (const id of selected) if (!scene.nodes.has(id) || id === scene.root?.id) selected.delete(id)
   draw(true)
   const size = scene.root ? `${scene.root.w}×${scene.root.h}` : ''
-  if (size !== rootSize) {
-    rootSize = size
-    fit()
-  }
+  // 有人加入会多出一块区域；自己挪过视图的不去动它
+  if (size !== rootSize || (scene.root && !view.moved && Object.values(bounds()).join() !== fitted)) fit()
+  rootSize = size
   drawBar()
 }
 
@@ -477,7 +514,7 @@ function draw(force) {
     for (const id of elements.keys()) if (!scene.nodes.has(id)) elements.delete(id)
     animate(before)
   }
-  shown.slots.forEach(slot => slot.frame.classList.toggle('target', Boolean(plan && slot.owner === plan.slot.owner && slot.name === plan.slot.name)))
+  shown.slots.forEach(slot => slot.frame?.classList.toggle('target', Boolean(plan && slot.owner === plan.slot.owner && slot.name === plan.slot.name)))
   $('world').querySelector('.landing')?.remove()
   if (!ghost) return
   ghost.style.transform = `translate(${drag.point.x}px, ${drag.point.y}px)`
@@ -516,13 +553,14 @@ function animate(before) {
   if (!before.root || before.root.id !== shown.root?.id) return
   const moves = []
   for (const [id, node] of shown.nodes) {
-    if (!node.parent) continue
+    if (!node.parent || node.covered) continue
     const old = before.nodes.get(id)
     const held = from?.get(id)
     // 还在同一个槽位里就比槽位里的位置：装着它的东西在动时，它跟着走就行
     const same = old?.parent && old.parent.owner === node.parent.owner && old.parent.name === node.parent.name
     const start = held ? within(node.parent.matrix, held) : same ? inSlot(old) : old && within(node.parent.matrix, onTable(old))
     const element = elements.get(id)
+    if (!element) continue
     if (!start) {
       moves.push(() => element.animate({ opacity: [0, 1] }, TIMING))
       continue
@@ -564,7 +602,26 @@ function playOutcome(did, ids) {
   })
 }
 
+/** 适应视图时要露出来的范围：整张桌子，加上桌子外面的玩家区域。 */
+let fitted = ''
+function bounds() {
+  const { w, h, slots } = scene.root
+  const areas = slots.filter(slot => slot.player)
+  const left = Math.min(0, ...areas.map(area => area.x))
+  return { left, w: Math.max(w, ...areas.map(area => area.x + area.w)) - left, h: Math.max(h, ...areas.map(area => area.y + area.h)) }
+}
+
+/** 牌面那几层存多细：缩放停下再换，放得很大时直接画原图。 */
+let detailTimer
+function setDetail() {
+  const detail = 2 ** Math.ceil(Math.log2(view.z))
+  $('world').style.setProperty('--detail', detail)
+  $('world').classList.toggle('layered', detail <= 4)
+}
+
 function applyView() {
+  clearTimeout(detailTimer)
+  detailTimer = setTimeout(setDetail, 150)
   $('world').style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`
   $('world').style.setProperty('--z', view.z)
 }
@@ -576,9 +633,11 @@ function fit() {
   const { clientWidth: width, clientHeight: height } = $('stage')
   // 底下给操作条留位置，窄屏会折成两行
   const room = height - top - (width < 600 ? 112 : 64)
-  view.z = Math.max(0.02, Math.min((width - 16) / scene.root.w, room / scene.root.h))
-  view.x = (width - scene.root.w * view.z) / 2
-  view.y = top + (room - scene.root.h * view.z) / 2
+  const { left, w, h } = bounds()
+  fitted = [left, w, h].join()
+  view.z = Math.max(0.02, Math.min((width - 16) / w, room / h))
+  view.x = (width - w * view.z) / 2 - left * view.z
+  view.y = top + (room - h * view.z) / 2
   applyView()
 }
 
@@ -689,8 +748,50 @@ function drawSoon() {
     if (drag) draw()
   })
 }
-/** 当前手势：press（还没动）、pan、card、pinch。 */
+/** 当前手势：press（还没动）、pan、card、frame（框选）、wheel（操作轮盘）、pinch。 */
 let gesture = null
+/** 按着空格时鼠标左键是平移：触控板没有中键。 */
+let panKey = false
+const additive = event => event.shiftKey || event.metaKey || (event.ctrlKey && !isMac)
+const isMac = /Mac/.test(navigator.platform)
+
+/** 两个对角点之间整个框住的；框住了容器，里面的跟着它。 */
+function framed(a, b) {
+  const [left, right, top, bottom] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)]
+  const inside = ({ matrix, w, h }) => [[0, 0], [w, 0], [w, h], [0, h]].every(([x, y]) => {
+    const at = matrix.transformPoint({ x, y })
+    return at.x >= left && at.x <= right && at.y >= top && at.y <= bottom
+  })
+  const visit = node => node.slots.flatMap(slot => slot.children.flatMap(child => (inside(child) ? [child.id] : visit(child))))
+  return visit(scene.root)
+}
+
+function drawMarquee(event) {
+  const { x, y, kept } = gesture
+  const { clientX, clientY } = event
+  $('marquee').hidden = false
+  $('marquee').style.cssText = `left:${Math.min(x, clientX)}px;top:${Math.min(y, clientY)}px;width:${Math.abs(clientX - x)}px;height:${Math.abs(clientY - y)}px`
+  selected = new Set([...kept, ...framed(toTable({ clientX: x, clientY: y }), toTable(event))])
+  for (const [id, element] of elements) element.classList.toggle('selected', selected.has(id))
+}
+
+const HOLE = 48
+const RADIUS = 104
+function drawWheel() {
+  const { items, active, x, y } = gesture
+  const inside = (at, size) => Math.min(Math.max(at, RADIUS), size - RADIUS)
+  const at = (turn, radius) => `${Math.sin(turn * 2 * Math.PI) * radius} ${-Math.cos(turn * 2 * Math.PI) * radius}`
+  const sectors = items.map(([name], index) => {
+    const [from, to] = [(index - 0.5) / items.length, (index + 0.5) / items.length]
+    const [iconX, iconY] = at(index / items.length, (RADIUS + HOLE) / 2).split(' ').map(value => value - 9)
+    return `<path class="sector${index === active ? ' active' : ''}" d="M${at(from, 103)}A103 103 0 0 1 ${at(to, 103)}L${at(to, HOLE)}A48 48 0 0 0 ${at(from, HOLE)}Z"/>`
+      + `<svg x="${iconX}" y="${iconY}" width="18" height="18" viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`
+  })
+  $('wheel').hidden = false
+  $('wheel').style.cssText = `left:${inside(x, innerWidth)}px;top:${inside(y, innerHeight)}px`
+  $('wheel').innerHTML = `<svg viewBox="-104 -104 208 208" aria-hidden="true"><circle r="48"/>${sectors.join('')}</svg>`
+  $('wheel').append(el('span', '', items[active]?.[1] ?? T('取消', 'Cancel')))
+}
 
 function spread() {
   const [a, b] = [...pointers.values()]
@@ -699,6 +800,7 @@ function spread() {
 
 function endGesture() {
   gesture = null
+  $('marquee').hidden = $('wheel').hidden = true
   if (!drag) return
   const { items, point } = drag
   leaveHand(items, point)
@@ -706,7 +808,7 @@ function endGesture() {
 }
 
 $('stage').addEventListener('pointerdown', event => {
-  if (event.button > 0) return
+  if (event.button > 2) return
   event.preventDefault()
   $('players').hidden = true
   pointers.set(event.pointerId, event)
@@ -718,7 +820,16 @@ $('stage').addEventListener('pointerdown', event => {
     gesture = { type: 'pinch', ...spread() }
   } else if (pointers.size === 1) {
     const hit = scene.root && entityAt(scene.root, toTable(event))
-    gesture = { type: 'press', id: hit?.parent ? hit.id : null, x: event.clientX, y: event.clientY, last: event }
+    const id = hit?.parent ? hit.id : null
+    gesture = { type: 'press', id, x: event.clientX, y: event.clientY, last: event }
+    if (event.button === 1 || (event.button === 0 && panKey)) gesture.type = 'pan'
+    else if (event.button === 2 || (isMac && event.ctrlKey)) {
+      if (id && !selected.has(id)) selected = new Set([id])
+      render()
+      const items = id ? actions.filter(([name]) => name !== 'cancel') : []
+      Object.assign(gesture, { type: 'wheel', items, active: -1 })
+      if (items.length) drawWheel()
+    }
   }
 })
 
@@ -737,9 +848,11 @@ $('stage').addEventListener('pointermove', event => {
   }
   if (gesture.type === 'press') {
     if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 6) return
-    gesture.type = gesture.id && scene.nodes.has(gesture.id) ? 'card' : 'pan'
+    // 手指在空白处还是平移，鼠标是框选
+    gesture.type = gesture.id && scene.nodes.has(gesture.id) ? 'card' : event.pointerType === 'mouse' && scene.root ? 'frame' : 'pan'
+    if (gesture.type === 'frame') Object.assign(gesture, { before: selected, kept: additive(event) ? selected : [] })
     if (gesture.type === 'card') {
-      if (!selected.has(gesture.id)) selected = new Set([gesture.id])
+      if (!selected.has(gesture.id)) selected = new Set([...(additive(event) ? selected : []), gesture.id])
       const start = toTable({ clientX: gesture.x, clientY: gesture.y })
       const items = moving(selected).map(node => {
         const center = node.parent.matrix.transformPoint({ x: node.cx, y: node.cy })
@@ -755,6 +868,14 @@ $('stage').addEventListener('pointermove', event => {
     view.y += event.clientY - gesture.last.clientY
     view.moved = true
     applyView()
+  } else if (gesture.type === 'frame') drawMarquee(event)
+  else if (gesture.type === 'wheel') {
+    const [x, y, count] = [event.clientX - gesture.x, event.clientY - gesture.y, gesture.items.length]
+    const active = !count || Math.hypot(x, y) < HOLE ? -1 : Math.round((Math.atan2(x, -y) / (2 * Math.PI) + 1) * count) % count
+    if (active !== gesture.active) {
+      gesture.active = active
+      drawWheel()
+    }
   } else if (drag) {
     drag.point = toTable(event)
     drawSoon()
@@ -770,7 +891,9 @@ function release(event) {
     if (!pointers.size) gesture = null
     return
   }
-  const { type, id } = gesture
+  const { type, id, before } = gesture
+  const chosen = event.type === 'pointerup' && type === 'wheel' && gesture.items[gesture.active]?.[0]
+  if (type === 'frame' && event.type !== 'pointerup') selected = before
   let ops = []
   if (event.type === 'pointerup') {
     if (type === 'card' && drag) {
@@ -778,14 +901,34 @@ function release(event) {
       const { items, plan } = dragPlan()
       if (plan) ops = items.map((item, order) => ({ type: 'move', id: item.id, to: plan.places[order] }))
     } else if (type === 'press') {
-      selected = new Set(id && !(selected.size === 1 && selected.has(id)) ? [id] : [])
+      if (additive(event)) {
+        if (id && !selected.delete(id)) selected.add(id)
+      } else selected = new Set(id && !(selected.size === 1 && selected.has(id)) ? [id] : [])
     }
   }
   endGesture()
   send(ops)
   hold([])
   render()
+  // 按着的时候别人可能动过，照现在的做
+  if (chosen) actions.find(([name]) => name === chosen)?.[2]()
 }
+// Chrome 点过的按钮会留着焦点，接着按空格会再按它一次
+document.addEventListener('click', event => { if (event.detail) event.target.closest('button')?.blur() })
+$('stage').addEventListener('contextmenu', event => event.preventDefault())
+window.addEventListener('keydown', event => {
+  if (event.target instanceof HTMLInputElement) return
+  if (event.key === ' ' && event.target === document.body) {
+    panKey = true
+    event.preventDefault()
+  } else if (event.key === 'Escape' && (gesture?.type === 'frame' || gesture?.type === 'wheel')) {
+    if (gesture.before) selected = gesture.before
+    endGesture()
+    render()
+  }
+})
+window.addEventListener('keyup', event => { if (event.key === ' ') panKey = false })
+window.addEventListener('blur', () => { panKey = false })
 $('stage').addEventListener('pointerup', release)
 $('stage').addEventListener('pointercancel', release)
 $('stage').addEventListener('wheel', event => {
@@ -1019,7 +1162,8 @@ function replace(message) {
   confirmed.objects ||= {}
   seq = message.seq
   syncing = false
-  pending = []
+  // 重新开局、有人加入这类不影响还在路上的操作，它们随后照样有答复
+  if (message.type === 'welcome' || message.reason === 'sync') pending = []
   watchReplies()
   preload(message.assets)
   render()
@@ -1109,10 +1253,15 @@ function receive(message) {
       if (message.error === 'held') toast(T(`${message.name}正拿着它`, `${message.name} is holding it`))
       else toast(`${T('没做成', 'Not done')}: ${message.error}${message.name === undefined ? '' : ` (${message.name})`}`)
       break
-    case 'players':
+    case 'players': {
+      const names = () => players.map(player => player.name).join()
+      const before = names()
       players = list(message.players)
       drawPlayers()
+      // 区域上写着名字
+      if (names() !== before) render()
       break
+    }
     case 'recording':
       drawRecording(message.on)
       toast(message.on ? `${T('开始记录', 'Recording started')}${message.name ? `: ${message.name}` : ''}` : T('记录已结束', 'Recording stopped'))

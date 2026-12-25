@@ -20,6 +20,7 @@
 
 <script setup lang="ts">
 import { computed, type CSSProperties } from 'vue'
+import type { OcstateSceneSlot } from '../../entities/ocstate/ocstateScene'
 import type { Matrix2D } from '../card-rendering/geometry/matrix2d'
 import { dragHintsVisible } from '../../components/standard/useTreeDrag'
 import type { OcstateHand } from './ocstateBoard'
@@ -28,6 +29,8 @@ import { cssMatrix, nodeMatrix, slotKey, type PlacedTable } from './ocstateGeome
 import type { OcstateDrag } from './useOcstateDrag'
 
 const props = defineProps<{ table: PlacedTable; selected: readonly string[]; drag: OcstateDrag | null; hands: readonly OcstateHand[] }>()
+/** 玩家区域已经写着是谁的了。 */
+const labelOf = ({ name, player }: OcstateSceneSlot) => (player ? undefined : name)
 /** 名字写在最上面那个的左上方。 */
 const top = ({ nodes }: OcstateHand) => nodes[nodes.length - 1]!
 
@@ -46,9 +49,9 @@ const frames = computed<Frame[]>(() => {
     kind,
     label,
     style: {
-      width: `calc(${w}px * var(--ocstate-zoom))`,
-      height: `calc(${h}px * var(--ocstate-zoom))`,
-      transform: `${cssMatrix(matrix)} scale(calc(1 / var(--ocstate-zoom)))`,
+      width: `${w}px`,
+      height: `${h}px`,
+      transform: cssMatrix(matrix),
     },
   })
   // 叠在一起的只框最上面那个，不然每层的错位会叠出一圈粗边
@@ -62,7 +65,7 @@ const frames = computed<Frame[]>(() => {
     if (!drag.plan) return []
     const { target, landing, at, pile } = drag.plan
     return [
-      frame('target', slotKey(target.owner, target.slot.name), target.matrix, target.slot, target.slot.name),
+      frame('target', slotKey(target.owner, target.slot.name), target.matrix, target.slot, labelOf(target.slot)),
       // 自由摆放时就落在手底下，不用另外标
       ...(at && !pile ? [] : landing.map(node => frame('landing', node.id, nodeMatrix(target.matrix, node), node))),
     ]
@@ -73,13 +76,13 @@ const frames = computed<Frame[]>(() => {
   // 槽位在后，选中框的线才不会穿过槽位名
   return [
     ...around(selected),
-    ...slots.map(({ owner, slot, matrix }) => frame('slot', slotKey(owner, slot.name), matrix, slot, slot.name)),
+    ...slots.map(({ owner, slot, matrix }) => frame('slot', slotKey(owner, slot.name), matrix, slot, labelOf(slot))),
   ]
 })
 </script>
 
 <style scoped>
-/* 和 OcstateNodeView 同一套坐标：1px 是 1mm，框和文字按屏幕大小画好再缩回来。整层不挡指针。 */
+/* 和 OcstateNodeView 同一套坐标和框线画法：1px 是 1mm，文字缩回屏幕大小。整层不挡指针。 */
 .ocstate-overlay,
 .ocstate-overlay * {
   pointer-events: none;
@@ -100,13 +103,11 @@ const frames = computed<Frame[]>(() => {
 }
 
 .ocstate-overlay__frame {
-  box-sizing: border-box;
-  border: calc(var(--oc-border-width) * 2) solid var(--oc-border-accent);
+  box-shadow: inset 0 0 0 calc(var(--oc-border-width) * 2 / var(--ocstate-zoom)) var(--oc-border-accent);
 }
 
 .ocstate-overlay__frame.is-slot {
-  border-width: var(--oc-border-width);
-  border-style: dashed;
+  box-shadow: inset 0 0 0 calc(var(--oc-border-width) / var(--ocstate-zoom)) var(--oc-border-accent);
 }
 
 /* 拿起来的东西浮在桌上；不用滤镜做阴影，WebKit 会按没放大的尺寸画，放大后发糊 */
@@ -143,6 +144,8 @@ const frames = computed<Frame[]>(() => {
 .ocstate-overlay__label {
   left: 0;
   bottom: 100%;
+  transform: scale(calc(1 / var(--ocstate-zoom)));
+  transform-origin: left bottom;
 }
 
 .ocstate-overlay__holder {

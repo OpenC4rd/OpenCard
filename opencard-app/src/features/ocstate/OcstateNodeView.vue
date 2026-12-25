@@ -8,7 +8,7 @@
   >
     <img v-if="node.image && !failed" class="ocstate-node__image" :src="node.image" alt="" draggable="false" @error="failed = true" />
     <div v-for="slot in node.slots" :key="slot.name" class="ocstate-node__slot" :style="{ left: `${slot.x}px`, top: `${slot.y}px` }">
-      <OcstateNodeView v-for="child in slot.children" :key="child.id" :node="child" />
+      <OcstateNodeView v-for="child in slot.children.filter(({ covered }) => !covered)" :key="child.id" :node="child" />
       <span v-for="(pile, index) in slot.piles" :key="index" class="ocstate-node__count"
         :style="{ left: `${pile.x}px`, top: `${pile.y}px` }">
         {{ pile.count }}
@@ -39,31 +39,25 @@ const nodeStyle = computed<CSSProperties>(() => ({
 <style scoped>
 /*
  * 世界坐标里 1px 就是 1mm，由外层整体缩放；外层给出 `--ocstate-zoom`（屏幕像素 / 毫米）。
- * 框线和数字角标按屏幕大小画好，再除以它缩回来，不随缩放变。线宽不能直接除：不足 1 像素会被浏览器补成 1 像素，放大后就变粗。
- * 框线用贴在盒子内侧的伪元素画，不用 outline：WebKit 缩放时不重画盒子外面的 outline，会留下残影。
+ * 框线和数字角标除以它，在屏幕上就不随缩放变。
+ * 框线一律用内侧的 box-shadow 画：border 不足 1 像素会被浏览器补成 1 像素，放大后变粗；
+ * outline，或者按屏幕大小画好再整个缩回来，WebKit 缩放和平移时都擦不干净，会留下残影。
  */
 .ocstate-node {
   position: absolute;
 }
 
-.ocstate-node.is-missing::after {
+.ocstate-node.is-missing::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  width: calc(100% * var(--ocstate-zoom));
-  height: calc(100% * var(--ocstate-zoom));
-  border: var(--oc-border-width) solid var(--oc-border-strong);
+  inset: 0;
   background: color-mix(in srgb, var(--oc-fg-default) 5%, transparent);
-  transform: scale(calc(1 / var(--ocstate-zoom)));
-  transform-origin: 0 0;
+  box-shadow: inset 0 0 0 calc(var(--oc-border-width) / var(--ocstate-zoom)) var(--oc-border-strong);
   pointer-events: none;
 }
 
-.ocstate-node.is-placeholder::after {
-  border-style: dashed;
-  border-color: var(--oc-border-accent);
+.ocstate-node.is-placeholder::before {
+  box-shadow: inset 0 0 0 calc(var(--oc-border-width) / var(--ocstate-zoom)) var(--oc-border-accent);
 }
 
 .ocstate-node__image {
@@ -72,6 +66,22 @@ const nodeStyle = computed<CSSProperties>(() => ({
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/*
+ * 只有 WebKit 认得这个字体名。它每次重画都重新解码图片，牌一多就卡；给每张牌面单独一层就不用重画。
+ * 层按自己的 CSS 尺寸存像素，所以先放大到需要的精细程度再缩回来。
+ */
+@supports (font: -apple-system-body) {
+  .is-layered .ocstate-node__image {
+    right: auto;
+    bottom: auto;
+    width: calc(100% * var(--ocstate-detail));
+    height: calc(100% * var(--ocstate-detail));
+    transform: scale(calc(1 / var(--ocstate-detail)));
+    transform-origin: 0 0;
+    will-change: transform;
+  }
 }
 
 /* 只用来定位里面的东西，自己不占地方 */

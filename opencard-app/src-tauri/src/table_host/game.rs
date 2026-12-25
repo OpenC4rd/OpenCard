@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rand::seq::{IndexedRandom, SliceRandom};
 use serde_json::{json, Value};
 
+use super::areas::{add_areas, Before, Step};
 use super::assets::Assets;
 use super::ops::{apply, definition, faces, place_of, reject, Object, Rejection};
 use super::table::Table;
@@ -17,12 +18,30 @@ pub struct Game {
     pub current: Table,
     undo: Vec<Table>,
     redo: Vec<Table>,
+    /// 有几个人有自己的区域。
+    seats: usize,
 }
 
-/// 做完的一次提交：`ops` 只有普通操作，`did` 是其中由主机算的那些原来叫什么。
+/// 做完的一次提交：`steps` 只有普通操作，`did` 是其中由主机算的那些原来叫什么、从第几条到第几条。
 pub struct Act {
-    pub ops: Vec<Value>,
-    pub did: Vec<&'static str>,
+    pub steps: Vec<Step>,
+    did: Vec<(&'static str, usize, usize)>,
+}
+
+impl Act {
+    /// 给某个人看的 `ops` 和 `did`；不给是谁就是全部。
+    pub fn seen_by(&self, player: Option<usize>) -> (Vec<Value>, Vec<&'static str>) {
+        let steps: Vec<Vec<Value>> = self
+            .steps
+            .iter()
+            .map(|step| player.map_or_else(|| vec![step.op.clone()], |player| step.seen_by(player)))
+            .collect();
+        let seen = |(_, from, to): &&(_, usize, usize)| {
+            from == to || steps[*from..*to].iter().any(|ops| !ops.is_empty())
+        };
+        let did = self.did.iter().filter(seen).map(|did| did.0).collect();
+        (steps.into_iter().flatten().collect(), did)
+    }
 }
 
 impl Game {
@@ -32,7 +51,14 @@ impl Game {
             opening,
             undo: Vec::new(),
             redo: Vec::new(),
+            seats: 0,
         }
+    }
+
+    /// 前 `seats` 个人都有自己的区域。
+    pub fn seat(&mut self, seats: usize) {
+        self.seats = seats;
+        self.change_objects(|table| add_areas(table, seats));
     }
 
     /// 几条要么全做，要么全不做，算一步撤销。
@@ -40,29 +66,28 @@ impl Game {
         let objects = self.current.objects.clone();
         let mut entities = (*self.current.entities).clone();
         let mut act = Act {
-            ops: Vec::with_capacity(requests.len()),
+            steps: Vec::with_capacity(requests.len()),
             did: Vec::new(),
         };
         for request in requests {
             // 展开要看前几条做完之后的样子
-            let ops = match request.get("type").and_then(Value::as_str) {
-                Some("shuffle") => {
-                    act.did.push("shuffle");
-                    shuffle(&entities, &ids_of(request)?)?
-                }
-                Some("roll") => {
-                    act.did.push("roll");
-                    roll(&objects, &entities, &ids_of(request)?)?
-                }
-                _ => vec![with_face(&objects, request)],
+            let (did, ops) = match request.get("type").and_then(Value::as_str) {
+                Some("shuffle") => (Some("shuffle"), shuffle(&entities, &ids_of(request)?)?),
+                Some("roll") => (Some("roll"), roll(&objects, &entities, &ids_of(request)?)?),
+                _ => (None, vec![with_face(&objects, request)]),
             };
+            let from = act.steps.len();
             for op in ops {
-                apply(self.current.root(), &objects, &mut entities, &op)?;
-                act.ops.push(op);
+                let root = self.current.root();
+                let before = Before::new(root, &entities, &op);
+                apply(root, &objects, &mut entities, &op)?;
+                act.steps.push(before.step(root, &entities, op));
             }
+            act.did
+                .extend(did.map(|kind| (kind, from, act.steps.len())));
         }
         // 空的提交没有东西可撤销
-        if !act.ops.is_empty() {
+        if !act.steps.is_empty() {
             let mut next = self.current.clone();
             next.entities = Arc::new(entities);
             self.advance(next);
@@ -82,6 +107,7 @@ impl Game {
     pub fn restart(&mut self, opening: Option<Table>) {
         if let Some(opening) = opening {
             self.opening = opening;
+            add_areas(&mut self.opening, self.seats);
         }
         self.advance(self.opening.clone());
     }
@@ -103,6 +129,15 @@ impl Game {
 
     /// 物体换了新定义：历史里的也一起换，撤销不会退回旧的牌面。
     pub fn update_objects(&mut self, objects: &Object, assets: &Assets) {
+        let seats = self.seats;
+        self.change_objects(|table| {
+            table.replace_objects(objects, assets);
+            // 换上来的根物体没有区域
+            add_areas(table, seats);
+        });
+    }
+
+    fn change_objects(&mut self, change: impl Fn(&mut Table)) {
         // 大多数步骤共用同一份物体，换一次就够，换完继续共用
         let mut replaced: Vec<(Arc<Object>, Table)> = Vec::new();
         for table in self.tables() {
@@ -115,7 +150,7 @@ impl Game {
                 continue;
             }
             let old = table.objects.clone();
-            table.replace_objects(objects, assets);
+            change(table);
             replaced.push((old, table.clone()));
         }
     }

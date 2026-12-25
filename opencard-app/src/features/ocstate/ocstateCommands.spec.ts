@@ -120,6 +120,11 @@ describe('nudging with the arrow keys', () => {
     expect(nudgeOps(document, table, ['board', 's'], { x: 0, y: 1 })).toMatchObject([{ id: 'board', to: { x: 300, y: 301 } }])
   })
 
+  it('stops at the edge of the slot without breaking up the group', () => {
+    const moved = nudgeOps(document, table, ['a', 'c'], { x: -150, y: 0 })
+    expect(moved).toMatchObject([{ id: 'a', to: { x: 0, y: 100 } }, { id: 'c', to: { x: 200, y: 100 } }])
+  })
+
   it('does nothing when any of them is held in place by its slot', () => {
     expect(nudgeOps(document, table, ['a', 'd1'], { x: 1, y: 0 })).toEqual([])
     expect(nudgeOps(document, table, ['table', 'off'], { x: 1, y: 0 })).toEqual([])

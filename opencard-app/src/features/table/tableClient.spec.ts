@@ -112,6 +112,15 @@ describe('keeping up with the host', () => {
     expect(client.document.value!.entities.a).toBeDefined()
   })
 
+  it('keeps count of what others do out of sight without touching the table', () => {
+    const before = client.document.value
+    host().say({ type: 'applied', seq: 11, ops: [] })
+    expect(client.document.value).toBe(before)
+    applied(12, 'p2', [top('a')])
+    expect(area()).toEqual(['b', 'c', 'a'])
+    expect(host().sentOf('sync')).toEqual([])
+  })
+
   it('keeps acts on their way when the table is restarted or undone', () => {
     client.act([top('a')])
     host().say({ type: 'state', seq: 11, reason: 'restart', state: table(['c', 'b', 'a']), assets: [] })

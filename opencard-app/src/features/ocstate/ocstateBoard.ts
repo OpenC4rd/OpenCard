@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 import type { OcstateDocument } from '../../entities/ocstate/ocstate'
 import type { OcstateAct, OcstateRandomOp } from '../../entities/ocstate/ocstateOps'
 import type { DragItem } from './ocstateDrop'
-import type { PlacedTable } from './ocstateGeometry'
+import type { PlacedSlot, PlacedTable } from './ocstateGeometry'
 import type { OcstateSceneNode } from '../../entities/ocstate/ocstateScene'
 import type { ObjectFile } from './useObjectFiles'
 
@@ -26,11 +26,19 @@ export interface OcstateHand {
   y: number
 }
 
+/** 桌子外面给某个玩家的一块：里面的东西只有他自己看得见。 */
+export interface OcstateArea {
+  placed: PlacedSlot
+  label: string
+  mine: boolean
+}
+
 export interface OcstateBoard {
   document: Readonly<Ref<OcstateDocument | null>>
   /** 不含别人正拿着的，所以点不到也叠不上去。 */
   table: Readonly<Ref<PlacedTable | null>>
   hands?: Readonly<Ref<readonly OcstateHand[]>>
+  areas?: Readonly<Ref<readonly OcstateArea[]>>
   /** 自己手里拿着这些，离开原处这么远；空的就是放下。 */
   hold?: (ids: readonly string[], x: number, y: number) => void
   /** 可以画了。 */

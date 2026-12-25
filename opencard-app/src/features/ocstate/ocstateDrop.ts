@@ -3,7 +3,7 @@ import type { OcstateDocument } from '../../entities/ocstate/ocstate'
 import { placesBefore, type OcstatePlace } from '../../entities/ocstate/ocstateOps'
 import { arrangeSlot, buildOcstateScene, type OcstateSceneNode, type OcstateSceneSlot } from '../../entities/ocstate/ocstateScene'
 import { invertMatrix, transformPoint, type Point2D } from '../card-rendering/geometry/matrix2d'
-import { angleOf, sameSize, slotAt, tenth, type PlacedSlot, type PlacedTable } from './ocstateGeometry'
+import { angleOf, keepInside, sameSize, slotAt, tenth, type PlacedSlot, type PlacedTable } from './ocstateGeometry'
 
 export interface DragItem {
   id: string
@@ -65,7 +65,8 @@ function arranged(
   const before = new Map(rest.map(node => [node.id, node]))
   next.children = children.map((node) => {
     const old = before.get(node.id)
-    return old && old.x === node.x && old.y === node.y && old.cx === node.cx && old.cy === node.cy ? old : node
+    return old && old.x === node.x && old.y === node.y && old.cx === node.cx && old.cy === node.cy
+      && old.covered === node.covered ? old : node
   })
   return next
 }
@@ -117,12 +118,15 @@ export function planDrop(
     base = others.filter(other => sameSize(other, lead.node) && distance(other) <= snap)
       .sort((left, right) => distance(left) - distance(right))[0]
     // 成摞看的是坐标完全相等，所以直接抄同伴的坐标，不重新取整
-    const lands = origin = base ? { x: base.cx, y: base.cy } : { x: tenth(center.x), y: tenth(center.y) }
-    places = items.map((item) => {
-      const own = centerOf(item)
-      const at = (axis: 'x' | 'y') => (own[axis] === center[axis] ? lands[axis] : tenth(lands[axis] + own[axis] - center[axis]))
-      return { owner, slot: slot.name, x: at('x'), y: at('y') }
-    })
+    const lands = base ? { x: base.cx, y: base.cy } : { x: tenth(center.x), y: tenth(center.y) }
+    const along = (axis: 'x' | 'y', size: number) => keepInside(items.map((item) => {
+      const own = centerOf(item)[axis]
+      return own === center[axis] ? lands[axis] : tenth(lands[axis] + own - center[axis])
+    }), size, Boolean(base))
+    const [xs, ys] = [along('x', slot.w), along('y', slot.h)]
+    places = items.map((_, order) => ({ owner, slot: slot.name, x: xs[order], y: ys[order] }))
+    const led = items.indexOf(lead)
+    origin = { x: xs[led], y: ys[led] }
   } else {
     if (slot.arrange === 'row') next = others.find(other => other.cx >= center.x)
     else base = others[0]

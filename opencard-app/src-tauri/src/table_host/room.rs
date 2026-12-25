@@ -14,6 +14,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{timeout_at, Instant};
 
+use super::areas::{area_of, seen_by, Step};
 use super::assets::{Asset, Assets};
 use super::game::Game;
 use super::ops::{place_of, Rejection};
@@ -235,7 +236,7 @@ impl Room {
             }
             Some("control") => self.control(id, player, message),
             Some("sync") => {
-                let state = self.state_message("sync");
+                let state = self.state_message("sync", Some(player));
                 self.send(id, &state);
                 Ok(())
             }
@@ -291,6 +292,11 @@ impl Room {
             });
             self.players.len() - 1
         });
+        if known.is_none() {
+            // 桌上的东西没变，只是多了一块区域，编号不加
+            self.game.seat(self.players.len());
+            self.publish_state("players");
+        }
         let player = &mut self.players[index];
         player.host |= is_host;
         player.done = 0;
@@ -324,12 +330,12 @@ impl Room {
             "you": format!("p{}", index + 1),
             "token": self.players[index].token,
             "seq": self.seq,
-            "state": self.game.current.to_value(),
+            "state": seen_by(&self.game.current, index),
             "assets": *self.game.current.assets,
             "players": self.player_list(),
             "held": (0..self.players.len())
-                .filter(|player| self.players[*player].hold.is_some())
-                .map(|player| self.held_message(player))
+                .map(|player| self.held_message(player, index))
+                .filter(|held| held["ids"] != json!([]))
                 .collect::<Value>(),
             "recording": self.recorder.is_some(),
         });
@@ -396,7 +402,17 @@ impl Room {
         let requests = message["do"].as_array().ok_or_else(invalid)?;
         for request in requests {
             let several = request["ids"].as_array().into_iter().flatten();
-            for id in several.chain(request.get("id")).filter_map(Value::as_str) {
+            let named = several.chain(request.get("id"));
+            for id in named.clone().chain([&request["to"]["owner"]]) {
+                // 别人区域里的东西对他来说不存在
+                if let Some(id) = id.as_str().filter(|id| !self.is_seen(id, player)) {
+                    return Err(Rejection {
+                        error: "entity-missing",
+                        name: Some(id.to_owned()),
+                    });
+                }
+            }
+            for id in named.filter_map(Value::as_str) {
                 if let Some(other) = self.holder_of(id, player) {
                     return Err(self.taken(other));
                 }
@@ -406,8 +422,9 @@ impl Room {
         // 挪走或删掉就算放下了，客户端看到 `applied` 自己会知道
         if let Some(hold) = &mut self.players[player].hold {
             hold.ids.retain(|id| {
-                !act.ops.iter().any(|op| {
-                    op["id"] == id.as_str() && (op["type"] == "move" || op["type"] == "delete")
+                !act.steps.iter().any(|step| {
+                    let kind = &step.op["type"];
+                    step.op["id"] == id.as_str() && (kind == "move" || kind == "delete")
                 })
             });
             if hold.ids.is_empty() {
@@ -415,18 +432,43 @@ impl Room {
             }
         }
         self.seq += 1;
-        let mut applied =
-            json!({ "type": "applied", "seq": self.seq, "by": format!("p{}", player + 1) });
-        if let Some(reference) = message.get("ref") {
-            applied["ref"] = reference.clone();
+        let at = now();
+        let applied = |viewer: Option<usize>| {
+            let (ops, did) = act.seen_by(viewer);
+            let mut applied = json!({ "type": "applied", "seq": self.seq, "at": at });
+            // 看不见的事只让编号接得上，不说是谁做的
+            if !ops.is_empty() || viewer.is_none_or(|viewer| viewer == player) {
+                applied["by"] = format!("p{}", player + 1).into();
+                if let Some(reference) = message.get("ref") {
+                    applied["ref"] = reference.clone();
+                }
+                if !did.is_empty() {
+                    applied["did"] = did.into();
+                }
+            }
+            applied["ops"] = ops.into();
+            applied
+        };
+        let whole = applied(None);
+        if act.steps.iter().any(Step::is_private) {
+            let views: Vec<(u64, Value)> = self
+                .joined()
+                .map(|(id, viewer)| (id, applied(Some(viewer))))
+                .collect();
+            for (id, view) in views {
+                self.send(id, &view);
+            }
+        } else {
+            self.broadcast(&whole);
         }
-        applied["at"] = now().into();
-        if !act.did.is_empty() {
-            applied["did"] = act.did.into();
-        }
-        applied["ops"] = act.ops.into();
-        self.publish(applied);
+        self.record(whole);
         Ok(())
+    }
+
+    /// 某个人看不看得见它：不在别人的区域里。
+    fn is_seen(&self, id: &str, player: usize) -> bool {
+        let table = &self.game.current;
+        area_of(table.root(), &table.entities, id).is_none_or(|owner| owner == player)
     }
 
     /// 换成手里拿着这些；别人先拿到的不给，其余的照给。
@@ -437,7 +479,11 @@ impl Room {
         let mut seen = HashSet::new();
         for id in wanted.iter().filter_map(Value::as_str) {
             let table = &self.game.current;
-            if table.root() == Some(id) || !table.entities.contains_key(id) || !seen.insert(id) {
+            if table.root() == Some(id)
+                || !table.entities.contains_key(id)
+                || !seen.insert(id)
+                || !self.is_seen(id, player)
+            {
                 continue;
             }
             match self.holder_of(id, player) {
@@ -451,8 +497,7 @@ impl Room {
             let at = |key: &str| message[key].as_f64().unwrap_or(0.0);
             let (x, y) = (at("x"), at("y"));
             self.players[player].hold = Some(Hold { ids, x, y });
-            let held = self.held_message(player);
-            self.broadcast(&held);
+            self.publish_held(player);
         }
         blocked.map_or(Ok(()), |other| Err(self.taken(other)))
     }
@@ -465,11 +510,19 @@ impl Room {
             return;
         };
         (hold.x, hold.y) = (x, y);
+        let Some(Hold { ids, .. }) = &self.players[player].hold else {
+            return;
+        };
         let by = format!("p{}", player + 1);
         let text = Utf8Bytes::from(json!({ "type": "drag", "by": by, "x": x, "y": y }).to_string());
         for (other, (client, joined)) in &self.clients {
             // 只是过程，积压多了就少发几次，不能因为这个把人挤掉线
-            if *other != id && joined.is_some() && client.tx.capacity() > QUEUE_LIMIT / 2 {
+            let Some(viewer) = joined.filter(|_| *other != id) else {
+                continue;
+            };
+            if client.tx.capacity() > QUEUE_LIMIT / 2
+                && ids.iter().any(|id| self.is_seen(id, viewer))
+            {
                 let _ = client.tx.try_send(text.clone());
             }
         }
@@ -477,19 +530,32 @@ impl Room {
 
     fn let_go(&mut self, player: usize) {
         if self.players[player].hold.take().is_some() {
-            let held = self.held_message(player);
-            self.broadcast(&held);
+            self.publish_held(player);
         }
     }
 
-    fn held_message(&self, player: usize) -> Value {
-        let by = format!("p{}", player + 1);
-        match &self.players[player].hold {
-            Some(Hold { ids, x, y }) => {
-                json!({ "type": "held", "by": by, "ids": ids, "x": x, "y": y })
-            }
-            None => json!({ "type": "held", "by": by, "ids": [] }),
+    fn publish_held(&mut self, player: usize) {
+        let views: Vec<(u64, Value)> = self
+            .joined()
+            .map(|(id, viewer)| (id, self.held_message(player, viewer)))
+            .collect();
+        for (id, view) in views {
+            self.send(id, &view);
         }
+    }
+
+    /// `viewer` 看到 `player` 手里拿着什么；从自己区域里拿起来的不告诉别人。
+    fn held_message(&self, player: usize, viewer: usize) -> Value {
+        let mut message = json!({ "type": "held", "by": format!("p{}", player + 1), "ids": [] });
+        if let Some(Hold { ids, x, y }) = &self.players[player].hold {
+            let seen: Vec<&String> = ids.iter().filter(|id| self.is_seen(id, viewer)).collect();
+            if !seen.is_empty() {
+                message["ids"] = json!(seen);
+                message["x"] = json!(x);
+                message["y"] = json!(y);
+            }
+        }
+        message
     }
 
     /// 除了 `me`，谁正拿着它，或者拿着装着它的东西。
@@ -576,8 +642,7 @@ impl Room {
     /// 整桌换掉之后告诉所有人；图片清单变了，进度从头算。
     fn replaced(&mut self, reason: &str, before: &Arc<Vec<Value>>) {
         self.seq += 1;
-        let state = self.state_message(reason);
-        self.publish(state);
+        self.publish_state(reason);
         if *before != self.game.current.assets {
             for player in &mut self.players {
                 player.done = 0;
@@ -586,13 +651,27 @@ impl Room {
         }
     }
 
-    fn state_message(&self, reason: &str) -> Value {
+    fn publish_state(&mut self, reason: &str) {
+        let views: Vec<(u64, Value)> = self
+            .joined()
+            .map(|(id, viewer)| (id, self.state_message(reason, Some(viewer))))
+            .collect();
+        for (id, view) in views {
+            self.send(id, &view);
+        }
+        let whole = self.state_message(reason, None);
+        self.record(whole);
+    }
+
+    /// 给某个人看的整张牌桌；不给是谁就是全部。
+    fn state_message(&self, reason: &str, viewer: Option<usize>) -> Value {
+        let table = &self.game.current;
         json!({
             "type": "state",
             "seq": self.seq,
             "reason": reason,
-            "state": self.game.current.to_value(),
-            "assets": *self.game.current.assets,
+            "state": viewer.map_or_else(|| table.to_value(), |viewer| seen_by(table, viewer)),
+            "assets": *table.assets,
         })
     }
 
@@ -722,9 +801,21 @@ impl Room {
 
     // —— 发送 ——
 
+    /// 已经加入的连接，和各自是第几个玩家。
+    fn joined(&self) -> impl Iterator<Item = (u64, usize)> + '_ {
+        self.clients
+            .iter()
+            .filter_map(|(id, (_, player))| Some((*id, (*player)?)))
+    }
+
     /// 发给所有人并写进记录。
-    fn publish(&mut self, mut message: Value) {
+    fn publish(&mut self, message: Value) {
         self.broadcast(&message);
+        self.record(message);
+    }
+
+    /// 记录里是完整的，包括只有本人看得见的。
+    fn record(&mut self, mut message: Value) {
         let Some(recorder) = &mut self.recorder else {
             return;
         };
@@ -750,12 +841,7 @@ impl Room {
 
     fn broadcast(&mut self, message: &Value) {
         let text = Utf8Bytes::from(message.to_string());
-        let joined: Vec<u64> = self
-            .clients
-            .iter()
-            .filter(|(_, (_, player))| player.is_some())
-            .map(|(id, _)| *id)
-            .collect();
+        let joined: Vec<u64> = self.joined().map(|(id, _)| id).collect();
         for id in joined {
             self.push(id, text.clone());
         }

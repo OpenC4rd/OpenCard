@@ -1,5 +1,6 @@
 //! 测试真的把主机开起来，用 WebSocket 客户端连上去；共用的牌桌和客户端在这里。
 
+mod areas;
 mod hosting;
 mod play;
 mod rules;

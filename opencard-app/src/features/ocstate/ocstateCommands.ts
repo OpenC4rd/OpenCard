@@ -7,7 +7,7 @@ import { movable, placeOf, type OcstateAct, type OcstateOp } from '../../entitie
 import type { OcActionMenuEntry } from '../../shared/ui/action/action.types'
 import type { IconToken } from '../../shared/ui/icon/iconRegistry'
 import { invertMatrix, transformVector } from '../card-rendering/geometry/matrix2d'
-import { pileOf, sameSize, tenth, type PlacedTable } from './ocstateGeometry'
+import { keepInside, pileOf, sameSize, tenth, type PlacedTable } from './ocstateGeometry'
 
 export type OcstateCommand =
   'flip' | 'shuffle' | 'roll' | 'turn-right' | 'turn-left' | 'to-front' | 'to-back' | 'off-table' | 'delete'
@@ -82,11 +82,14 @@ export function nudgeOps(
 ): OcstateOp[] {
   const placed = movable(document, table.root.id, selected).flatMap(id => table.nodes.get(id) ?? [])
   if (placed.some(({ parent }) => parent!.slot.arrange !== 'free')) return []
-  return placed.map(({ node, parent }) => {
-    const { owner, slot, matrix } = parent!
+  return [...new Set(placed.map(({ parent }) => parent!))].flatMap((parent) => {
+    const { owner, slot, matrix } = parent
+    const nodes = placed.filter(other => other.parent === parent).map(({ node }) => node)
     const step = transformVector(invertMatrix(matrix), delta)
-    const to = { owner, slot: slot.name, index: slot.ids.indexOf(node.id), x: tenth(node.cx + step.x), y: tenth(node.cy + step.y) }
-    return { type: 'move', id: node.id, to }
+    const xs = keepInside(nodes.map(({ cx }) => tenth(cx + step.x)), slot.w)
+    const ys = keepInside(nodes.map(({ cy }) => tenth(cy + step.y)), slot.h)
+    return nodes.map(({ id }, order): OcstateOp =>
+      ({ type: 'move', id, to: { owner, slot: slot.name, index: slot.ids.indexOf(id), x: xs[order], y: ys[order] } }))
   })
 }
 

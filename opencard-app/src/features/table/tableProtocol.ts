@@ -33,7 +33,7 @@ export interface TableHeld {
 /** 只有房主能要求主机做的事。 */
 export type TableControl = 'restart' | 'undo' | 'redo' | 'record-start' | 'record-stop'
 
-/** 执行过的一批操作；`ops` 里只会有普通操作，用 `OcstateAct` 是因为可能遇到不认识的。 */
+/** 执行过的一批操作；别人在自己区域里做的，`ops` 是空的，也不说是谁。`ops` 里只会有普通操作，用 `OcstateAct` 是因为可能遇到不认识的。 */
 export interface TableApplied {
   type: 'applied'
   seq: number

@@ -46,6 +46,8 @@ export interface OcstateSceneSlot {
   w: number
   h: number
   arrange: OcstateArrange
+  /** 这是谁的玩家区域。 */
+  player?: string
   /** 文件里写的全部内容，含画不出来的和正被拿着的；算序号要照它。 */
   ids: readonly string[]
   children: OcstateSceneNode[]
@@ -65,6 +67,8 @@ export interface OcstateSceneNode {
   image?: string
   /** object 或面缺失时画的占位框。 */
   placeholder: boolean
+  /** 埋在一摞里，被最上面那张完全盖住，不用画。 */
+  covered?: boolean
   slots: OcstateSceneSlot[]
 }
 
@@ -102,6 +106,7 @@ export function arrangeSlot(slot: OcstateSceneSlot, center: (id: string) => { x?
     return
   }
   const piles = new Map<string, OcstateScenePile>()
+  const layers = new Map<OcstateScenePile, OcstateSceneNode[]>()
   for (const item of items) {
     const own = slot.arrange === 'free' ? center(item.id) : undefined
     item.cx = finite(own?.x, slot.w / 2)
@@ -109,6 +114,8 @@ export function arrangeSlot(slot: OcstateSceneSlot, center: (id: string) => { x?
     const key = `${item.cx} ${item.cy}`
     const pile = piles.get(key) ?? { x: 0, y: 0, count: 0 }
     piles.set(key, pile)
+    if (pile.count) layers.get(pile)!.push(item)
+    else layers.set(pile, [item])
     const offset = Math.min(pile.count, STACK_OFFSET_LIMIT) * STACK_OFFSET
     item.x = item.cx - item.w / 2 + offset
     item.y = item.cy - item.h / 2 - offset
@@ -122,6 +129,15 @@ export function arrangeSlot(slot: OcstateSceneSlot, center: (id: string) => { x?
     pile.y = item.cy - offset + x * sin + y * cos
   }
   slot.piles = [...piles.values()].filter(pile => pile.count > 1)
+  // 错位到头以后的都在同一处，只看得见最上面那张
+  for (const layer of layers.values()) {
+    const top = layer[layer.length - 1]
+    layer.forEach((item, level) => {
+      if (level >= STACK_OFFSET_LIMIT && item !== top && top.image
+        && item.w === top.w && item.h === top.h && item.rotation === top.rotation) item.covered = true
+      else delete item.covered
+    })
+  }
 }
 
 /** 不在任何槽位里、装的东西最多的 entity。 */
@@ -206,6 +222,7 @@ export function buildOcstateScene(document: OcstateDocument): OcstateScene {
         w: finite(rect.w),
         h: finite(rect.h),
         arrange: rect.arrange === 'row' || rect.arrange === 'free' ? rect.arrange : 'stack',
+        ...(typeof rect.player === 'string' && { player: rect.player }),
         ids: childIds,
         children: [],
         piles: [],

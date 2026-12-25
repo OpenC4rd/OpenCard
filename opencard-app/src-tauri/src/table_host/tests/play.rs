@@ -15,11 +15,15 @@ fn to_hand(id: &str) -> Value {
     json!([{ "type": "move", "id": id, "to": { "owner": "table", "slot": "hand" } }])
 }
 
-async fn synced(peer: &mut Peer) -> Value {
+pub async fn synced(peer: &mut Peer) -> Value {
     peer.send(json!({ "type": "sync" })).await;
-    let message = peer.next("state").await;
-    assert_eq!(message["reason"], "sync");
-    message
+    // 别人加入时也会收到一份，跳过
+    loop {
+        let message = peer.next("state").await;
+        if message["reason"] == "sync" {
+            return message;
+        }
+    }
 }
 
 /// 四个人同时乱动，每个人都只靠加入时的快照和收到的操作，最后都和主机一样。
@@ -73,7 +77,7 @@ async fn concurrent_players_end_up_with_the_same_table() {
             }
         }
         assert_eq!(last["seq"], seq);
-        assert!(same(&state, &last["state"]));
+        assert!(same(&state["entities"], &last["state"]["entities"]));
         assert!(refs.is_sorted());
     }
 }
@@ -91,7 +95,10 @@ async fn a_rejected_act_changes_nothing_and_only_tells_the_sender() {
     );
     let state = synced(&mut one).await;
     assert_eq!(state["seq"], 0);
-    assert!(same(&state["state"], &one.welcome["state"]));
+    assert!(same(
+        &state["state"]["entities"],
+        &one.welcome["state"]["entities"]
+    ));
 
     for (request, error) in [
         (
@@ -232,7 +239,10 @@ async fn the_owner_can_undo_redo_and_restart() {
             (&message["seq"], &message["reason"]),
             (&json!(seq), &json!(what))
         );
-        assert!(same(&message["state"], expected), "{what}");
+        assert!(
+            same(&message["state"]["entities"], &expected["entities"]),
+            "{what}"
+        );
     }
     // 又动了一步，就没有可重做的了
     guest.act(to_hand("c5")).await;

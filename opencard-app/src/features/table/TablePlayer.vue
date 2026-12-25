@@ -48,7 +48,7 @@ const { t } = useI18n()
 
 /** 断线了，或者自己做的事迟迟没有答复。 */
 const notice = computed(() => (props.client.status.value === 'offline' ? 'offline' : props.client.slow.value ? 'slow' : null))
-const board = useTableBoard(props.client, () => props.objects)
+const board = useTableBoard(props.client, () => props.objects, t)
 const sources = useObjectSources(() => [...props.objects.values()], props)
 const actions = useOcstateActions(board, sources, 'play')
 

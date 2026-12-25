@@ -229,7 +229,7 @@ async fn records_hold_everything_needed_to_replay() {
     assert_eq!(first["players"].as_array().unwrap().len(), 2);
     assert!(lines.iter().all(|line| line["at"].is_i64()));
     assert!(lines.contains(&applied));
-    let recorded = lines.iter().find(|line| line["type"] == "state").unwrap();
+    let recorded = lines.iter().rfind(|line| line["type"] == "state").unwrap();
     assert!(same(&recorded["state"], &state["state"]));
     assert!(lines.iter().any(|line| line["type"] == "players"));
     assert_eq!(lines.last().unwrap()["type"], "end");

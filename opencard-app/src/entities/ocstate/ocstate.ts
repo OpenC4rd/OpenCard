@@ -14,6 +14,8 @@ export interface OcstateLayoutSlot {
   w: number
   h: number
   arrange?: OcstateArrange
+  /** 联机时主机加上的玩家区域是谁的；见 docs/牌桌协议.md。 */
+  player?: string
 }
 
 export interface OcstateFace {

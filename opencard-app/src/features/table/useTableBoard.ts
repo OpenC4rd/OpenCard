@@ -12,7 +12,9 @@ import type { TableHeld } from './tableProtocol'
 const ORIGIN = { x: 0, y: 0 }
 
 /** `files` 是从自己项目里来的物体，按牌桌里的键；别人的牌桌没有。 */
-export function useTableBoard(client: TableClient, files: () => ReadonlyMap<string, ObjectFile>): OcstateBoard {
+export function useTableBoard(
+  client: TableClient, files: () => ReadonlyMap<string, ObjectFile>, t: (key: string, params?: Record<string, unknown>) => string,
+): OcstateBoard {
   const definitions = computed(() => client.document.value?.objects)
   // 单独算：动桌上的东西时物体没变，不用每次重做
   const objects = computed(() => {
@@ -47,6 +49,13 @@ export function useTableBoard(client: TableClient, files: () => ReadonlyMap<stri
     hands: computed(() => lifted.value.map((hand) => {
       const { x = 0, y = 0 } = client.held.value.find(({ by }) => by === hand.by) ?? {}
       return { ...hand, x, y, name: client.players.value.find(({ id }) => id === hand.by)?.name ?? '' }
+    })),
+    areas: computed(() => [...whole.value?.slots.values() ?? []].flatMap((placed) => {
+      const { player } = placed.slot
+      if (!player) return []
+      const mine = player === client.you.value
+      const name = client.players.value.find(({ id }) => id === player)?.name ?? ''
+      return { placed, mine, label: mine ? t('tablePlay.myArea') : t('tablePlay.area', { name }) }
     })),
     hold: client.hold,
     outcome: client.outcome,

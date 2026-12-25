@@ -168,6 +168,16 @@ fn check_place(
     Ok(())
 }
 
+/// 直接装着的东西和各自所在的槽位，按先后。
+pub fn contents(entity: &Value) -> impl Iterator<Item = (&str, &str)> {
+    child(entity, "slots").into_iter().flat_map(|slots| {
+        slots.iter().flat_map(|(slot, ids)| {
+            let ids = ids.as_array().into_iter().flatten();
+            ids.filter_map(move |id| Some((slot.as_str(), id.as_str()?)))
+        })
+    })
+}
+
 /// 现在在哪个槽位。
 pub fn place_of<'a>(
     entities: &'a Object,
