@@ -59,6 +59,27 @@ describe('useWorkbenchActions', () => {
     expect(titleBarNotices.value[titleBarNotices.value.length - 1]?.message).toContain('1')
   })
 
+  it('creates a file next to the selected one, or in the project root, and returns its path', async () => {
+    const selectedProjectEntryKeys = ref<string[]>([])
+    const createEntryWithAvailableName = vi.fn(async (parent: string, name: string) => `${parent}/${name}`)
+    let actions!: ReturnType<typeof useWorkbenchActions>
+    mount(defineComponent({
+      setup() {
+        actions = useWorkbenchActions({
+          projectPath: ref('/p'), project: { createEntryWithAvailableName, setDirectoryExpanded: vi.fn() },
+          tree: { selectedProjectEntryKeys, findProjectEntryByKey: (key: string) => ({ key, isDirectory: !key.includes('.') }) },
+        } as unknown as Parameters<typeof useWorkbenchActions>[0])
+        return () => null
+      },
+    }), { global: { plugins: [i18n] } })
+
+    const path = await actions.createProjectEntry('opencard')
+    expect(path).toMatch(/^\/p\/[^/]+\.ocdocument$/)
+    expect(selectedProjectEntryKeys.value).toEqual([path])
+    selectedProjectEntryKeys.value = ['/p/cards/fire.ocdocument']
+    expect(await actions.createProjectEntry('folder')).toMatch(/^\/p\/cards\/[^/]+$/)
+  })
+
   it('duplicates every selected entry once, selects the copies, and renames a single one', async () => {
     const selectedProjectEntryKeys = ref<string[]>(['/p/cards', '/p/cards/fire.ocdocument', '/p/a'])
     const beginRename = vi.fn(async () => undefined)

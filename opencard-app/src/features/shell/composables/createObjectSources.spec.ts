@@ -9,7 +9,7 @@ import type { ExportPlan, ExportRunResult } from '../../exporting/exportTask'
 import type { SourcedObject } from '../../ocstate/useObjectSources'
 import { createExportProfile, createExportRule, type ExportProfile } from '../../workspace/model/projectExportProfile'
 import { EMPTY_PROJECT_ICON_CATALOG } from '../../workspace/services/projectIconCatalog'
-import { createObjectSources } from './createObjectSources'
+import { createObjectSources, exportFirstObjects } from './createObjectSources'
 
 const notices = vi.hoisted(() => ({ notifyAppError: vi.fn(), notifyWarning: vi.fn() }))
 vi.mock('../../notifications/titlebarNotices', () => notices)
@@ -147,18 +147,39 @@ describe('refreshing objects', () => {
 describe('going back to the source', () => {
   it('opens the document with that card selected, keeping the rest of its view', async () => {
     const { options, session, sources } = setup()
-    await sources.open({ document: 'cards.ocdocument', card: 'two', profile: '', fingerprint: '' })
+    await sources.open({ document: 'cards.ocdocument', card: 'two' })
     expect(options.openDocument).toHaveBeenCalledWith('cards.ocdocument')
     expect(session.state.viewState['card-designer']).toEqual({ view: { activeFace: 'front', selectedInstanceId: 'two' } })
 
     session.updateViewState('card-designer', { view: { activeFace: 'back', selectedInstanceId: 'one' }, other: 1 })
-    await sources.open({ document: 'cards.ocdocument', profile: '', fingerprint: '' })
+    await sources.open({ document: 'cards.ocdocument' })
     expect(session.state.viewState['card-designer']).toEqual({ view: { activeFace: 'back', selectedInstanceId: null }, other: 1 })
   })
 
   it('does nothing when the document cannot be opened', async () => {
     const { options, sources } = setup()
     options.openDocument.mockResolvedValueOnce(null)
-    await expect(sources.open({ document: 'lost.ocdocument', profile: '', fingerprint: '' })).resolves.toBeUndefined()
+    await expect(sources.open({ document: 'lost.ocdocument' })).resolves.toBeUndefined()
+  })
+})
+
+describe('setting up the first table', () => {
+  const first = async (names: string[], ok = true) => {
+    const plan = {}
+    const prepare = vi.fn(async () => (ok ? { ok, plan } : { ok, issues: [{ code: 'no-documents' }] }))
+    const run = vi.fn()
+    const project = { scanProjectEntries: async () => names.map(name => ({ name })) }
+    await exportFirstObjects({ prepare, run, project, translate: (key: string) => key } as never, 'cards.ocdocument')
+    return { plan, prepare, run }
+  }
+
+  it('exports the cards as objects only when the project has none', async () => {
+    const { plan, prepare, run } = await first(['cards.ocdocument'])
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({
+      documents: ['cards.ocdocument'], rule: expect.objectContaining({ kind: 'objects' }), output: expect.objectContaining({ directory: 'objects' }),
+    }))
+    expect(run).toHaveBeenCalledExactlyOnceWith(plan)
+    expect((await first(['objects/a.ocobject'])).prepare).not.toHaveBeenCalled()
+    expect((await first([], false)).run).not.toHaveBeenCalled()
   })
 })

@@ -3,6 +3,8 @@ import { useI18n } from 'vue-i18n'
 import type { Component } from 'vue'
 import OcIcon from '../../../components/base/OcIcon.vue'
 import OcButton from '../../../components/base/OcButton.vue'
+import type { StartAction, StartOverview } from '../composables/useWorkbenchStart'
+import WorkbenchStart from './WorkbenchStart.vue'
 
 defineOptions({ name: 'WorkbenchPageContent' })
 
@@ -10,9 +12,12 @@ const props = withDefaults(defineProps<{
   hasActiveEditor: boolean
   hasProject?: boolean
   editor?: { component: Component | null; key: string; props: Record<string, unknown>; capture: (value: unknown) => void }
-}>(), { hasProject: true })
+  projectName?: string
+  /** 没有打开编辑器时显示的项目概览；还没准备好时是 null。 */
+  startOverview?: StartOverview | null
+}>(), { hasProject: true, projectName: '', startOverview: null })
 
-const emit = defineEmits<{ 'open-project': [] }>()
+const emit = defineEmits<{ 'open-project': []; start: [action: StartAction] }>()
 
 const { t } = useI18n()
 </script>
@@ -24,11 +29,8 @@ const { t } = useI18n()
         :ref="props.editor.capture" v-bind="props.editor.props" />
     </Transition>
   </div>
-  <section v-else-if="props.hasProject" class="page-empty-state" :aria-label="t('app.editorEmpty.title')">
-    <OcIcon class="page-empty-state__icon" name="mdiFileOutline" size="lg" />
-    <h1>{{ t('app.editorEmpty.title') }}</h1>
-    <p>{{ t('app.editorEmpty.subtitle') }}</p>
-  </section>
+  <WorkbenchStart v-else-if="props.hasProject" :project-name="props.projectName" :overview="props.startOverview"
+    @start="emit('start', $event)" />
   <section v-else class="page-empty-state" :aria-label="t('app.workbenchEmpty.title')">
     <OcIcon class="page-empty-state__icon" name="mdiFolderOpenOutline" size="lg" />
     <h1>{{ t('app.workbenchEmpty.title') }}</h1>

@@ -3,13 +3,12 @@ import { taskScheduler } from '../../../utils/taskScheduler'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore } from '../../workspace/store/projectStore'
 import { projectFontSources } from '../../workspace/model/projectFontRegistry'
-import { createDefaultOpenCardContent, createEditorSessionManager } from '../../workspace/store/editorSessionManager'
+import { createEditorSessionManager } from '../../workspace/store/editorSessionManager'
 import type { EditorSession } from '../../editor-runtime/session/editorSession'
 import { useAppSettingsStore } from '../../settings/store/appSettingsStore'
 import { useTutorialStore } from '../../tutorials/tutorialStore'
 import { useStoredResourcePackageStore } from '../../workspace/store/storedResourcePackageStore'
 import type { AppSettingKey } from '../../settings/model/appSettings'
-import { getPathDirectory } from '../../../shared/model/filePath'
 import { fileSystemService } from '../../workspace/services/fileSystemService'
 import { notifyAppError, notifyError, notifySuccess } from '../../notifications/titlebarNotices'
 import { editorHistoryManager } from '../../editor-runtime/history/editorHistoryManager'
@@ -18,12 +17,13 @@ import { resolveFileType } from '../../workspace/model/fileTypes'
 import { resolveSessionLabel } from '../../workspace/model/sessionLabel'
 import { PROJECT_ICON_REGISTRY_PATH } from '../../workspace/model/projectStructure'
 import { formatPackageCoordinate } from '../../workspace/model/packageCoordinate'
-import { createObjectSources } from './createObjectSources'
+import { createObjectSources, exportFirstObjects } from './createObjectSources'
 import { useProjectExport } from './useProjectExport'
 import { useWorkbenchCloseCoordinator } from './useWorkbenchCloseCoordinator'
 import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
 import { useWorkbenchEditorHost } from './useWorkbenchEditorHost'
 import { useWorkbenchActions } from './useWorkbenchActions'
+import { useWorkbenchStart } from './useWorkbenchStart'
 import { releaseFileDiff } from '../../version-control/fileDiffRuntimes'
 import { useWorkbenchVersionActions } from './useWorkbenchVersionActions'
 import { createProjectExportStorage } from './useExportSpace'
@@ -42,8 +42,7 @@ import WorkbenchPageContent from '../components/WorkbenchPageContent.vue'
 import WorkbenchOverlays from '../components/WorkbenchOverlays.vue'
 import { historyMenu, primaryShortcut } from './historyMenu'
 import { useWorkbenchKeyboardShortcuts } from './useWorkbenchKeyboardShortcuts'
-import { createDefaultOcstateContent } from '../../../entities/ocstate/ocstate'
-import { PROJECT_FILES_LIST_KEY, PROJECT_NEW_ENTRY_KINDS, type ProjectNewEntryKind, PROJECT_REVEAL_ACTION_KEY, TIMELINE_LIST_KEY, TIMELINE_REFRESH_ACTION_KEY } from '../shellSidebarConfig'
+import { PROJECT_FILES_LIST_KEY, PROJECT_NEW_ENTRY_KINDS, PROJECT_REVEAL_ACTION_KEY, TIMELINE_LIST_KEY, TIMELINE_REFRESH_ACTION_KEY } from '../shellSidebarConfig'
 
 /** 仅保留树公开的重命名能力，避免侧栏投影持有整个组件实例。 */
 function captureBeginRename(instance: unknown): { beginRename: (key: string) => Promise<void> } | null {
@@ -94,8 +93,6 @@ export function createWorkbenchPage(options: {
     isDirectoryExpanded,
     readFile: readProjectFile,
     resolveProjectPath,
-    setDirectoryExpanded,
-    createEntryWithAvailableName,
     trashFile,
     revealEntryInFileManager,
     getRelativeProjectPath,
@@ -334,6 +331,7 @@ export function createWorkbenchPage(options: {
     handleProjectExternalDrop,
     handleProjectAction,
     handleProjectNodeActivate,
+    createProjectEntry, importImages,
     loadProjectTree,
   } = useWorkbenchActions({
     projectPath,
@@ -461,24 +459,6 @@ export function createWorkbenchPage(options: {
     })
   }
 
-  async function createProjectEntry(kind: ProjectNewEntryKind): Promise<void> {
-    if (!projectPath.value) return
-    const selectedKey = selectedProjectEntryKeys.value[0]
-    const selectedEntry = selectedKey ? findProjectEntryByKey(selectedKey) : null
-    const parentPath = selectedEntry?.isDirectory ? selectedEntry.key
-      : selectedEntry ? getPathDirectory(selectedEntry.key) || projectPath.value : projectPath.value
-    if (findProjectEntryByKey(parentPath)?.isDirectory) setDirectoryExpanded(parentPath, true)
-    const baseName = t({
-      folder: 'sidebar.fileActions.newFolderName', opencard: 'sidebar.fileActions.newOpenCardName',
-      ocstate: 'sidebar.fileActions.newOcstateName', markdown: 'sidebar.fileActions.newMarkdownName', text: 'sidebar.fileActions.newTextName',
-    }[kind])
-    const content = kind === 'opencard' ? createDefaultOpenCardContent(baseName) : kind === 'ocstate' ? createDefaultOcstateContent() : ''
-    const path = await createEntryWithAvailableName(parentPath, baseName, kind === 'folder' ? 'folder' : 'file', content)
-    selectedProjectEntryKeys.value = [path]
-    await nextTick()
-    await projectTreeRef.value?.beginRename(path)
-  }
-
   async function handleSidebarListAction(listKey: string, actionKey: string): Promise<void> {
     if (listKey === TIMELINE_LIST_KEY && actionKey === TIMELINE_REFRESH_ACTION_KEY) return refreshTimeline()
     if (isWorkbenchMode.value && listKey === PROJECT_FILES_LIST_KEY) {
@@ -488,7 +468,7 @@ export function createWorkbenchPage(options: {
         return
       }
       const kind = PROJECT_NEW_ENTRY_KINDS[actionKey]
-      if (kind) return createProjectEntry(kind)
+      if (kind) return projectTreeRef.value?.beginRename(await createProjectEntry(kind))
     }
 
   }
@@ -650,6 +630,21 @@ export function createWorkbenchPage(options: {
     return Object.fromEntries(Object.entries(actions).map(([key, entries]) => [key, { actions: entries, onAction: runWorkbenchAction }]))
   })
 
+  const start = useWorkbenchStart({
+    visible: computed(() => isWorkbenchMode.value && !activeSession.value),
+    loadDocument: projectExport.loadDocumentSnapshot,
+    run: {
+      openCard: ({ path = '', card }) => objectSources.open({ document: path, card }),
+      newCard: async () => handleOpenFile(await createProjectEntry('opencard')),
+      playtest: ({ path = '' }) => options.playtest(resolveProjectPath(path)),
+      newTable: async ({ path = '' }) => {
+        await exportFirstObjects({ ...projectExport, project: projectStore, translate: t }, path)
+        await handleOpenFile(await createProjectEntry('ocstate'))
+      },
+      exportCards: () => showPrimarySpacePage('export'), importImages, market: () => showPrimarySpacePage('market'),
+    },
+  })
+
   const page: SpacePage = {
     menuContribution,
     key: 'workbench',
@@ -659,7 +654,8 @@ export function createWorkbenchPage(options: {
       const session = activeSession.value
       return {
         hasActiveEditor: Boolean(session), hasProject: Boolean(projectPath.value), onOpenProject: app.openProject,
-        editor: currentEditorMount.value,
+        editor: currentEditorMount.value, projectName: projectName.value,
+        startOverview: start.overview.value, onStart: start.select,
       }
     }),
     sidebar: computed(() => workbenchSection.value.map(group => ({ ...group, onAction: runWorkbenchAction,

@@ -18,7 +18,7 @@ export interface ObjectSources {
   /** 按来源重新导出，写回原来的文件夹。 */
   refresh: (objects: readonly SourcedObject[]) => Promise<void>
   /** 打开来源文档，选中那张牌。 */
-  open: (source: OcobjectSource) => Promise<void>
+  open: (source: Pick<OcobjectSource, 'document' | 'card'>) => Promise<void>
 }
 
 export interface OcstateEditorProps extends EditorProps {

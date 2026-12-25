@@ -46,6 +46,8 @@ export interface AppState {
   projects: { lastParentPath: string; recent: string[]; workspaces: Record<string, ProjectWorkspaceState> }
   /** 上次加入牌桌用的昵称。 */
   nickname: string
+  /** 收藏的捷径，所有项目通用。 */
+  shortcuts: string[]
 }
 
 export function createDefaultAppState(): AppState {
@@ -53,6 +55,7 @@ export function createDefaultAppState(): AppState {
     layout: { sidebarWidth: 292, sidebarCollapsed: false, exportSpread: false, docks: {} },
     projects: { lastParentPath: '', recent: [], workspaces: {} },
     nickname: '',
+    shortcuts: [],
   }
 }
 
@@ -76,6 +79,7 @@ export function normalizeAppState(value: unknown): AppState {
       workspaces: normalizeWorkspaceStates(projects.workspaces),
     },
     nickname: normalizeText(record.nickname),
+    shortcuts: normalizeTextList(record.shortcuts),
   }
 }
 

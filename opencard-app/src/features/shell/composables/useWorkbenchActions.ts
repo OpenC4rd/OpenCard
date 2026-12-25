@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/ui/node/node.types'
 import type { Ref } from 'vue'
 import { isProjectIndexSkippedPath } from '../../workspace/model/projectStructure'
-import { getPathBasename, isSameOrDescendantPath, normalizePath } from '../../../shared/model/filePath'
+import { getPathBasename, getPathDirectory, isSameOrDescendantPath, normalizePath } from '../../../shared/model/filePath'
 import {
   OPENED_EDITOR_CLOSE_ACTION_KEY, PROJECT_PACKAGE_ADD_ACTION_KEY,
   PROJECT_ENTRY_RENAME_ACTION_KEY, PROJECT_ENTRY_CONFIRM_DELETE_ACTION_KEY,
@@ -23,6 +23,11 @@ import {
 } from './useWorkbenchFileTree'
 import type { useWorkbenchFileTree } from './useWorkbenchFileTree'
 import type { useProjectStore } from '../../workspace/store/projectStore'
+import { COVER_IMAGE_EXTENSIONS } from '../../workspace/model/projectCover'
+import { fileSystemService } from '../../workspace/services/fileSystemService'
+import { createDefaultOpenCardContent } from '../../workspace/store/editorSessionManager'
+import { createDefaultOcstateContent } from '../../../entities/ocstate/ocstate'
+import type { ProjectNewEntryKind } from '../shellSidebarConfig'
 
 export function useWorkbenchActions(options: {
   projectPath: Readonly<Ref<string>>
@@ -31,7 +36,7 @@ export function useWorkbenchActions(options: {
     | 'handleFileTreeSelect' | 'selectedProjectEntryKeys' | 'setProjectManagementEntryExpanded' | 'findProjectEntryByKey' | 'setProjectEntryExpanded'>
   project: Pick<ReturnType<typeof useProjectStore>, 'setDirectoryExpanded' | 'readDirectoryEntries' | 'indexedEntries' | 'directoryStates'
     | 'renameEntry' | 'planEntryDrop' | 'moveEntryTo' | 'copyExternalEntriesIntoProject' | 'duplicateProjectEntry'
-    | 'revealEntryInFileManager' | 'getRelativeProjectPath'>
+    | 'revealEntryInFileManager' | 'getRelativeProjectPath' | 'createEntryWithAvailableName'>
   close: {
     requestSessionClose: (ids: readonly string[]) => Promise<unknown>
     requestPathTrash: (path: string) => Promise<unknown>
@@ -170,6 +175,31 @@ export function useWorkbenchActions(options: {
     if (result.failed > 0) notifyWarning(t('app.notifications.externalDropFailed', { count: result.failed }))
     if (result.copied === 0 && result.failed === 0) notifyWarning(t('app.notifications.externalDropSkipped'))
   }
+  async function importImages(): Promise<void> {
+    const payload = await fileSystemService.pickFiles({
+      title: t('app.start.importImages'), fileTypeName: t('app.start.imageFiles'), extensions: [...COVER_IMAGE_EXTENSIONS],
+    })
+    if (payload.length > 0) await handleProjectExternalDrop({ payload, targetKey: null, position: 'inside' })
+  }
+  /** 新建在选中的文件夹里（选中文件时和它同级，没选中时在项目根），并选中它；返回它的路径。 */
+  async function createProjectEntry(kind: ProjectNewEntryKind): Promise<string> {
+    const selectedKey = options.tree.selectedProjectEntryKeys.value[0]
+    const selected = selectedKey ? options.tree.findProjectEntryByKey(selectedKey) : null
+    const directory = selected?.isDirectory ? selected.key : getPathDirectory(selected?.key ?? '')
+    const parentPath = directory || options.projectPath.value
+    if (options.tree.findProjectEntryByKey(parentPath)?.isDirectory) options.project.setDirectoryExpanded(parentPath, true)
+    const baseName = t({
+      folder: 'sidebar.fileActions.newFolderName', opencard: 'sidebar.fileActions.newOpenCardName',
+      ocstate: 'sidebar.fileActions.newOcstateName', markdown: 'sidebar.fileActions.newMarkdownName',
+      text: 'sidebar.fileActions.newTextName',
+    }[kind])
+    const content = kind === 'opencard' ? createDefaultOpenCardContent(baseName)
+      : kind === 'ocstate' ? createDefaultOcstateContent() : ''
+    const path = await options.project.createEntryWithAvailableName(parentPath, baseName, kind === 'folder' ? 'folder' : 'file', content)
+    options.tree.selectedProjectEntryKeys.value = [path]
+    await nextTick()
+    return path
+  }
   /** 副本留在原处并选中；只有一个时接着改名，和新建文件一样。 */
   async function duplicateEntries(paths: readonly string[]): Promise<void> {
     const created: string[] = []
@@ -235,5 +265,7 @@ export function useWorkbenchActions(options: {
     handleProjectExternalDrop,
     handleProjectAction,
     handleProjectNodeActivate,
+    createProjectEntry,
+    importImages,
   }
 }
