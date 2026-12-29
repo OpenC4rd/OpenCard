@@ -117,6 +117,17 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     await history.flush(state.id)
   }
 
+  const readDisk = (path: string) => (state.resourceKind === 'workspace' ? project : fileSystemService).readFile(path)
+
+  /** 文件类型决定用哪个编辑器；撤销方式不同时，历史从现在的内容重新开始。 */
+  function setFileType(type: ReturnType<typeof resolveFileType>): void {
+    Object.assign(state, { fileTypeId: type.id, editorId: type.editorId })
+    const kind = declaration()?.history ?? 'none'
+    if (kind === history.kind(state.id)) return
+    history.initialize(state.id, kind, state.draftContent, publish)
+    history.markSaved(state.id, state.savedContent)
+  }
+
   async function write(targetPath?: string, saveAs = false): Promise<SessionSaveResult> {
     clearTimeout(autoSaveTimer)
     if (closed || state.mode === 'diff' || declaration()?.content === 'none') return 'skipped'
@@ -148,14 +159,13 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     else await fileSystemService.writeFile(path, content)
     if (closed) return 'saved'
     const newerContent = state.draftContent !== content
-    if (state.path === sourcePath) {
+    const adopted = state.path === sourcePath
+    if (adopted) {
       const name = getPathBasename(path)
       if (name !== state.name) state.presentation = null
       state.path = path
       state.name = name
       state.resourceKind = resourceKind
-      state.fileTypeId = nextType.id === 'plaintext' ? state.fileTypeId : nextType.id
-      state.editorId = resolveFileTypeById(state.fileTypeId).editorId
     }
     state.savedContent = savedContent
     state.changedOnDisk = false
@@ -165,6 +175,7 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     }
     history.markSaved(state.id, savedContent)
     state.isDirty = state.draftContent !== savedContent
+    if (adopted && nextType.id !== 'plaintext') setFileType(nextType)
     return 'saved'
   }
 
@@ -180,8 +191,7 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     const result = saveQueue.then(async () => {
       const path = state.path
       if (closed || !path || declaration()?.content === 'none') return
-      const source = state.resourceKind === 'workspace' ? project : fileSystemService
-      const content = await source.readFile(path).catch(() => null)
+      const content = await readDisk(path).catch(() => null)
       await flush()
       // 文件没了就保留编辑器里的这一份
       if (closed || content === null || state.path !== path) return
@@ -235,7 +245,16 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
     remapPath(path: string): void {
       if (closed) return
       const type = resolveFileType(path, project.projectPath.value)
-      Object.assign(state, { path, name: getPathBasename(path), fileTypeId: type.id, editorId: type.editorId, presentation: null })
+      const unread = declaration()?.content === 'none' && resolveCapabilities(type.editorId)?.content !== 'none' && !state.isDirty
+      Object.assign(state, { path, name: getPathBasename(path), presentation: null })
+      if (!unread) { setFileType(type); return }
+      // 图片这类文件打开时没有读过内容。先读完再换编辑器，不然会把空内容存回去。
+      saveQueue = saveQueue.then(async () => {
+        const content = await readDisk(path)
+        if (closed || state.path !== path) return
+        state.savedContent = state.draftContent = content
+        setFileType(type)
+      }).catch(error => notifyAppError('OC-E2003', { path, error }))
     },
     flush, save, reloadFromDisk,
     saveAs: () => enqueueSave(undefined, true),
