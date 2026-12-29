@@ -4,24 +4,21 @@
       <table class="oc-data-grid__table" :style="{ width: `${tableWidth}px` }">
         <colgroup>
           <col :style="{ width: `${getColumnWidth(FIELD_COLUMN_KEY)}px` }">
-          <col v-for="column in columns" :key="column.key"
+          <col v-for="column in visibleColumns" :key="column.key"
             :style="{ width: `${getColumnWidth(column.key)}px` }">
           <col :style="{ width: `${tailColumnWidth}px` }">
         </colgroup>
         <thead>
           <tr>
-            <th class="card-data-table__corner oc-data-grid__corner oc-data-grid__sticky-column" scope="col">
+            <th class="oc-data-grid__corner oc-data-grid__sticky-column" scope="col">
               {{ t('cardDesigner.dataTable.fieldColumn') }}
-              <OcDataGridColumnResizeHandle class="card-data-table__column-resize"
-                :minimum="minimumColumnWidth" :maximum="maximumColumnWidth"
+              <OcDataGridColumnResizeHandle :minimum="minimumColumnWidth" :maximum="maximumColumnWidth"
                 :value="getColumnWidth(FIELD_COLUMN_KEY)"
-                :label="t('cardDesigner.dataTable.resizeColumn', {
-                  title: t('cardDesigner.dataTable.fieldColumn'),
-                })"
+                :label="t('cardDesigner.dataTable.resizeColumn', { title: t('cardDesigner.dataTable.fieldColumn') })"
                 @resize-start="beginColumnResize($event, FIELD_COLUMN_KEY)"
                 @resize-keydown="handleColumnResizeKeydown($event, FIELD_COLUMN_KEY)" />
             </th>
-            <th v-for="column in columns" :key="column.key" class="card-data-table__data-column" scope="col">
+            <th v-for="column in visibleColumns" :key="column.key" class="card-data-table__data-column" scope="col">
               <form v-if="renamingColumnKey === column.key" class="card-data-table__rename"
                 @submit.prevent="commitRename(column.key)">
                 <OcFieldInput :value="renameDraft" size="sm" full-width autofocus
@@ -52,7 +49,7 @@
                 <OcActionBar v-if="!props.readonly" :items="columnCommands(column)"
                   @select="handleColumnAction(column, $event.key)" />
               </div>
-              <OcDataGridColumnResizeHandle class="card-data-table__column-resize"
+              <OcDataGridColumnResizeHandle
                 :minimum="minimumColumnWidth" :maximum="maximumColumnWidth"
                 :value="getColumnWidth(column.key)"
                 :label="t('cardDesigner.dataTable.resizeColumn', { title: column.title })"
@@ -66,7 +63,13 @@
             </th>
           </tr>
         </thead>
-        <template v-for="face in faceGroups" :key="face.key">
+        <tbody v-if="faceGroups.length > 0 && visibleFaces.length === 0">
+          <tr>
+            <td class="oc-data-grid__empty oc-data-grid__sticky-column">{{ t('app.menu.filterEmpty') }}</td>
+            <td :colspan="visibleColumns.length + 1" />
+          </tr>
+        </tbody>
+        <template v-for="{ face, blocks } in visibleFaces" :key="face.key">
           <tbody class="card-data-table__face-group">
             <tr class="card-data-table__face-row">
               <th class="oc-data-grid__sticky-column" scope="rowgroup">
@@ -80,10 +83,10 @@
                     size="sm" variant="ghost" @select="emit('add-block', $event.key)" />
                 </span>
               </th>
-              <td :colspan="columns.length + 1" />
+              <td :colspan="visibleColumns.length + 1" />
             </tr>
           </tbody>
-          <tbody v-for="block in face.blocks" :key="block.key" class="card-data-table__block-group">
+          <tbody v-for="{ block, fields } in blocks" :key="block.key" class="card-data-table__block-group">
             <tr class="card-data-table__block-row">
               <th class="oc-data-grid__sticky-column" scope="rowgroup">
                 <span class="card-data-table__block-heading" tabindex="0"
@@ -99,9 +102,9 @@
                     @select="handleBlockAction(block.key, $event.key)" />
                 </span>
               </th>
-              <td :colspan="columns.length + 1" />
+              <td :colspan="visibleColumns.length + 1" />
             </tr>
-            <tr v-for="field in block.fields" :key="field.key" class="card-data-table__field-row"
+            <tr v-for="field in fields" :key="field.key" class="card-data-table__field-row"
               :class="{ 'is-multiline': isMultilineField(field) }"
               :data-block-id="block.key" :data-field-key="field.key">
               <th class="oc-data-grid__sticky-column" scope="row">
@@ -118,7 +121,7 @@
                     @select="handleFieldAction(block.key, field.key, $event.key)" />
                 </span>
               </th>
-              <td v-for="cell in field.cells" :key="cell.identity"
+              <td v-for="cell in visibleCells(field)" :key="cell.identity"
                 class="card-data-table__cell oc-data-grid__cell"
                 :class="{ 'is-inherited': cell.inherited, 'is-selected': selectedCellIdentity === cell.identity }"
                 :data-card-id="cell.cardId" :ref="element => setCellElement(cell.identity, element)"
@@ -184,7 +187,9 @@ import {
   usePropertyFieldEditorModes,
 } from '../../shared/ui/property-editor/propertyFieldEditorMode'
 import { getPropertyFieldIcon } from '../../shared/ui/property-editor/propertyFieldRegistry'
+import { createDataTableActions } from './dataTableActions'
 import { dataTableFieldMenuActions } from './dataTableFieldMenu'
+import { formatCellPreview, visibleDataTableFaces, type DataTableFilterResult } from './dataTableFilter'
 import { getBlockPresentation } from './blockPresentation'
 import type {
   CdeDataTableCell,
@@ -206,6 +211,7 @@ const props = defineProps<{
   columns: readonly CdeDataTableColumn[]
   catalogFaceGroups: readonly CdeDataTableFaceCatalog[]
   faceGroups: readonly CdeDataTableFaceGroup[]
+  filter?: DataTableFilterResult
   bindingInterpreter?: PropertyEditorBindingInterpreter
   capabilities?: PropertyFieldCapabilities
   getCellDefinition?: (
@@ -236,6 +242,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const {
+  columnCommands, fieldCommands, removeBlockAction, resetFieldAction,
+  editFieldDefinitionAction, excludeFieldAction, resetCellAction,
+} = createDataTableActions(key => t(key))
 
 const fieldEditorModes = usePropertyFieldEditorModes()
 const rootRef = ref<HTMLElement | null>(null)
@@ -265,22 +275,18 @@ const tailColumnWidth = computed(columnSizing.tailColumnWidth)
 const cellMounting = useDataGridCellMounting({ scrollRoot: scrollRef })
 const { setCellElement, shouldMountCell } = cellMounting
 
+const visibleFaces = computed(() => visibleDataTableFaces(props.faceGroups, props.filter?.hiddenRows))
+const visibleColumns = computed(() => props.columns.filter(column => !props.filter?.hiddenCards.has(column.key)))
+
+function visibleCells(field: CdeDataTableFieldRow): CdeDataTableCell[] {
+  return field.cells.filter(cell => !props.filter?.hiddenCards.has(cell.cardId))
+}
+
 const tableWidth = computed(() => (
   getColumnWidth(FIELD_COLUMN_KEY)
   + tailColumnWidth.value
-  + props.columns.reduce((width, column) => width + getColumnWidth(column.key), 0)
+  + visibleColumns.value.reduce((width, column) => width + getColumnWidth(column.key), 0)
 ))
-
-function formatCellPreview(value: unknown): string {
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  try {
-    return JSON.stringify(value)
-  } catch {
-    return String(value)
-  }
-}
 
 function isMultilineField(field: CdeDataTableFieldRow): boolean {
   return field.definition.fieldType === 'richText'
@@ -369,20 +375,6 @@ function handleCellValueUpdate(
   emit('update-cell', { cardId: cell.cardId, blockId, fieldKey: field.key, value })
 }
 
-function columnCommands(column: CdeDataTableColumn): OcActionMenuEntry[] {
-  if (column.kind === 'blueprint') return [{
-    key: 'duplicate',
-    icon: 'mdiPlus',
-    title: t('cardDesigner.dataTable.duplicateBlueprint'),
-  }]
-  return [
-    { key: 'rename', icon: 'mdiPencilOutline', title: t('cardDesigner.dataTable.renameInstance') },
-    { key: 'duplicate', icon: 'mdiNumeric2BoxMultipleOutline', title: t('cardDesigner.dataTable.duplicateInstance') },
-    { type: 'divider', key: 'column-danger-divider' },
-    { key: 'delete', icon: 'mdiTrashCanOutline', iconTone: 'danger', title: t('cardDesigner.dataTable.deleteInstance') },
-  ]
-}
-
 function handleColumnAction(column: CdeDataTableColumn, actionKey: string): void {
   if (actionKey === 'rename' && column.kind === 'instance') {
     renamingColumnKey.value = column.key
@@ -440,46 +432,6 @@ function blockFieldAction(block: CdeDataTableBlockCatalogEntry): OcActionDefinit
   }
 }
 
-function removeBlockAction(): OcActionDefinition {
-  return {
-    key: 'remove-block',
-    icon: 'mdiClose',
-    title: t('cardDesigner.dataTable.stopEditingBlock'),
-  }
-}
-
-function resetFieldAction(): OcActionDefinition {
-  return {
-    key: 'reset-field',
-    icon: 'mdiUndoVariant',
-    title: t('cardDesigner.dataTable.resetBlueprintValue'),
-  }
-}
-
-function editFieldDefinitionAction(): OcActionDefinition {
-  return {
-    key: 'edit-field-definition',
-    icon: 'mdiPencilOutline',
-    title: t('cardDesigner.dataTable.editFieldDefinition'),
-  }
-}
-
-function excludeFieldAction(): OcActionDefinition {
-  return {
-    key: 'exclude-field',
-    icon: 'mdiClose',
-    title: t('cardDesigner.dataTable.stopEditingField'),
-  }
-}
-
-function resetCellAction(): OcActionDefinition {
-  return {
-    key: 'reset-cell',
-    icon: 'mdiUndoVariant',
-    title: t('cardDesigner.dataTable.resetOverride'),
-  }
-}
-
 function blockContextCommands(block: CdeDataTableBlockCatalogEntry): OcActionMenuEntry[] {
   return [
     blockFieldAction(block),
@@ -493,16 +445,6 @@ function handleBlockAction(blockId: string, actionKey: string): void {
     emit('include-field', blockId, actionKey.slice(INCLUDE_FIELD_PREFIX.length))
   } else if (actionKey === 'create-field') emit('create-field', blockId)
   else if (actionKey === 'remove-block') emit('remove-block', blockId)
-}
-
-function fieldCommands(field: CdeDataTableFieldRow): OcActionMenuEntry[] {
-  return [
-    ...(field.definitionEditable ? [
-      editFieldDefinitionAction(),
-      { type: 'divider' as const, key: 'field-definition-divider' },
-    ] : []),
-    excludeFieldAction(),
-  ]
 }
 
 const contextMenu = useContextMenu()

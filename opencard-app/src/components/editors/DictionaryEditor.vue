@@ -6,6 +6,8 @@
         <OcIcon name="mdiAlertOutline" tone="warning" />
         <OcText size="sm">{{ t('dictionaryEditor.missingActive', { language: dictionary.active }) }}</OcText>
       </div>
+      <OcSearchBar v-if="dictionary" v-model:open="search.open" v-model:text="search.text"
+        v-model:picked="search.picked" :options="search.options" :status="search.status" />
       <section v-if="dictionary" class="dictionary-editor__grid oc-data-grid">
         <div ref="scrollRef" class="dictionary-editor__table-scroll oc-data-grid__scroll">
           <table class="dictionary-editor__table oc-data-grid__table" :style="{ width: `${tableWidth}px` }">
@@ -76,12 +78,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-if="grid.rows.length === 0" class="dictionary-editor__empty-row">
-                <td :colspan="grid.columns.length + 2" class="dictionary-editor__empty">
-                  {{ t('dictionaryEditor.empty') }}
+              <tr v-if="visibleRows.length === 0">
+                <td class="oc-data-grid__empty oc-data-grid__sticky-column">
+                  {{ t(grid.rows.length > 0 ? 'app.menu.filterEmpty' : 'dictionaryEditor.empty') }}
                 </td>
+                <td :colspan="grid.columns.length + 1" />
               </tr>
-              <tr v-for="row in grid.rows" :key="row.key">
+              <tr v-for="row in visibleRows" :key="row.key">
                 <th class="dictionary-editor__key-column oc-data-grid__sticky-column" scope="row" tabindex="0"
                   @contextmenu="openRecordMenu($event, row.key)"
                   @keydown="openRecordMenu($event, row.key)">
@@ -162,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyAppError, notifyError } from '../../features/notifications/titlebarNotices'
 import type { EditorProps } from '../../features/editor-runtime/editorProtocol'
@@ -189,6 +192,7 @@ import { useContextMenu } from '../../shared/ui/useContextMenu'
 import OcDataGridColumnResizeHandle from '../../shared/ui/data-grid/OcDataGridColumnResizeHandle.vue'
 import { useDataGridCellMounting } from '../../shared/ui/data-grid/useDataGridCellMounting'
 import { useDataGridColumnSizing } from '../../shared/ui/data-grid/useDataGridColumnSizing'
+import OcSearchBar from '../../shared/ui/search/OcSearchBar.vue'
 import '../../shared/ui/data-grid/dataGrid.css'
 import { fileSystemService } from '../../features/workspace/services/fileSystemService'
 import {
@@ -200,6 +204,7 @@ import type { PropertyEditorFieldDefinition } from '../../shared/ui/property-edi
 import OcActionBar from '../standard/OcActionBar.vue'
 import PropertyFieldRenderer from '../../shared/ui/property-editor/PropertyFieldRenderer.vue'
 import MonacoEditor from './MonacoEditor.vue'
+import { useDictionarySearch } from './dictionaryFilter'
 import DictionaryWorkbookImportDialog from './DictionaryWorkbookImportDialog.vue'
 import OcButton from '../base/OcButton.vue'
 import OcFieldInput from '../base/OcFieldInput.vue'
@@ -237,6 +242,8 @@ const NEW_LANGUAGE_COLUMN_KEY = '$new-language'
 const themeId = computed(() => props.themeId ?? 'dark')
 const themeOverrides = computed(() => props.themeOverrides ?? {})
 const grid = computed(() => projectDictionaryGrid(dictionary.value ?? {}))
+const search = reactive(useDictionarySearch(grid, (key, values) => t(key, values ?? {})))
+const visibleRows = computed(() => grid.value.rows.filter(row => !search.result.has(row.key)))
 const columnKeys = computed(() => grid.value.columns.map(column => column.key))
 const missingActiveLanguage = computed(() => Boolean(
   dictionary.value?.active
@@ -572,11 +579,13 @@ const presentation = computed<EditorPresentation>(() => ({
 }))
 
 const headerActions = computed<OcActionDefinition[]>(() => [
+  { ...search.action, disabled: !dictionary.value },
   { key: 'dictionary.workbook.import', icon: 'mdiImport', title: t('dictionaryEditor.workbook.import'), disabled: dictionaryWorkbookBusy.value },
   { key: 'dictionary.workbook.export', icon: 'mdiExport', title: t('dictionaryEditor.workbook.export'), disabled: dictionaryWorkbookBusy.value || !canExportDictionaryWorkbook.value },
 ])
 async function onHeaderAction(key: string): Promise<void> {
-  if (key === 'dictionary.workbook.import') await importDictionaryWorkbook()
+  if (key === search.action.key) search.toggle()
+  else if (key === 'dictionary.workbook.import') await importDictionaryWorkbook()
   else if (key === 'dictionary.workbook.export') await exportDictionaryWorkbook()
 }
 defineExpose({ canSave, presentation, headerActions, onHeaderAction })
@@ -610,13 +619,6 @@ defineExpose({ canSave, presentation, headerActions, onHeaderAction })
 .dictionary-editor__diagnostic {
   display: flex;
   align-items: center;
-}
-
-.dictionary-editor h1 {
-  margin: 0;
-  font-size: var(--oc-text-lg);
-  font-weight: var(--font-weight-ui-title);
-  letter-spacing: 0;
 }
 
 .dictionary-editor__grid {
@@ -675,11 +677,6 @@ defineExpose({ canSave, presentation, headerActions, onHeaderAction })
 .dictionary-editor__inline-create,
 .dictionary-editor__rename {
   width: 100%;
-}
-
-.dictionary-editor__empty {
-  color: var(--oc-fg-muted);
-  text-align: center !important;
 }
 
 .dictionary-editor__add-row th,

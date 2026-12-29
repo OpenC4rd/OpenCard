@@ -310,6 +310,15 @@ export default {
         interpolatedString: '插值文本',
       },
     },
+    search: {
+      title: '搜索',
+      placeholder: '您正在找…',
+      card: '卡牌',
+      block: '块',
+      field: '属性',
+      cards: '{shown}/{total} 张卡牌',
+      records: '{shown}/{total} 条记录',
+    },
     menu: {
       file: '文件',
       edit: '编辑',

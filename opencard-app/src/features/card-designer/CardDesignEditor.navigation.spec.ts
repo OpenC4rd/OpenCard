@@ -372,6 +372,34 @@ describe('CardDesignEditor issue navigation', () => {
     expect(getTestSession(wrapper).state.viewState['card-designer']).toMatchObject({ mode: 'data-table' })
   })
 
+  it('closes the table search when it hides the Cell to reveal', async () => {
+    const document = createCdeDocument()
+    document.dataTable = { blocks: { 'text-1': ['content'] } }
+    const wrapper = mountCde({
+      props: { modelValue: document, cardDesignerMode: 'data-table', cardDesignerView: neutralView() },
+    })
+    await nextTick()
+    const editor = wrapper.vm as unknown as EditorHandle & { onHeaderAction: (key: string) => Promise<void> }
+    const cell = () => wrapper.find('[data-field-key="content"] [data-card-id="instance-1"]')
+    await editor.onHeaderAction('search')
+    const input = wrapper.get<HTMLInputElement>('.oc-search-bar input')
+    await input.setValue('nothing')
+    expect(cell().exists()).toBe(false)
+    // 输入法组字时的 Esc 只取消候选词
+    await input.trigger('keydown', { key: 'Escape', keyCode: 229 })
+    expect(cell().exists()).toBe(false)
+
+    await expect(editor.navigate({
+      protocol: 'card-designer',
+      version: 2,
+      target: {
+        kind: 'property', instanceId: 'instance-1', faceKey: 'front', blockId: 'text-1', owner: 'block', fieldKey: 'content',
+      },
+    })).resolves.toBe('success')
+    expect(cell().exists()).toBe(true)
+    expect(wrapper.get('.oc-search-bar').classes()).not.toContain('is-open')
+  })
+
   it('returns from data-table mode to the property editor for a non-block issue', async () => {
     const revealField = vi.fn().mockResolvedValue(true)
     const wrapper = mountCde({

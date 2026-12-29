@@ -51,6 +51,11 @@
   z-index: var(--oc-data-grid-z-corner);
 }
 
+.oc-data-grid__table .oc-data-grid__empty {
+  color: var(--oc-fg-muted);
+  text-align: center;
+}
+
 .oc-data-grid__tail {
   text-align: center;
 }

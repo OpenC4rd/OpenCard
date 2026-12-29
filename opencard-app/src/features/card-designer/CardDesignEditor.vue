@@ -17,6 +17,9 @@
     tabindex="-1" @keydown="handleRootKeydown">
     <div class="card-design-editor__stage">
       <div class="card-design-editor__mode-view">
+          <OcSearchBar v-model:text="tableSearch.text" v-model:picked="tableSearch.picked" class="card-design-editor__search"
+            :open="workspaceMode === 'data-table' && tableSearch.open" @update:open="tableSearch.open = $event"
+            :options="tableSearch.options" :status="tableSearch.status" />
           <div class="card-design-editor__stage-base" :class="{ 'is-data-table-mode': workspaceMode === 'data-table' }">
             <OcPanel fill tone="transparent" border="none" padding="none" overflow="hidden">
               <div v-if="editorState.mode === 'diff'" class="card-design-editor__diff-mode-stage">
@@ -61,8 +64,8 @@
                   <template #info>
                     <CdeTablePreviewInfo v-if="workspaceMode === 'data-table'" :card-name="tablePreviewTitle" />
                     <section v-else class="card-design-editor__card-info" :aria-label="t('cardDesigner.info.title')">
-                      <span v-for="item in viewportCardInfo" :key="item.key" :class="{
-                        'is-highlighted': highlightedInfoKeys.has(item.key),
+                      <span v-for="item in viewportCardInfo" :key="item.key" class="oc-info-text" :class="{
+                        'oc-info-highlight': highlightedInfoKeys.has(item.key),
                         'is-group-separated': item.separated,
                         'is-multiline': item.multiline,
                       }">
@@ -72,13 +75,13 @@
                   </template>
                   <template #left-info>
                     <span class="card-design-editor__dimension-info"
-                      :class="{ 'is-highlighted': highlightedInfoKeys.has('height') }">
+                      :class="{ 'oc-info-highlight': highlightedInfoKeys.has('height') }">
                       {{ viewportCardDimensions.height }}
                     </span>
                   </template>
                   <template #bottom-info>
                     <span class="card-design-editor__dimension-info"
-                      :class="{ 'is-highlighted': highlightedInfoKeys.has('width') }">
+                      :class="{ 'oc-info-highlight': highlightedInfoKeys.has('width') }">
                       {{ viewportCardDimensions.width }}
                     </span>
                   </template>
@@ -89,7 +92,7 @@
           </div>
 
           <div class="card-design-editor__data-table-view" :class="{ 'is-active': workspaceMode === 'data-table' }">
-            <CardDataTable ref="cardDataTableRef" :readonly="editorState.mode === 'diff'" :columns="dataTableColumns" :field-menu-mode="settingsStore.settings.value.workspace.dataTableFieldMenuMode"
+            <CardDataTable ref="cardDataTableRef" :readonly="editorState.mode === 'diff'" :columns="dataTableColumns" :filter="tableSearch.result" :field-menu-mode="settingsStore.settings.value.workspace.dataTableFieldMenuMode"
               :catalog-face-groups="dataTableCatalogFaceGroups" :face-groups="dataTableFaceGroups"
               :binding-interpreter="propertyBindingInterpreter" :capabilities="propertyCapabilities"
               :get-cell-definition="getDataTableCellDefinition"
@@ -244,7 +247,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { EditorEmits } from '../editor-runtime/editorProtocol'
 import type { EditorPresentation } from '../../shared/ui/editorPresentation.types'
@@ -303,6 +306,9 @@ import {
 import { useCdeCanvasHiding } from './useCdeCanvasHiding'
 import { createBlockAddActions, useCdeTreeOps } from './useCdeTreeOps'
 import CardDataTable from './CardDataTable.vue'
+import OcSearchBar from '../../shared/ui/search/OcSearchBar.vue'
+import '../../shared/ui/infoText.css'
+import { useCdeDataTableSearch } from './useCdeDataTableSearch'
 import DataTableWorkbookImportDialog from './DataTableWorkbookImportDialog.vue'
 import { useCdeDataTableModel } from './useCdeDataTableModel'
 import { useCdeDataTableCommands } from './useCdeDataTableCommands'
@@ -754,6 +760,9 @@ const {
   hasMessage: messageKey => te(messageKey),
 })
 
+const tableSearch = reactive(useCdeDataTableSearch({
+  columns: dataTableColumns, faceGroups: dataTableFaceGroups, translate: (key, values) => t(key, values ?? {}),
+}))
 const tablePreviewTitle = computed(() =>
   dataTableColumns.value.find(column => column.key === selectedCardId.value)?.title ?? t('cardDesigner.dataTable.blueprint'))
 
@@ -1565,6 +1574,7 @@ async function navigate(token: SessionNavigationToken): Promise<CardDesignerNavi
   if (workspaceMode.value === 'data-table' && target.owner === 'block' && !blockedByPackage) {
     if (!target.blockId) return 'not-found'
     if (dataTableFields.value[target.blockId]?.includes(target.fieldKey)) {
+      tableSearch.reveal(cardKey, target.blockId, target.fieldKey)
       await nextTick()
       if (!cardDataTableRef.value) return 'not-found'
       return await cardDataTableRef.value.revealCell(
@@ -1687,6 +1697,7 @@ const headerActions = computed<OcActionDefinition[]>(() => {
     title: t(workspaceMode.value === 'data-table' ? 'cardDesigner.dataTable.switchToDesignMode' : 'cardDesigner.dataTable.switchToTableMode'),
   } satisfies OcActionDefinition
   if (workspaceMode.value === 'data-table') return [
+    tableSearch.action,
     { key: 'card-designer.data-table.import', icon: 'mdiImport', title: t('cardDesigner.dataTable.importWorkbook'), disabled: dataTableWorkbookBusy.value },
     { key: 'card-designer.data-table.export', icon: 'mdiExport', title: t('cardDesigner.dataTable.exportWorkbook'), disabled: dataTableWorkbookBusy.value || !canExportDataTableWorkbook.value }, mode,
   ]
@@ -1702,6 +1713,7 @@ const headerActions = computed<OcActionDefinition[]>(() => {
 async function onHeaderAction(key: string): Promise<void> {
   if (disposed || editorState.value.mode === 'diff') return
   if (key === 'card-designer.toggle-mode') { props.session.updateViewState('card-designer', { mode: workspaceMode.value === 'design' ? 'data-table' : 'design' }); return }
+  if (key === tableSearch.action.key) { tableSearch.toggle(); return }
   if (key === 'card-designer.data-table.import') { await importDataTableWorkbook(); return }
   if (key === 'card-designer.data-table.export') { await exportDataTableWorkbook(); return }
   const match = /^render\.(current|both)\.(0\.5|1|2)$/.exec(key)
@@ -1769,23 +1781,11 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
   flex-direction: column;
   gap: var(--oc-space-2xs);
   overflow: hidden;
-  color: var(--oc-fg-default);
-  font-size: var(--oc-text-sm);
-  line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
 
-.card-design-editor__card-info:hover>span,
-.card-design-editor__dimension-info:hover {
+.card-design-editor__card-info:hover>span {
   opacity: 1;
-}
-
-.card-design-editor__card-info>span {
-  overflow: hidden;
-  opacity: 0.34;
-  text-overflow: ellipsis;
-  transition: opacity 140ms ease-out;
-  white-space: nowrap;
 }
 
 .card-design-editor__card-info>span.is-multiline {
@@ -1803,28 +1803,7 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
   font-size: var(--oc-text-sm);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  opacity: 1;
-  transition: opacity 140ms ease-out;
   white-space: nowrap;
-}
-
-.card-design-editor__card-info>span.is-highlighted,
-.card-design-editor__dimension-info.is-highlighted {
-  animation: card-info-value-highlight 900ms ease-out;
-}
-
-@keyframes card-info-value-highlight {
-  0% {
-    color: var(--oc-fg-accent);
-    opacity: 1;
-    text-shadow: 0 0 8px color-mix(in srgb, var(--oc-fg-accent) 70%, transparent);
-  }
-
-  100% {
-    color: var(--oc-fg-default);
-    opacity: 0.34;
-    text-shadow: none;
-  }
 }
 
 .card-design-editor__stage {
@@ -1837,8 +1816,14 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
 .card-design-editor__mode-view {
   position: absolute;
   inset: 0;
-  min-width: 0;
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 盖在悬浮预览卡上面 */
+.card-design-editor__search {
+  position: relative;
+  z-index: 2;
 }
 
 .card-designer-view-fade-enter-active,
@@ -1889,10 +1874,10 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
   }
 }
 
+/* 只有数据表给搜索框让位置，画布和悬浮预览卡不动。 */
 .card-design-editor__stage-base {
-  width: 100%;
-  height: 100%;
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 0;
 }
 
@@ -1902,8 +1887,9 @@ defineExpose({ canSave, navigate, presentation, headerActions, onHeaderAction })
 }
 
 .card-design-editor__data-table-view {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
   z-index: 0;
   visibility: hidden;
   opacity: 0;

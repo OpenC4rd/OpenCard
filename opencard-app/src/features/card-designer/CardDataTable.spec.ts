@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import OcActionButton from '../../components/standard/OcActionButton.vue'
+import { dataTableRowKey } from './dataTableFilter'
 import CardDataTable from './CardDataTable.vue'
 import type {
   CdeDataTableFaceCatalog,
@@ -150,7 +151,7 @@ describe('CardDataTable', () => {
       props: { columns, catalogFaceGroups, faceGroups },
     })
     const columnActions = () => wrapper.findAllComponents(OcActionButton)
-      .filter(action => action.element.closest('thead'))
+      .filter(action => action.element.closest('.card-data-table__data-column'))
 
     columnActions()[0]!.vm.$emit('select', { key: 'duplicate' })
     expect(wrapper.emitted('duplicate-card')).toEqual([['__blueprint__']])
@@ -184,7 +185,7 @@ describe('CardDataTable', () => {
 
   it('resizes columns with keyboard and pointer input within the supported bounds', async () => {
     const wrapper = mount(CardDataTable, { props: { columns, catalogFaceGroups, faceGroups } })
-    const handles = wrapper.findAll('.card-data-table__column-resize')
+    const handles = wrapper.findAll('.oc-data-grid-column-resize')
 
     expect(handles[0]!.attributes('aria-valuenow')).toBe('232')
     expect(handles[1]!.attributes('aria-valuemin')).toBe('180')
@@ -280,5 +281,24 @@ describe('CardDataTable', () => {
     expect(wrapper.emitted('cell-select')?.[1]).toEqual([
       { faceKey: 'front', cardId: '__blueprint__', blockId: 'text', fieldKey: 'content' },
     ])
+  })
+
+  it('hides filtered cards and rows, keeps full blocks for the add menu, and says when nothing is left', async () => {
+    const { hiddenCards, hiddenRows } = {
+      hiddenCards: new Set(['instance']), hiddenRows: new Set([dataTableRowKey('text', 'content')]),
+    }
+    const wrapper = mount(CardDataTable, {
+      props: { columns, catalogFaceGroups, faceGroups, filter: { hiddenCards, hiddenRows: new Set<string>() } },
+    })
+    expect(wrapper.findAll('[data-field-key="content"] [data-card-id]').map(cell => cell.attributes('data-card-id')))
+      .toEqual(['__blueprint__'])
+
+    await wrapper.setProps({ filter: { hiddenCards, hiddenRows } })
+    expect(wrapper.findAll('[data-field-key]')).toHaveLength(0)
+    const children = actionByKey(wrapper, 'manage-fields').props('action').children as { key: string }[]
+    expect(children.map(child => child.key)).not.toContain('include-field:content')
+
+    await wrapper.setProps({ filter: { hiddenCards, hiddenRows: new Set([...hiddenRows, dataTableRowKey('text')]) } })
+    expect(wrapper.text()).toContain('app.menu.filterEmpty')
   })
 })

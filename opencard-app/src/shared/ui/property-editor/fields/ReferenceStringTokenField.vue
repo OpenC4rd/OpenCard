@@ -3,13 +3,10 @@
   <div class="reference-string-token-field-shell">
     <OcFieldFrame class="reference-string-token-field" full-width wrap :readonly="definition.isReadonly"
       :invalid="hasInvalidToken">
-      <span v-for="(token, index) in tokens" :key="`${index}:${token}`"
-        class="reference-string-token-field__token" :class="{ 'is-invalid': isInvalidToken(token) }">
-        <span class="reference-string-token-field__token-text">{{ definition.optionLabels?.[token] ?? token }}</span>
-        <OcButton class="reference-string-token-field__token-remove" icon-only size="sm" variant="ghost"
-          icon="mdiClose" :data-tooltip="removeText" :aria-label="removeText"
-          :disabled="definition.isReadonly" @click="removeToken(index)" />
-      </span>
+      <OcToken v-for="(token, index) in tokens" :key="`${index}:${token}`"
+        class="reference-string-token-field__token" :class="{ 'is-invalid': isInvalidToken(token) }"
+        :text="definition.optionLabels?.[token] ?? token" :remove-text="removeText"
+        :disabled="definition.isReadonly" @remove="removeToken(index)" />
 
       <OcFieldInput v-if="definition.multiline" as="textarea" variant="plain" full-width
         class="reference-string-token-field__input" :value="draft" :readonly="definition.isReadonly"
@@ -51,7 +48,7 @@ import {
   type ReferenceStringListSeparator,
 } from './referenceStringTokens'
 import OcCompletionPopup from '../../../../components/standard/OcCompletionPopup.vue'
-import OcButton from '../../../../components/base/OcButton.vue'
+import OcToken from '../../../../components/standard/OcToken.vue'
 import OcFieldFrame from '../../../../components/base/OcFieldFrame.vue'
 import OcFieldInput from '../../../../components/base/OcFieldInput.vue'
 
@@ -274,27 +271,8 @@ function handleKeydown(event: KeyboardEvent): void {
   padding: var(--oc-space-2xs);
 }
 
-.reference-string-token-field__token {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-width: 0;
-  gap: var(--oc-space-2xs);
-  padding-inline-start: var(--oc-space-xs);
-  border-radius: var(--oc-radius-control);
-  background-image: var(--oc-overlay-hover);
-  color: var(--oc-fg-default);
-}
-
 .reference-string-token-field__token.is-invalid {
   color: var(--oc-fg-danger);
-}
-
-.reference-string-token-field__token-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .reference-string-token-field__input {

@@ -210,4 +210,29 @@ describe('DictionaryEditor', () => {
     await flushPromises()
     expect(clipboard.writeText).toHaveBeenLastCalledWith('en_US')
   })
+
+  it('filters records by key or value without dropping the row being edited', async () => {
+    const wrapper = mount(DictionaryEditor, { props: { session: createTestSession({
+      path: 'locale.json',
+      draftContent: JSON.stringify({ base: { fire: 'Flame', ice: 'Frost' }, languages: { zh_CN: { ice: '冰霜' } } }),
+    }) } })
+    const keys = () => wrapper.findAll('tbody code').map(code => code.text())
+    const editor = wrapper.vm as unknown as { onHeaderAction: (key: string) => Promise<void> }
+    await editor.onHeaderAction('search')
+    const filter = wrapper.get('.oc-search-bar input')
+
+    await filter.setValue('fir')
+    expect(keys()).toEqual(['fire'])
+    await filter.setValue('冰')
+    expect(keys()).toEqual(['ice'])
+    await wrapper.get('[data-grid-row="ice"][data-grid-column="zh_CN"] input').setValue('雪')
+    expect(keys()).toEqual(['ice'])
+
+    await filter.setValue('nothing')
+    expect(keys()).toEqual([])
+    expect(wrapper.text()).toContain('app.menu.filterEmpty')
+    await filter.setValue('fire')
+    await editor.onHeaderAction('search')
+    expect(keys()).toEqual(['fire', 'ice'])
+  })
 })

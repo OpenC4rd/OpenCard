@@ -313,6 +313,15 @@ export default {
         interpolatedString: 'interpolated text',
       },
     },
+    search: {
+      title: 'Search',
+      placeholder: 'Looking for…',
+      card: 'Card',
+      block: 'Block',
+      field: 'Field',
+      cards: 'Cards: {shown}/{total}',
+      records: 'Records: {shown}/{total}',
+    },
     menu: {
       file: 'File',
       edit: 'Edit',
