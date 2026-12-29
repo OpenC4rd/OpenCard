@@ -63,7 +63,7 @@ export function createEditorSessionManager(onRelease: (id: string) => void = () 
           const instance = createEditorSession({
             id: crypto.randomUUID(), resourceKind, path: normalized, fileTypeId: type.id,
             name: getPathBasename(normalized), editorId: type.editorId,
-            savedContent: content, draftContent: content, isDirty: false, isPreview: false, mode: 'edit',
+            savedContent: content, draftContent: content, isDirty: false, isPreview: preview, mode: 'edit',
           }, id => editorRegistry.getEditor(id))
           if (disposed || (resourceKind === 'workspace' && project.projectPath.value !== root)) instance.dispose()
           else sessions.value = [...sessions.value, instance]
@@ -74,10 +74,11 @@ export function createEditorSessionManager(onRelease: (id: string) => void = () 
       try { session = await pending } finally { if (opening.get(normalized) === pending) opening.delete(normalized) }
     }
     if (!session.disposed && request === selection) {
-      if (preview && !session.state.isDirty) {
+      if (!preview) session.setPreview(false)
+      // 已经留下的文件再单击一次还是留着。
+      else if (session.state.isPreview) {
         for (const previous of sessions.value) if (previous !== session && previous.state.isPreview) closeSession(previous.state.id)
-        session.setPreview(true)
-      } else if (!preview) session.setPreview(false)
+      }
       activeSessionId.value = session.state.id
     }
     return session
