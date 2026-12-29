@@ -22,7 +22,7 @@ const REVEAL_ACTION_KEY = 'reveal-profile'
 const DELETE_ACTION_KEY = 'delete-profile'
 const SUBMIT_ACTION_KEY = 'export.submit'
 
-type ExportPageOptions = Omit<ExportSpaceOptions, 'newProfileName'> & {
+type ExportPageOptions = Omit<ExportSpaceOptions, 'newProfileName' | 'projectPath'> & {
   revealProfile: ProjectExportStorage['revealProfile']
   planPreview: ExportPreviewOptions['plan']
   renderPreviewPage: ExportPreviewOptions['renderPage']
@@ -36,7 +36,7 @@ export function createExportPage(options: ExportPageOptions) {
   const project = useProjectStore()
   const appState = useAppStateStore()
   const navigation = useShellNavigation()
-  const space = useExportSpace({ ...options, newProfileName: () => t('projectExport.newProfile') })
+  const space = useExportSpace({ ...options, projectPath: project.projectPath, newProfileName: () => t('projectExport.newProfile') })
   const preview = useExportPreview({
     profile: space.activeProfile,
     active: navigation.isExport,

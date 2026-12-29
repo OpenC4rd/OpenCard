@@ -2,7 +2,7 @@
  * 导出空间的状态：配置列表、当前配置、运行入口。
  * 新建和复制的配置立即写成文件；编辑时改的是内存里的草稿，预览跟着草稿走，点保存才写回文件，取消就恢复。
  */
-import { computed, onScopeDispose, ref, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { ExportPlan, ExportPreparationResult, ExportTaskValidationIssue } from '../../exporting/exportTask'
 import { createExportProfile, createExportProfileId, parseExportProfiles, serializeExportProfile, type ExportProfile } from '../../workspace/model/projectExportProfile'
 import { PROJECT_EXPORT_DIRECTORY } from '../../workspace/model/projectStructure'
@@ -55,6 +55,7 @@ export function createProjectExportStorage(store: ReturnType<typeof useProjectSt
 export type ProjectExportStorage = ReturnType<typeof createProjectExportStorage>
 
 export type ExportSpaceOptions = Omit<ProjectExportStorage, 'revealProfile'> & {
+  projectPath: Readonly<Ref<string>>
   running: Readonly<Ref<boolean>>
   prepare: (profile: ExportProfile) => Promise<ExportPreparationResult>
   run: (plan: ExportPlan) => Promise<unknown> | void
@@ -126,6 +127,13 @@ export function useExportSpace(options: ExportSpaceOptions) {
     documents.value = nextDocuments
     if (!activeProfile.value) activeId.value = nextProfiles[0]?.id ?? null
   }
+
+  // 草稿属于原来的项目，留着会存进新项目里。
+  watch(options.projectPath, () => {
+    request?.abort()
+    select(null)
+    profiles.value = []
+  }, { flush: 'sync' })
 
   function insert(profile: ExportProfile): void {
     cancel()

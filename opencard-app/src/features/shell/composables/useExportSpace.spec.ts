@@ -8,6 +8,7 @@ vi.mock('../../notifications/titlebarNotices', () => ({ notifyAppError: vi.fn() 
 
 function createSpace(stored: ExportProfile[] = [], overrides: Partial<ExportSpaceOptions> = {}) {
   const options = {
+    projectPath: ref('D:/project'),
     listDocuments: vi.fn(async () => ['cards/a.ocdocument']),
     listProfiles: vi.fn(async () => stored),
     saveProfile: vi.fn(async () => undefined),
@@ -115,6 +116,26 @@ describe('useExportSpace', () => {
 
     expect(space.activeProfile.value?.name).toBe('Draft')
     expect(space.editing.value).toBe(true)
+  })
+
+  it('drops the draft when the project changes', async () => {
+    const profile = createExportProfile('First')
+    const other = createExportProfile('Other')
+    const projectPath = ref('D:/project')
+    const { space, options } = createSpace([], {
+      projectPath, listProfiles: async () => [projectPath.value === 'D:/project' ? profile : other],
+    })
+    await space.load()
+    space.beginEdit()
+    space.update({ ...profile, name: 'Draft' })
+
+    projectPath.value = 'D:/other'
+    await space.save()
+    await space.load()
+
+    expect(space.editing.value).toBe(false)
+    expect(space.profiles.value).toEqual([other])
+    expect(options.saveProfile).not.toHaveBeenCalled()
   })
 
   it('stores output folders inside the project as relative paths', async () => {
