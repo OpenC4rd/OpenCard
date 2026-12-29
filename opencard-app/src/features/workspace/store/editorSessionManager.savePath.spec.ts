@@ -74,6 +74,21 @@ describe('editorSessionManager explicit save path', () => {
     store.closeSession(session.state.id)
   })
 
+  it('saves while comparing, unless the editor had refused the content', async () => {
+    const store = createEditorSessionManager()
+    const session = store.createDraftSession({ content: '{}' })
+    for (const canSave of [true, false]) {
+      session.setMode('edit')
+      const leaveEditor = session.bind({ canSave })
+      session.setMode('diff', { beforeRevisionId: 'a', afterRevisionId: null })
+      const leaveDiff = session.bind({})
+      leaveEditor()
+      await expect(session.save('D:/exports/a.ocdocument')).resolves.toBe(canSave ? 'saved' : 'skipped')
+      leaveDiff()
+    }
+    store.dispose()
+  })
+
   it('uses the current OpenCard document name across draft display and Save As', async () => {
     const store = createEditorSessionManager()
     const session = store.createDraftSession({

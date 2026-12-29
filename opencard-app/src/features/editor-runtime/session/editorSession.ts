@@ -130,7 +130,7 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
 
   async function write(targetPath?: string, saveAs = false): Promise<SessionSaveResult> {
     clearTimeout(autoSaveTimer)
-    if (closed || state.mode === 'diff' || declaration()?.content === 'none') return 'skipped'
+    if (closed || (saveAs && state.mode === 'diff') || declaration()?.content === 'none') return 'skipped'
     await flush()
     if (closed || !canSave()) return 'skipped'
     let path = targetPath ?? (saveAs ? null : state.path)
@@ -212,7 +212,8 @@ export function createEditorSession(initial: Omit<EditorSessionState, 'viewState
   function bind(instance: EditorInstance): () => void {
     if (closed) return () => {}
     bindings++
-    editor = instance
+    // 对比画面看不出内容能不能保存，沿用编辑画面最后的结论。
+    if (state.mode !== 'diff') editor = instance
     let attached = true
     return () => {
       if (!attached) return

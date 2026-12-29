@@ -1,5 +1,6 @@
 import { nextTick } from 'vue'
 import { getTestSession } from '../editor-runtime/editorTestSession'
+import { fileSystemService } from '../workspace/services/fileSystemService'
 /**
  * Diff-mode coverage for `CardDesignEditor`.
  *
@@ -329,12 +330,17 @@ describe('CardDesignEditor diff mode', () => {
     expect(editorProp<string>(wrapper, 'modelValue')).toBe(modelValue)
   })
 
-  it('swallows a save request in diff mode', async () => {
+  it('saves in diff mode without touching the document', async () => {
     const wrapper = mountDiff()
     await settle(wrapper)
     const modelValue = editorProp<string>(wrapper, 'modelValue')
 
-    await expect(getTestSession(wrapper).save()).resolves.toBe('skipped')
+    const write = vi.spyOn(fileSystemService, 'writeFile').mockResolvedValue(undefined)
+    const { draftContent } = getTestSession(wrapper).state
+
+    await expect(getTestSession(wrapper).save()).resolves.toBe('saved')
+    expect(write).toHaveBeenCalledWith(expect.any(String), draftContent)
+    write.mockRestore()
     await settle(wrapper)
 
     expect(editorProp<string>(wrapper, 'modelValue')).toBe(modelValue)
