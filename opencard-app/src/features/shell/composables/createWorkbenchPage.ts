@@ -17,7 +17,7 @@ import { resolveFileType } from '../../workspace/model/fileTypes'
 import { resolveSessionLabel } from '../../workspace/model/sessionLabel'
 import { PROJECT_ICON_REGISTRY_PATH } from '../../workspace/model/projectStructure'
 import { formatPackageCoordinate } from '../../workspace/model/packageCoordinate'
-import { createObjectSources, exportFirstObjects } from './createObjectSources'
+import { createObjectSources } from './createObjectSources'
 import { useProjectExport } from './useProjectExport'
 import { useWorkbenchCloseCoordinator } from './useWorkbenchCloseCoordinator'
 import type { ApplicationCloseAction } from './useUnsavedSessionGuard'
@@ -306,7 +306,7 @@ export function createWorkbenchPage(options: {
     handleProjectExternalDrop,
     handleProjectAction,
     handleProjectNodeActivate,
-    createProjectEntry, importImages,
+    createProjectEntry,
     loadProjectTree,
   } = useWorkbenchActions({
     projectPath,
@@ -607,17 +607,14 @@ export function createWorkbenchPage(options: {
 
   const start = useWorkbenchStart({
     visible: computed(() => isWorkbenchMode.value && !activeSession.value),
+    openedPath: computed(() => {
+      const state = activeSession.value?.state
+      return state?.resourceKind === 'workspace' && !state.isPreview && state.mode === 'edit' ? state.path : null
+    }),
     loadDocument: projectExport.loadDocumentSnapshot,
-    run: {
-      openCard: ({ path = '', card }) => objectSources.open({ document: path, card }),
-      newCard: async () => handleOpenFile(await createProjectEntry('opencard')),
-      playtest: ({ path = '' }) => options.playtest(resolveProjectPath(path)),
-      newTable: async ({ path = '' }) => {
-        await exportFirstObjects({ ...projectExport, project: projectStore, translate: t }, path)
-        await handleOpenFile(await createProjectEntry('ocstate'))
-      },
-      exportCards: () => showPrimarySpacePage('export'), importImages, market: () => showPrimarySpacePage('market'),
-    },
+    openCard: (document, card) => objectSources.open({ document, card }),
+    openFile: path => handleOpenFile(resolveProjectPath(path)),
+    createFile: async kind => handleOpenFile(await createProjectEntry(kind)),
   })
 
   const page: SpacePage = {
@@ -630,7 +627,8 @@ export function createWorkbenchPage(options: {
       return {
         hasActiveEditor: Boolean(session), hasProject: Boolean(projectPath.value), onOpenProject: app.openProject,
         editor: currentEditorMount.value, projectName: projectName.value,
-        startOverview: start.overview.value, onStart: start.select,
+        startOverview: start.overview.value,
+        onOpenCard: start.openCard, onOpenFile: start.openFile, onCreateFile: start.createFile, onForgetFile: start.forgetFile,
       }
     }),
     sidebar: computed(() => workbenchSection.value.map(group => ({ ...group, onAction: runWorkbenchAction,

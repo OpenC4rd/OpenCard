@@ -7,7 +7,7 @@ import { cardFingerprint, objectInstances } from '../../exporting/exportObjects'
 import { notifyAppError, notifyWarning } from '../../notifications/titlebarNotices'
 import type { ObjectSources, SourcedObject } from '../../ocstate/useObjectSources'
 import {
-  createExportProfile, createExportRule, defaultExportDirectory, type ExportProfile,
+  createExportProfile, createExportRule, type ExportProfile,
 } from '../../workspace/model/projectExportProfile'
 import type { useProjectExport } from './useProjectExport'
 
@@ -79,27 +79,4 @@ export function createObjectSources(options: ObjectSourcesOptions): ObjectSource
       session?.updateViewState('card-designer', { view: { activeFace: 'front', ...view, selectedInstanceId: card ?? null } })
     },
   }
-}
-
-/** 第一次摆牌桌：项目里还没有物体时先把这份文档导出成物体，不然牌桌上没东西可放。 */
-export async function exportFirstObjects(
-  { project, prepare, run, translate }: Pick<ReturnType<typeof useProjectExport>, 'prepare' | 'run'> & {
-    project: { scanProjectEntries: () => Promise<readonly { name: string }[]> }
-    translate: ObjectSourcesOptions['translate']
-  },
-  document: string,
-): Promise<void> {
-  if ((await project.scanProjectEntries()).some(({ name }) => /\.ocobject(\/|$)/i.test(name))) return
-  const prepared = await prepare({
-    ...createExportProfile(''),
-    documents: [document],
-    rule: createExportRule('objects'),
-    output: { directory: defaultExportDirectory('objects'), conflict: 'replace', openFolder: false },
-  })
-  if (prepared.ok) {
-    await run(prepared.plan)
-    return
-  }
-  const { code, path = '' } = prepared.issues[0]!
-  notifyWarning(translate(`projectExport.validation.${code}`, { path }))
 }

@@ -23,8 +23,6 @@ import {
 } from './useWorkbenchFileTree'
 import type { useWorkbenchFileTree } from './useWorkbenchFileTree'
 import type { useProjectStore } from '../../workspace/store/projectStore'
-import { COVER_IMAGE_EXTENSIONS } from '../../workspace/model/projectCover'
-import { fileSystemService } from '../../workspace/services/fileSystemService'
 import { createDefaultOpenCardContent } from '../../workspace/store/editorSessionManager'
 import { createDefaultOcstateContent } from '../../../entities/ocstate/ocstate'
 import type { ProjectNewEntryKind } from '../shellSidebarConfig'
@@ -175,12 +173,6 @@ export function useWorkbenchActions(options: {
     if (result.failed > 0) notifyWarning(t('app.notifications.externalDropFailed', { count: result.failed }))
     if (result.copied === 0 && result.failed === 0) notifyWarning(t('app.notifications.externalDropSkipped'))
   }
-  async function importImages(): Promise<void> {
-    const payload = await fileSystemService.pickFiles({
-      title: t('app.start.importImages'), fileTypeName: t('app.start.imageFiles'), extensions: [...COVER_IMAGE_EXTENSIONS],
-    })
-    if (payload.length > 0) await handleProjectExternalDrop({ payload, targetKey: null, position: 'inside' })
-  }
   /** 新建在选中的文件夹里（选中文件时和它同级，没选中时在项目根），并选中它；返回它的路径。 */
   async function createProjectEntry(kind: ProjectNewEntryKind): Promise<string> {
     const selectedKey = options.tree.selectedProjectEntryKeys.value[0]
@@ -266,6 +258,5 @@ export function useWorkbenchActions(options: {
     handleProjectAction,
     handleProjectNodeActivate,
     createProjectEntry,
-    importImages,
   }
 }

@@ -1,3 +1,5 @@
+import type { OcActionDefinition } from '../../shared/ui/action/action.types'
+
 /** Shell Sidebar 拖到多窄时收起；只有 TS 读取，不进主题 token。 */
 export const SHELL_SIDEBAR_COLLAPSE_THRESHOLD = 168
 
@@ -39,6 +41,15 @@ export const PROJECT_NEW_ENTRY_KINDS: Readonly<Record<string, ProjectNewEntryKin
   [PROJECT_NEW_MARKDOWN_ACTION_KEY]: 'markdown',
   [PROJECT_NEW_TEXT_ACTION_KEY]: 'text',
   [PROJECT_NEW_FOLDER_ACTION_KEY]: 'folder',
+}
+/** 「新建文件」的菜单：文件列表和项目概览共用。 */
+export function newFileActions(translate: (key: string) => string): OcActionDefinition[] {
+  return [
+    { key: PROJECT_NEW_OPENCARD_ACTION_KEY, title: translate('sidebar.fileActions.newOpenCard'), icon: 'mdiCardsOutline' },
+    { key: PROJECT_NEW_OCSTATE_ACTION_KEY, title: translate('sidebar.fileActions.newOcstate'), icon: 'mdiViewDashboard' },
+    { key: PROJECT_NEW_MARKDOWN_ACTION_KEY, title: translate('sidebar.fileActions.newMarkdown'), icon: 'mdiLanguageMarkdownOutline' },
+    { key: PROJECT_NEW_TEXT_ACTION_KEY, title: translate('sidebar.fileActions.newText'), icon: 'mdiCardTextOutline' },
+  ]
 }
 export const PROJECT_REVEAL_ACTION_KEY = 'project.reveal'
 

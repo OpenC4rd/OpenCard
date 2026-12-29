@@ -12,15 +12,12 @@ import type {
 } from '../../../shared/ui/node/node.types'
 import type { ShellList, ShellListGroup } from '../shell.types'
 import {
+  newFileActions,
   OPENED_EDITORS_LIST_KEY,
   PROJECT_FILES_LIST_KEY,
   PROJECT_MANAGEMENT_LIST_KEY,
   PROJECT_NEW_FILE_ACTION_KEY,
   PROJECT_NEW_FOLDER_ACTION_KEY,
-  PROJECT_NEW_OPENCARD_ACTION_KEY,
-  PROJECT_NEW_OCSTATE_ACTION_KEY,
-  PROJECT_NEW_MARKDOWN_ACTION_KEY,
-  PROJECT_NEW_TEXT_ACTION_KEY,
   PROJECT_REVEAL_ACTION_KEY,
   TIMELINE_LIST_KEY,
   TIMELINE_REFRESH_ACTION_KEY,
@@ -177,23 +174,7 @@ export function createWorkbenchSection(options: WorkbenchSectionOptions): Comput
             icon: 'mdiFilePlusOutline',
             hoverTip: options.translate('sidebar.fileActions.newFile'),
             disabled: !options.project.path.value,
-            children: [{
-              key: PROJECT_NEW_OPENCARD_ACTION_KEY,
-              title: options.translate('sidebar.fileActions.newOpenCard'),
-              icon: 'mdiCardsOutline',
-            }, {
-              key: PROJECT_NEW_OCSTATE_ACTION_KEY,
-              title: options.translate('sidebar.fileActions.newOcstate'),
-              icon: 'mdiViewDashboard',
-            }, {
-              key: PROJECT_NEW_MARKDOWN_ACTION_KEY,
-              title: options.translate('sidebar.fileActions.newMarkdown'),
-              icon: 'mdiLanguageMarkdownOutline',
-            }, {
-              key: PROJECT_NEW_TEXT_ACTION_KEY,
-              title: options.translate('sidebar.fileActions.newText'),
-              icon: 'mdiCardTextOutline',
-            }],
+            children: newFileActions(options.translate),
           },
           {
             key: PROJECT_NEW_FOLDER_ACTION_KEY,

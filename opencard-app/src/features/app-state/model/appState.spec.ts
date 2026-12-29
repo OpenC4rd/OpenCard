@@ -22,6 +22,15 @@ describe('appState', () => {
     })
   })
 
+  it('normalizes and limits recent files per project', () => {
+    const files = Array.from({ length: 30 }, (_, index) => `${index}.md`)
+    const settings = normalizeAppState({ projects: { workspaces: {
+      '/a': { recentFiles: ['decks\\one.ocdocument', 'decks/one.ocdocument', 3, ...files] }, '/b': { recentFiles: 'broken' },
+    } } })
+    expect(settings.projects.workspaces['/a']!.recentFiles).toEqual(['decks/one.ocdocument', ...files.slice(0, 19)])
+    expect(settings.projects.workspaces['/b']).toEqual({ expandedDirectories: [] })
+  })
+
   it('normalizes the remembered package-builder selection per project', () => {
     const settings = normalizeAppState({
       projects: {

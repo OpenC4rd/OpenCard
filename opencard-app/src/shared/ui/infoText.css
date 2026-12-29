@@ -1,0 +1,28 @@
+/* 卡面旁的说明文字：平时淡显，悬停变清晰。 */
+.oc-info-text {
+  overflow: hidden;
+  color: var(--oc-fg-default);
+  font-size: var(--oc-text-sm);
+  line-height: 1.55;
+  opacity: 0.34;
+  text-overflow: ellipsis;
+  transition: opacity 140ms ease-out;
+  white-space: nowrap;
+}
+
+.oc-info-text:hover {
+  opacity: 1;
+}
+
+/* 内容变了：闪一下强调色，再回到平时的样子。 */
+.oc-info-highlight {
+  animation: oc-info-highlight 900ms ease-out;
+}
+
+@keyframes oc-info-highlight {
+  from {
+    color: var(--oc-fg-accent);
+    opacity: 1;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--oc-fg-accent) 70%, transparent);
+  }
+}

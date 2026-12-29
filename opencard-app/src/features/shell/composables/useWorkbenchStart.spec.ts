@@ -1,10 +1,11 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, shallowRef } from 'vue'
 import type { ExportDocumentSnapshot } from '../../exporting/exportTask'
 import { useAppStateStore } from '../../app-state/store/appStateStore'
+import OcActionButton from '../../../components/standard/OcActionButton.vue'
 import WorkbenchStart from '../components/WorkbenchStart.vue'
-import { startActions, useWorkbenchStart, type StartAction, type StartActionKey, type StartFacts } from './useWorkbenchStart'
+import { useWorkbenchStart } from './useWorkbenchStart'
 
 const mocks = vi.hoisted(() => ({
   project: {} as Record<string, unknown>, scan: vi.fn(), changed: {} as Record<string, number>, notify: vi.fn(),
@@ -33,18 +34,20 @@ async function loadDocument(path: string): Promise<ExportDocumentSnapshot> {
 
 function start() {
   const visible = ref(true)
-  const run = Object.fromEntries(['openCard', 'newCard', 'playtest', 'newTable', 'exportCards', 'importImages', 'market']
-    .map(key => [key, vi.fn()])) as unknown as Record<StartActionKey, Mock<(action: StartAction) => unknown>>
+  const openedPath = ref<string | null>(null)
+  const run = { openCard: vi.fn(), openFile: vi.fn(), createFile: vi.fn() }
   let model!: ReturnType<typeof useWorkbenchStart>
   const wrapper = mount({
     components: { WorkbenchStart },
-    setup() { model = useWorkbenchStart({ visible, loadDocument, run }); return { model } },
-    template: '<WorkbenchStart project-name="逆时" :overview="model.overview.value" @start="model.select" />',
+    setup() { model = useWorkbenchStart({ visible, openedPath, loadDocument, ...run }); return { model } },
+    template: `<WorkbenchStart project-name="逆时" :overview="model.overview.value" @open-card="model.openCard"
+      @open-file="model.openFile" @create-file="model.createFile" @forget-file="model.forgetFile" />`,
   }, { global: { stubs: { WorkbenchStartCard: true } } })
   return {
-    visible, run, wrapper,
+    visible, openedPath, run, wrapper,
     overview: () => model.overview.value,
-    keys: () => model.overview.value?.actions.map(({ key }) => key),
+    counts: () => wrapper.findAll('.workbench-start__counts > span').map(count => count.attributes('aria-label')),
+    recent: () => wrapper.findAll('.workbench-start__recent').map(row => row.find('.oc-row').attributes('data-tooltip')),
     shown: () => wrapper.find('.workbench-start__card').attributes('aria-label'),
   }
 }
@@ -58,64 +61,57 @@ beforeEach(() => {
   projectPath.value = '/p'
   mocks.project = {
     projectPath, fileChanges, scanProjectEntries: mocks.scan, resolveProjectPath: (path: string) => `/p/${path}`,
+    getRelativeProjectPath: (path: string) => path.replace(/^\/p\//, ''),
     resolvedDictionary: ref(null),
   }
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+  useAppStateStore().updateProjects({ workspaces: {} })
+})
 
 describe('项目概览', () => {
-  it('按项目现状推荐，并说明理由', () => {
-    const now = new Date(2026, 0, 20, 12).getTime()
-    const ago = (days: number) => now - days * 86_400_000
-    const top = (cards: number, facts: Partial<StartFacts> = {}) => startActions({
-      cards, documents: cards ? [{ path: 'a.ocdocument', time: ago(0) }] : [], tables: [], objects: [], hasImages: false, now, ...facts,
-    }).slice(0, 2).map(({ key, reason, count }) => [key, reason, count].filter(value => value !== undefined).join(' '))
-    const table = (days: number) => ({ tables: [{ path: 't.ocstate', time: ago(days) }] })
-    const edited = (days: number) => ({ documents: [{ path: 'a.ocdocument', time: ago(days) }] })
-    expect(top(0)).toEqual(['newCard first', 'importImages noImages'])
-    expect(top(0, { hasImages: true })).toEqual(['newCard useImages', 'importImages illustrate'])
-    expect(top(1)).toEqual(['openCard onlyOne', 'newTable noTable 1'])
-    expect(top(3)).toEqual(['newTable noTable 3', 'openCard today'])
-    expect(top(3, table(2))).toEqual(['playtest changedSinceTable', 'openCard today'])
-    expect(top(3, { ...table(2), objects: [{ path: 'o.ocobject/object.json', time: ago(1) }] })[1]).toBe('exportCards changedSinceExport')
-    expect(top(3, { ...table(0), ...edited(2) })).toEqual(['openCard daysAgo 2', 'playtest tableReady'])
-    expect(top(3, { ...table(0), ...edited(9) })[0]).toBe('openCard idle 9')
-    // 读不到时间就不编理由
-    expect(top(3, { ...table(0), documents: [{ path: 'a.ocdocument', time: 0 }] })[0]).toBe('openCard')
-  })
-
-  it('收藏的紧跟在最推荐的后面，没轮到推荐也列出来；点星星时不重排', async () => {
-    mocks.scan.mockResolvedValue(files('a.ocdocument'))
-    decks = { 'a.ocdocument': 2 }
-    const { keys, wrapper } = start()
-    await flushPromises()
-    expect(keys()).toEqual(['newTable', 'openCard', 'importImages', 'exportCards'])
-    const star = () => wrapper.findAll('.workbench-start__star')[3]!
-    await star().trigger('click')
-    expect(star().attributes('aria-pressed')).toBe('true')
-    expect(keys()?.[3]).toBe('exportCards')
-    useAppStateStore().toggleShortcut('market')
-    fileChanges.value = [{}]
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(keys()).toEqual(['newTable', 'exportCards', 'market', 'openCard'])
-    for (const key of ['exportCards', 'market']) useAppStateStore().toggleShortcut(key)
-  })
-
-  it('数出所有能读的牌，最近改过的文档排前面，隐藏文件夹里的不算；点牌和捷径都能打开', async () => {
-    mocks.scan.mockResolvedValue(files('old.ocdocument', 'decks/英雄 v1.2.ocdocument', 'broken.ocdocument', '.opencard/x.ocdocument', 'tables/对战.ocstate'))
-    mocks.changed = { '/p/old.ocdocument': 1, '/p/decks/英雄 v1.2.ocdocument': 5, '/p/broken.ocdocument': 9, '/p/tables/对战.ocstate': 3 }
+  it('数出所有能读的牌，隐藏文件夹里的不算；点牌打开它，继续编辑打开最近改过的文档', async () => {
+    mocks.scan.mockResolvedValue(files('old.ocdocument', 'decks/英雄 v1.2.ocdocument', 'broken.ocdocument', '.opencard/x.ocdocument'))
+    mocks.changed = { '/p/old.ocdocument': 1, '/p/decks/英雄 v1.2.ocdocument': 5, '/p/broken.ocdocument': 9 }
     decks = { 'old.ocdocument': 0, 'decks/英雄 v1.2.ocdocument': 1, '.opencard/x.ocdocument': 9 }
-    const { wrapper, run, shown } = start()
+    const { wrapper, run, shown, counts } = start()
     expect(wrapper.findAll('button')).toHaveLength(0)
     await flushPromises()
-    expect(wrapper.text()).toContain('app.start.totalInDocuments 2 2')
+    expect(counts()).toEqual(['app.start.documents 2', 'app.start.cards 2'])
     while (shown() !== '牌 0') await vi.advanceTimersByTimeAsync(5000)
     await wrapper.find('.workbench-start__card').trigger('click')
-    expect(run.openCard).toHaveBeenLastCalledWith({ key: 'openCard', path: 'decks/英雄 v1.2.ocdocument', card: 'c0' })
+    expect(run.openCard).toHaveBeenLastCalledWith('decks/英雄 v1.2.ocdocument', 'c0')
     await flushPromises()
-    const play = wrapper.findAll('.workbench-start__action').find(row => row.text().includes('app.start.playtest 对战'))!
-    await play.trigger('click')
-    expect(run.playtest).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: 'playtest', path: 'tables/对战.ocstate' }))
+    await wrapper.findAll('.oc-row').find(row => row.text() === 'app.start.continue 英雄 v1.2')!.trigger('click')
+    expect(run.openFile).toHaveBeenCalledExactlyOnceWith('decks/英雄 v1.2.ocdocument')
+  })
+
+  it('最近按打开顺序排列，不在了的不列；可以移除，更多时先收起', async () => {
+    const names = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'art/f.png']
+    mocks.scan.mockResolvedValue(files(...names))
+    const { wrapper, run, openedPath, recent } = start()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('app.start.recent')
+    for (const name of [...names, 'gone.md', 'b.md']) { openedPath.value = `/p/${name}`; await nextTick() }
+    expect(recent()).toEqual(['b.md', 'art/f.png', 'e.md', 'd.md', 'c.md'])
+    await wrapper.findAll('.workbench-start__forget')[1]!.trigger('click')
+    expect(recent()).toEqual(['b.md', 'e.md', 'd.md', 'c.md', 'a.md'])
+    expect(wrapper.find('.workbench-start__more').exists()).toBe(false)
+    openedPath.value = '/p/art/f.png'
+    await nextTick()
+    await wrapper.find('.workbench-start__more').trigger('click')
+    expect(recent()).toHaveLength(6)
+    await wrapper.find('.workbench-start__recent .oc-row').trigger('click')
+    expect(run.openFile).toHaveBeenCalledExactlyOnceWith('art/f.png')
+  })
+
+  it('新建文件从菜单里选种类', async () => {
+    mocks.scan.mockResolvedValue([])
+    const { wrapper, run } = start()
+    await flushPromises()
+    wrapper.findComponent(OcActionButton).vm.$emit('select', { key: 'project.new-file.ocstate' })
+    expect(run.createFile).toHaveBeenCalledExactlyOnceWith('ocstate')
   })
 
   it('隔一会儿换一张，每张都轮得到，鼠标停在牌上时不换', async () => {
@@ -143,32 +139,32 @@ describe('项目概览', () => {
     const { wrapper, run } = start()
     await flushPromises()
     let fail!: (error: Error) => void
-    run.newCard.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    run.createFile.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
     const blank = wrapper.find('.workbench-start__card')
     await blank.trigger('click')
     await blank.trigger('click')
-    expect(run.newCard).toHaveBeenCalledOnce()
+    expect(run.createFile).toHaveBeenCalledOnce()
     fail(new Error('只读'))
     await flushPromises()
     expect(mocks.notify).toHaveBeenCalledOnce()
     await blank.trigger('click')
-    expect(run.newCard).toHaveBeenCalledTimes(2)
+    expect(run.createFile).toHaveBeenCalledTimes(2)
   })
 
   it('只在空着时翻文件，文件变了跟着更新，换项目后旧结果不算数', async () => {
     mocks.scan.mockResolvedValue([])
     decks = { 'a.ocdocument': 3 }
-    const { visible, keys, shown, wrapper } = start()
+    const { visible, overview, shown, counts } = start()
     await flushPromises()
-    expect(keys()?.[0]).toBe('newCard')
+    expect(counts()).toEqual(['app.start.documents 0', 'app.start.cards 0'])
     mocks.scan.mockResolvedValue(files('a.ocdocument'))
     fileChanges.value = [{}]
     await vi.advanceTimersByTimeAsync(1000)
-    expect(wrapper.text()).toContain('app.start.total 3')
+    expect(counts()[1]).toBe('app.start.cards 3')
     decks = { 'a.ocdocument': 2 }
     fileChanges.value = [{}]
     await vi.advanceTimersByTimeAsync(1000)
-    expect(wrapper.text()).toContain('app.start.total 2')
+    expect(counts()[1]).toBe('app.start.cards 2')
     expect(['牌 0', '牌 1']).toContain(shown())
 
     let finishOld!: (entries: unknown[]) => void
@@ -179,7 +175,7 @@ describe('项目概览', () => {
     await flushPromises()
     finishOld(files('a.ocdocument'))
     await flushPromises()
-    expect(keys()?.[0]).toBe('newCard')
+    expect(counts()).toEqual(['app.start.documents 0', 'app.start.cards 0'])
 
     visible.value = false
     await nextTick()
@@ -187,6 +183,6 @@ describe('项目概览', () => {
     fileChanges.value = [{}]
     await vi.advanceTimersByTimeAsync(1000)
     expect(mocks.scan).toHaveBeenCalledTimes(scans)
-    expect(keys()).toBeUndefined()
+    expect(overview()).toBeNull()
   })
 })

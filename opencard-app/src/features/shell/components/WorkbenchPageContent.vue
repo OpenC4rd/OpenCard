@@ -3,7 +3,8 @@ import { useI18n } from 'vue-i18n'
 import type { Component } from 'vue'
 import OcIcon from '../../../components/base/OcIcon.vue'
 import OcButton from '../../../components/base/OcButton.vue'
-import type { StartAction, StartOverview } from '../composables/useWorkbenchStart'
+import type { ProjectNewEntryKind } from '../shellSidebarConfig'
+import type { StartOverview } from '../composables/useWorkbenchStart'
 import WorkbenchStart from './WorkbenchStart.vue'
 
 defineOptions({ name: 'WorkbenchPageContent' })
@@ -17,7 +18,13 @@ const props = withDefaults(defineProps<{
   startOverview?: StartOverview | null
 }>(), { hasProject: true, projectName: '', startOverview: null })
 
-const emit = defineEmits<{ 'open-project': []; start: [action: StartAction] }>()
+const emit = defineEmits<{
+  'open-project': []
+  'open-card': [path: string, card?: string]
+  'open-file': [path: string]
+  'create-file': [kind: ProjectNewEntryKind]
+  'forget-file': [path: string]
+}>()
 
 const { t } = useI18n()
 </script>
@@ -30,7 +37,8 @@ const { t } = useI18n()
     </Transition>
   </div>
   <WorkbenchStart v-else-if="props.hasProject" :project-name="props.projectName" :overview="props.startOverview"
-    @start="emit('start', $event)" />
+    @open-card="(path, card) => emit('open-card', path, card)" @open-file="emit('open-file', $event)"
+    @create-file="emit('create-file', $event)" @forget-file="emit('forget-file', $event)" />
   <section v-else class="page-empty-state" :aria-label="t('app.workbenchEmpty.title')">
     <OcIcon class="page-empty-state__icon" name="mdiFolderOpenOutline" size="lg" />
     <h1>{{ t('app.workbenchEmpty.title') }}</h1>

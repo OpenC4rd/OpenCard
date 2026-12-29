@@ -7,17 +7,6 @@ import { clearAppCache } from '../../../shared/storage/appCache'
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: async () => '/home/test', join: async (...parts: string[]) => parts.join('/') }))
 
 describe('appStateStore', () => {
-  it('记住收藏的捷径，再点一次取消', async () => {
-    const persistence = new MemoryJsonPersistence()
-    const store = createAppStateStore(persistence)
-    await store.initialize()
-    for (const key of ['market', 'exportCards', 'market']) store.toggleShortcut(key)
-    await store.flush()
-    const reopened = createAppStateStore(persistence)
-    await reopened.initialize()
-    expect(reopened.state.value.shortcuts).toEqual(['exportCards'])
-  })
-
   it('keeps recently opened projects in most-recent-first order', async () => {
     const persistence = new MemoryJsonPersistence()
     const store = createAppStateStore(persistence)

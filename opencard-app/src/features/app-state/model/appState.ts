@@ -5,6 +5,7 @@ import { isRecord } from '../../../shared/model/record'
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
 const MAX_RECENT_PROJECTS = 8
+const MAX_RECENT_FILES = 20
 
 export type ProjectWorkspaceSidebarState = {
   collapsedLists: string[]
@@ -34,6 +35,8 @@ export type ProjectWorkspaceState = {
     collapsedSections: string[]
   }
   packageBuilder?: ProjectPackageBuilderState
+  /** 最近打开的文件，相对项目根，刚打开的在前。 */
+  recentFiles?: string[]
 }
 export interface AppState {
   layout: {
@@ -46,8 +49,6 @@ export interface AppState {
   projects: { lastParentPath: string; recent: string[]; workspaces: Record<string, ProjectWorkspaceState> }
   /** 上次加入牌桌用的昵称。 */
   nickname: string
-  /** 收藏的捷径，所有项目通用。 */
-  shortcuts: string[]
 }
 
 export function createDefaultAppState(): AppState {
@@ -55,7 +56,6 @@ export function createDefaultAppState(): AppState {
     layout: { sidebarWidth: 292, sidebarCollapsed: false, exportSpread: false, docks: {} },
     projects: { lastParentPath: '', recent: [], workspaces: {} },
     nickname: '',
-    shortcuts: [],
   }
 }
 
@@ -79,7 +79,6 @@ export function normalizeAppState(value: unknown): AppState {
       workspaces: normalizeWorkspaceStates(projects.workspaces),
     },
     nickname: normalizeText(record.nickname),
-    shortcuts: normalizeTextList(record.shortcuts),
   }
 }
 
@@ -160,6 +159,7 @@ function normalizeWorkspaceStates(value: unknown): Record<string, ProjectWorkspa
         }
       : null
     const packageBuilder = normalizePackageBuilderState(state.packageBuilder)
+    const recentFiles = normalizeTextList(state.recentFiles).slice(0, MAX_RECENT_FILES)
     result[path] = {
       expandedDirectories: Array.isArray(state.expandedDirectories)
         ? state.expandedDirectories
@@ -170,6 +170,7 @@ function normalizeWorkspaceStates(value: unknown): Record<string, ProjectWorkspa
       ...(sidebar && (sidebar.collapsedLists.length > 0 || Object.keys(sidebar.listWeights).length > 0) ? { sidebar } : {}),
       ...(collapsedSections.length > 0 ? { projectProfile: { collapsedSections } } : {}),
       ...(packageBuilder ? { packageBuilder } : {}),
+      ...(recentFiles.length > 0 ? { recentFiles } : {}),
     }
   }
   return result

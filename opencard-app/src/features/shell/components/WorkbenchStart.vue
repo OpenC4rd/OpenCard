@@ -1,11 +1,10 @@
-<!-- 业务 项目概览：左边一张自己做的牌，隔一会儿换一张；右边是做了多少和推荐捷径。 -->
+<!-- 业务 项目概览：左边一张自己做的牌，隔一会儿换一张；右边是做了多少、从哪开始和最近打开的文件。 -->
 <template>
   <section class="workbench-start" :aria-label="projectName" :aria-busy="!overview">
     <div v-if="overview" class="workbench-start__body">
       <div class="workbench-start__stage" @pointerenter="paused = true" @pointerleave="paused = false"
         @focusin="paused = true" @focusout="paused = false">
-        <button type="button" class="workbench-start__card" :aria-label="card ? nameOf(card) : t('app.start.newCard')"
-          :data-tooltip="card ? nameOf(card) : null"
+        <button type="button" class="workbench-start__card" :aria-label="card ? nameOf(card) : t('sidebar.fileActions.newFile')"
           :style="{ '--tilt-x': `${angle.x}deg`, '--tilt-y': `${angle.y}deg` }"
           @pointermove="tilt" @pointerleave="tiltTo({ x: 0, y: 0 })" @click="openCard">
           <Transition name="workbench-start-turn" mode="out-in">
@@ -13,23 +12,36 @@
             <span v-else class="workbench-start__face is-blank"><OcIcon name="mdiPlus" size="lg" /></span>
           </Transition>
         </button>
+        <span v-if="caption" :key="caption" class="workbench-start__caption oc-info-text"
+          :class="{ 'oc-info-highlight': captionChanged }">{{ caption }}</span>
       </div>
       <div class="workbench-start__side">
         <OcText as="h1" class="workbench-start__name" size="xl" truncate>{{ projectName }}</OcText>
-        <OcText tone="muted">{{ summary }}</OcText>
-        <OcText as="h2" class="workbench-start__heading" size="sm" tone="muted">{{ t('app.start.shortcuts') }}</OcText>
-        <div v-for="(action, index) in overview.actions" :key="action.key" class="workbench-start__shortcut"
-          :class="{ 'is-primary': index === 0, 'is-starred': isStarred(action.key) }">
-          <OcRow as="button" type="button" class="workbench-start__action"
-            :subtitle="action.reason && t(`app.start.reasons.${action.reason}`, { count: action.count ?? 0 })"
-            @click="emit('start', action)">
-            <template #leading><OcIcon :name="ICONS[action.key]" /></template>
-            <template #title>{{ t(`app.start.${action.key}`, { name: startFileName(action.path ?? '') }) }}</template>
-          </OcRow>
-          <OcButton class="workbench-start__star" size="sm" icon-only :icon="isStarred(action.key) ? 'mdiStar' : 'mdiStarOutline'"
-            :aria-label="t(isStarred(action.key) ? 'app.start.unstar' : 'app.start.star')" :aria-pressed="isStarred(action.key)"
-            :data-tooltip="t(isStarred(action.key) ? 'app.start.unstar' : 'app.start.star')" @click="toggleShortcut(action.key)" />
+        <div class="workbench-start__counts">
+          <span v-for="count in counts" :key="count.icon" role="img" :aria-label="count.label" :data-tooltip="count.label">
+            <OcIcon :name="count.icon" />{{ count.value }}
+          </span>
         </div>
+        <OcText as="h2" class="workbench-start__heading" size="sm" tone="muted">{{ t('app.start.begin') }}</OcText>
+        <OcActionButton class="workbench-start__new" appearance="text" :action="newFile"
+          @select="emit('create-file', PROJECT_NEW_ENTRY_KINDS[$event.key]!)" />
+        <OcRow v-if="overview.latest" as="button" type="button" @click="emit('open-file', overview.latest)">
+          <template #leading><OcIcon name="mdiPencilOutline" /></template>
+          <template #title>{{ t('app.start.continue', { name: startFileName(overview.latest) }) }}</template>
+        </OcRow>
+        <template v-if="recent.length">
+          <OcText as="h2" class="workbench-start__heading" size="sm" tone="muted">{{ t('app.start.recent') }}</OcText>
+          <div v-for="file in recent" :key="file.path" class="workbench-start__recent">
+            <OcRow as="button" type="button" :data-tooltip="file.path" @click="emit('open-file', file.path)">
+              <template #leading><OcIcon :name="file.icon" :tone="file.tone" /></template>
+              <template #title>{{ file.name }}<span class="workbench-start__folder">{{ file.folder }}</span></template>
+            </OcRow>
+            <OcButton class="workbench-start__forget" size="sm" icon-only icon="mdiClose" :aria-label="t('app.start.forget')"
+              :data-tooltip="t('app.start.forget')" @click="emit('forget-file', file.path)" />
+          </div>
+          <OcButton v-if="!showAll && overview.recent.length > recent.length" class="workbench-start__more" size="sm"
+            @click="showAll = true">{{ t('app.start.more') }}</OcButton>
+        </template>
       </div>
     </div>
   </section>
@@ -41,13 +53,18 @@ import { useI18n } from 'vue-i18n'
 import OcButton from '../../../components/base/OcButton.vue'
 import OcIcon from '../../../components/base/OcIcon.vue'
 import OcText from '../../../components/base/OcText.vue'
+import OcActionButton from '../../../components/standard/OcActionButton.vue'
 import OcRow from '../../../components/standard/OcRow.vue'
+import '../../../shared/ui/infoText.css'
 import { prefersReducedMotion } from '../../../shared/ui/foundation/prefersReducedMotion'
+import type { OcActionDefinition } from '../../../shared/ui/action/action.types'
 import type { IconToken } from '../../../shared/ui/icon/iconRegistry'
-import { useAppStateStore } from '../../app-state/store/appStateStore'
+import { getPathBasename, getPathDirectory } from '../../../shared/model/filePath'
+import { resolveEntryIcon } from '../../workspace/model/fileTypes'
 import { resolveDictionaryText } from '../../workspace/model/projectDictionary'
 import { useProjectStore } from '../../workspace/store/projectStore'
-import { startFileName, type StartAction, type StartActionKey, type StartCard, type StartOverview } from '../composables/useWorkbenchStart'
+import { startFileName, type StartCard, type StartOverview } from '../composables/useWorkbenchStart'
+import { newFileActions, PROJECT_NEW_ENTRY_KINDS, PROJECT_NEW_FILE_ACTION_KEY, type ProjectNewEntryKind } from '../shellSidebarConfig'
 import WorkbenchStartCard from './WorkbenchStartCard.vue'
 
 defineOptions({ name: 'WorkbenchStart' })
@@ -56,36 +73,46 @@ const props = defineProps<{
   /** 还没翻完项目时是 null，先留空。 */
   overview: StartOverview | null
 }>()
-const emit = defineEmits<{ start: [action: StartAction] }>()
+const emit = defineEmits<{
+  'open-card': [path: string, card?: string]
+  'open-file': [path: string]
+  'create-file': [kind: ProjectNewEntryKind]
+  'forget-file': [path: string]
+}>()
 const { t } = useI18n()
 const { resolvedDictionary } = useProjectStore()
-const { state: appState, toggleShortcut } = useAppStateStore()
 
 const TURN_MS = 5000
 /** 鼠标在牌边上时最多倾斜几度。 */
 const MAX_TILT = 14
 /** 倾斜跟上鼠标的快慢，越小跟得越紧。 */
 const TILT_MS = 70
-const ICONS: Record<StartActionKey, IconToken> = {
-  openCard: 'mdiPencilOutline', newCard: 'mdiPlus', playtest: 'mdiPlayOutline', newTable: 'mdiCheckerboard',
-  exportCards: 'mdiExport', importImages: 'mdiImagePlusOutline', market: 'mdiStorefront',
-}
+/** 最近先列这么多，其余点「更多」。 */
+const RECENT_ROWS = 5
 
 const cards = computed(() => props.overview?.cards ?? [])
 const card = shallowRef<StartCard>()
 const paused = ref(false)
-const isStarred = (key: StartActionKey): boolean => appState.value.shortcuts.includes(key)
 
 const nameOf = ({ source, instance }: StartCard): string =>
   (instance ? resolveDictionaryText(instance.name?.trim() || instance.id, resolvedDictionary.value).text : startFileName(source.sourcePath))
-const summary = computed(() => {
-  const params = { count: cards.value.length, documents: props.overview?.documents ?? 0 }
-  return t(!params.count ? 'app.start.empty' : params.documents > 1 ? 'app.start.totalInDocuments' : 'app.start.total', params)
-})
+const counts = computed(() => [
+  { icon: 'mdiCardsOutline', key: 'documents', value: props.overview?.documents ?? 0 },
+  { icon: 'mdiViewDashboardEditOutline', key: 'cards', value: cards.value.length },
+].map(({ icon, key, value }) => ({ icon: icon as IconToken, value, label: t(`app.start.${key}`, { count: value }) })))
+
+const newFile = computed<OcActionDefinition>(() => ({
+  key: PROJECT_NEW_FILE_ACTION_KEY, icon: 'mdiPlus', title: t('sidebar.fileActions.newFile'), children: newFileActions(key => t(key)),
+}))
+const showAll = ref(false)
+const recent = computed(() => (props.overview?.recent ?? []).slice(0, showAll.value ? undefined : RECENT_ROWS).map(path => ({
+  path, name: getPathBasename(path), folder: getPathDirectory(path), ...resolveEntryIcon(path, false),
+})))
 
 function openCard(): void {
   const { source, instance } = card.value ?? {}
-  emit('start', source ? { key: 'openCard', path: source.sourcePath, card: instance?.id } : { key: 'newCard' })
+  if (source) emit('open-card', source.sourcePath, instance?.id)
+  else emit('create-file', 'opencard')
 }
 
 /** 牌朝鼠标的方向倾斜。倾斜的是里面的牌面，按钮不动，鼠标停在边上不会来回抖。 */
@@ -135,6 +162,15 @@ watch(cards, (next) => {
   timer = setInterval(() => { if (!paused.value && !document.hidden && !prefersReducedMotion()) turn() }, TURN_MS)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(timer))
+
+/** 牌下面写「卡牌名称@文件名」，换了就闪一下，和编辑器卡面旁的文字一样。 */
+const caption = computed(() => {
+  if (!card.value) return ''
+  const file = startFileName(card.value.source.sourcePath)
+  return card.value.instance ? `${nameOf(card.value)}@${file}` : file
+})
+const captionChanged = ref(false)
+watch(caption, (_, previous) => { captionChanged.value = Boolean(previous) })
 </script>
 
 <style scoped>
@@ -165,8 +201,14 @@ onBeforeUnmount(() => clearInterval(timer))
 .workbench-start__stage {
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: var(--oc-space-md);
   width: var(--card-size);
-  min-height: calc(var(--card-size) * 1.2);
+  min-height: calc(var(--card-size) * 1.2 + var(--oc-size-lg));
+}
+
+.workbench-start__caption {
+  max-width: 100%;
 }
 
 .workbench-start__card {
@@ -220,40 +262,59 @@ onBeforeUnmount(() => clearInterval(timer))
   margin-block: var(--oc-space-lg) var(--oc-space-xs);
 }
 
-.workbench-start__shortcut {
+.workbench-start__counts {
+  display: flex;
+  gap: var(--oc-space-md);
+  color: var(--oc-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-start__counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oc-space-2xs);
+}
+
+/* 菜单按钮排成和下面的行一样 */
+.workbench-start__new :deep(> .oc-button) {
+  width: 100%;
+  min-height: var(--oc-size-md);
+  justify-content: flex-start;
+  gap: var(--oc-space-xs);
+  padding-inline: var(--oc-space-sm);
+  font: inherit;
+}
+
+.workbench-start__recent {
   position: relative;
   min-width: 0;
 }
 
-/* 右边给星星留出位置 */
-.workbench-start__action {
-  padding-block: var(--oc-space-xs);
+/* 右边给叉叉留出位置 */
+.workbench-start__recent > .oc-row {
   padding-inline-end: calc(var(--oc-size-sm) + var(--oc-space-md));
-  gap: var(--oc-space-sm);
 }
 
-.is-primary {
-  --oc-fg-default: var(--oc-accent-fg);
-  --oc-fg-muted: color-mix(in srgb, var(--oc-accent-fg) 80%, transparent);
-
-  margin-bottom: var(--oc-space-xs);
-  color: var(--oc-accent-fg);
+.workbench-start__folder {
+  margin-inline-start: var(--oc-space-sm);
+  color: var(--oc-fg-subtle);
+  font-size: var(--oc-text-sm);
 }
 
-.is-primary .workbench-start__action {
-  background-color: var(--oc-bg-accent);
-}
-
-.workbench-start__star {
+.workbench-start__forget {
   position: absolute;
   top: 50%;
-  right: var(--oc-space-sm);
+  right: var(--oc-space-xs);
   opacity: 0;
   transform: translateY(-50%);
 }
 
-.workbench-start__shortcut:is(:hover, :focus-within, .is-starred) .workbench-start__star {
+.workbench-start__recent:is(:hover, :focus-within) .workbench-start__forget {
   opacity: 1;
+}
+
+.workbench-start__more {
+  justify-self: start;
 }
 
 .workbench-start-turn-enter-active,

@@ -41,10 +41,6 @@ export function createAppStateStore(persistence: JsonPersistence = createJsonPer
   function rememberNickname(nickname: string): void {
     commit({ ...state.value, nickname })
   }
-  function toggleShortcut(key: string): void {
-    const { shortcuts } = state.value
-    commit({ ...state.value, shortcuts: shortcuts.includes(key) ? shortcuts.filter(item => item !== key) : [...shortcuts, key] })
-  }
   function rememberRecentProject(path: string): void {
     const normalized = path.trim().replace(/\\/g, '/').replace(/\/+$/, '')
     if (!normalized) return
@@ -60,7 +56,7 @@ export function createAppStateStore(persistence: JsonPersistence = createJsonPer
   async function flush(): Promise<void> { await writes; await persistence.flush() }
 
   return { state: readonly(state), isReady: readonly(isReady), error: readonly(error), initialize,
-    updateLayout, updateProjects, rememberNickname, toggleShortcut, rememberRecentProject, forgetRecentProject, flush }
+    updateLayout, updateProjects, rememberNickname, rememberRecentProject, forgetRecentProject, flush }
 }
 
 export type AppStateStore = ReturnType<typeof createAppStateStore>
