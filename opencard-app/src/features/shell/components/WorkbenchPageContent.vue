@@ -31,10 +31,8 @@ const { t } = useI18n()
 
 <template>
   <div v-if="props.hasActiveEditor" class="workbench-content__editor-stage">
-    <Transition name="shell-editor-fade" mode="out-in">
-      <component v-if="props.editor" :is="props.editor.component" :key="props.editor.key"
-        :ref="props.editor.capture" v-bind="props.editor.props" />
-    </Transition>
+    <component v-if="props.editor" :is="props.editor.component" :key="props.editor.key"
+      :ref="props.editor.capture" v-bind="props.editor.props" />
   </div>
   <WorkbenchStart v-else-if="props.hasProject" :project-name="props.projectName" :overview="props.startOverview"
     @open-card="(path, card) => emit('open-card', path, card)" @open-file="emit('open-file', $event)"
